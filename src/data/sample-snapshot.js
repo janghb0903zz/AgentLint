@@ -1,0 +1,113 @@
+// 샘플 스냅샷 — GenRank API 키 발급 전 데모용. 서버 내부 전용(클라이언트로 보내지 않는다).
+// 모든 브랜드는 가상 이름이며 실제 GenRank 측정값이 아니다.
+// 필드는 "원천 응답과 비슷한 모양"으로 두고, 어댑터가 판정용 신호(열거형)로 바꾼다.
+// 숫자 필드(weekly_delta 등)는 내부 판정에만 쓰이며 어떤 출력에도 실리지 않는다.
+
+export const SAMPLE_SNAPSHOT = {
+  week: "2026-W52",
+  // capability flag: 해당 필드가 응답에 존재하는지. false면 그 축은 UNVERIFIED.
+  capabilities: {
+    aiDistribution: true,
+    intentQuestions: true,
+    prevWeek: true,
+    localStores: true,
+  },
+  categories: {
+    cafe: { label: "카페", intent_groups: ["date", "family", "value"] },
+    restaurant: { label: "음식점", intent_groups: ["date", "team", "family", "value"] },
+    bar: { label: "주점", intent_groups: ["date", "team"] },
+    pub: { label: "포차", intent_groups: ["value"] },
+    gallery: { label: "전시·문화", intent_groups: ["date", "family"] },
+    supplement: { label: "영양제", intent_groups: ["gift", "health", "value"] },
+  },
+  brands: [
+    {
+      id: "orbit-cafe",
+      name: "카페 오르빗",
+      aliases: ["카페 오르빗", "카페오르빗", "오르빗 카페", "orbit cafe"],
+      category: "cafe",
+      ai_observed: ["chatgpt", "naver", "claude", "gemini"],
+      intent_observed: ["date", "value"],
+      weekly_delta: 2,
+      region_stores: ["seongsu", "hongdae"],
+      national: true,
+    },
+    {
+      id: "mono-kitchen",
+      name: "모노키친",
+      aliases: ["모노키친", "모노 키친", "모노키친 성수", "mono kitchen"],
+      category: "restaurant",
+      ai_observed: ["chatgpt", "gemini"],
+      intent_observed: ["value"],
+      weekly_delta: 0,
+      region_stores: [],
+      national: true,
+    },
+    {
+      id: "gallery-view",
+      name: "갤러리 뷰",
+      aliases: ["갤러리 뷰", "갤러리뷰"],
+      category: "gallery",
+      ai_observed: ["chatgpt", "naver", "google_aio"],
+      intent_observed: ["date"],
+      weekly_delta: -5,
+      region_stores: ["seongsu"],
+      national: false,
+    },
+    {
+      id: "vitaplan",
+      name: "비타플랜",
+      aliases: ["비타플랜", "비타 플랜", "비타플랜 멀티", "vitaplan"],
+      category: "supplement",
+      ai_observed: ["chatgpt", "naver", "claude", "gemini", "google_aio"],
+      intent_observed: ["gift", "health"],
+      weekly_delta: -3,
+      region_stores: [],
+      national: true,
+    },
+    {
+      id: "omega-care",
+      name: "오메가케어",
+      aliases: ["오메가케어", "오메가 케어", "omegacare"],
+      category: "supplement",
+      ai_observed: ["claude"],
+      intent_observed: ["health"],
+      // weekly_delta 없음 → 전주 데이터 없음(UNVERIFIED)
+      region_stores: [],
+      national: true,
+    },
+    {
+      id: "somdam-hanwoo",
+      name: "한우명가 소담",
+      aliases: ["한우명가 소담", "소담 한우", "한우명가소담"],
+      category: "restaurant",
+      ai_observed: ["chatgpt", "naver", "gemini", "google_aio"],
+      intent_observed: ["team", "family"],
+      weekly_delta: 0,
+      region_stores: ["gangnam", "jamsil"],
+      national: false,
+    },
+    {
+      id: "izakaya-haru",
+      name: "이자카야 하루",
+      aliases: ["이자카야 하루", "이자카야하루"],
+      category: "bar",
+      ai_observed: ["gemini", "claude"],
+      intent_observed: ["date"],
+      weekly_delta: 4,
+      region_stores: ["hongdae"],
+      national: false,
+    },
+    {
+      id: "pocha-village",
+      name: "포차 빌리지",
+      aliases: ["포차 빌리지", "포차빌리지"],
+      category: "pub",
+      // ai_observed 없음 → 분포 필드 미확인(UNVERIFIED)
+      intent_observed: ["value"],
+      weekly_delta: 1,
+      region_stores: ["gangnam"],
+      national: true,
+    },
+  ],
+};

@@ -1,0 +1,20 @@
+{
+  // AgentLint: 단일 Cloudflare Worker + 정적 자산. 배포는 승인 후에만 한다.
+  // 비밀 키는 secret으로만 등록한다(코드·저장소에 넣지 않는다):
+  //   wrangler secret put GENRANK_API_KEY
+  // 로컬은 .dev.vars (gitignore) 또는 환경변수로 주입한다.
+  "name": "agentlint",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-30",
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    // 모든 요청을 Worker가 먼저 받아 /api, /mcp, /lint/:id 라우팅과 __ORIGIN__ 치환을 한다.
+    "run_worker_first": true
+  },
+  "observability": { "enabled": true }
+  // D1 연결 지점(P0는 미사용 — 바인딩이 없으면 인메모리 저장소로 동작):
+  // "d1_databases": [{ "binding": "DB", "database_name": "agentlint", "database_id": "<생성 후 입력>", "migrations_dir": "migrations" }]
+  // Origin 허용 목록이 필요하면 vars에 ALLOWED_ORIGINS="https://a.example,https://b.example"
+}

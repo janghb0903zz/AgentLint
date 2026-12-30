@@ -1,0 +1,17 @@
+{
+  "name": "agentlint",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AgentLint — AI 에이전트가 짠 구매·방문·일정 계획을 실행 직전에 검수하는 의사결정 린터 (GenRank 개발 트랙). 출처: GenRank.com",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test test/*.test.js",
+    "build:cases": "node scripts/build-cases.mjs",
+    "build:og": "node scripts/make-og.mjs",
+    "build": "node scripts/build-cases.mjs && node scripts/make-og.mjs"
+  }
+}

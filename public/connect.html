@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP 연결 — AgentLint verify_plan · 출처: GenRank.com</title>
+<meta name="description" content="개인 AI 에이전트에 AgentLint Remote MCP(verify_plan)를 연결해 계획 실행 전에 스스로 검수하게 하세요. Stateless Streamable HTTP. 출처: GenRank.com">
+<link rel="canonical" href="__ORIGIN__/connect">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AgentLint">
+<meta property="og:title" content="AgentLint MCP 연결 — verify_plan">
+<meta property="og:description" content="에이전트가 실행 전에 스스로 계획을 검수하도록 Remote MCP를 연결하세요. 출처: GenRank.com">
+<meta property="og:url" content="__ORIGIN__/connect">
+<meta property="og:image" content="__ORIGIN__/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"TechArticle","headline":"AgentLint Remote MCP 연결 — verify_plan","inLanguage":"ko","url":"__ORIGIN__/connect","about":"Model Context Protocol, Streamable HTTP","publisher":{"@type":"Organization","name":"AgentLint"},"isBasedOn":"https://www.genrank.com"}
+</script>
+<script type="module" src="/connect.js"></script>
+</head>
+<body>
+<header class="topbar"><div class="wrap wide">
+  <a class="brand" href="/">AgentLint</a>
+  <nav class="nav" aria-label="주 메뉴"><a href="/">검수</a><a href="/connect" aria-current="page">MCP 연결</a><a href="/cases">패턴 도감</a></nav>
+</div></header>
+<div class="databar" data-databar><div class="wrap wide">샘플 데이터: GenRank API 키 연결 전이라 가상 브랜드로 만든 샘플 스냅샷으로 판정합니다. 실제 GenRank 측정값이 아닙니다.</div></div>
+
+<main><div class="wrap wide">
+  <p class="eyebrow">remote mcp · stateless streamable http</p>
+  <h1>에이전트가 실행 전에 스스로 검수하게 하세요</h1>
+  <p class="lead">AgentLint는 <code>verify_plan</code> 툴 하나를 제공하는 Remote MCP 서버입니다. 에이전트는 계획을 실행하기 전에 JSON 판정을 받아 한 번 고치고, 남은 항목은 사용자에게 묻습니다.</p>
+
+  <h2>엔드포인트</h2>
+  <div class="endpoint"><code id="endpoint">__ORIGIN__/mcp</code><button class="btn ghost sm" type="button" data-copy-target="endpoint">복사</button></div>
+  <p class="hint">POST 한 개로 동작하는 무상태 JSON-RPC 서버입니다. 세션·SSE를 쓰지 않으며, 인증 없이 열려 있는 대신 IP별 요청 제한이 걸려 있습니다.</p>
+
+  <h2>설정 JSON</h2>
+  <section class="pane">
+    <div class="tabs" role="tablist" aria-label="클라이언트 설정 형식">
+      <button role="tab" aria-selected="true" aria-controls="cfg-url" id="tab-url">URL 방식</button>
+      <button role="tab" aria-selected="false" aria-controls="cfg-bridge" id="tab-bridge">stdio 브리지</button>
+      <button role="tab" aria-selected="false" aria-controls="cfg-cli" id="tab-cli">CLI 명령</button>
+    </div>
+    <div role="tabpanel" id="cfg-url" aria-labelledby="tab-url"><pre class="code" id="cfg-url-code">{
+  "mcpServers": {
+    "agentlint": {
+      "type": "http",
+      "url": "__ORIGIN__/mcp"
+    }
+  }
+}</pre></div>
+    <div role="tabpanel" id="cfg-bridge" aria-labelledby="tab-bridge" hidden><pre class="code" id="cfg-bridge-code">{
+  "mcpServers": {
+    "agentlint": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "__ORIGIN__/mcp"]
+    }
+  }
+}</pre></div>
+    <div role="tabpanel" id="cfg-cli" aria-labelledby="tab-cli" hidden><pre class="code" id="cfg-cli-code">claude mcp add --transport http agentlint __ORIGIN__/mcp</pre></div>
+    <div class="actions"><button class="btn sm" type="button" id="copy-config">설정 복사</button><span class="small muted">원격 URL을 직접 받는 클라이언트는 URL 방식, 로컬 stdio만 받는 클라이언트는 브리지 방식을 쓰세요. 클라이언트별 설정 키 이름은 각 클라이언트 문서를 확인하세요.</span></div>
+  </section>
+
+  <h2>JSON-RPC 인스펙터</h2>
+  <p class="small muted">미리 정해 둔 요청을 실제 <code>/mcp</code>로 보내고 요청과 응답을 그대로 보여 줍니다. 대화창이 아니라 요청/응답 뷰어입니다.</p>
+  <section class="pane">
+    <div class="actions" role="group" aria-label="요청 선택">
+      <button class="btn ghost sm" type="button" data-rpc="initialize">initialize</button>
+      <button class="btn ghost sm" type="button" data-rpc="tools/list">tools/list</button>
+      <button class="btn ghost sm" type="button" data-rpc="before">tools/call · Before 초안</button>
+      <button class="btn ghost sm" type="button" data-rpc="after">tools/call · After 수정안</button>
+    </div>
+    <div class="inspector">
+      <div><div class="pane-title"><span>request · POST /mcp</span></div><pre class="code" id="rpc-req">요청을 선택하세요.</pre></div>
+      <div><div class="pane-title"><span>response</span><span class="http-status" id="rpc-status"></span></div><pre class="code" id="rpc-res">—</pre></div>
+    </div>
+  </section>
+
+  <h2>Before / After Diff</h2>
+  <p class="small muted">에이전트가 Before 초안으로 <code>verify_plan</code>을 호출하고, 교정 패치에 따라 한 번 고친 After 수정안을 다시 검수한 시나리오입니다. After 수정안은 시연용 예시 문안이며, 새 브랜드를 끼워 넣지 않고 확인할 조건만 남긴 형태입니다.</p>
+  <section class="pane">
+    <div class="pane-title"><span>plan.diff</span><button class="btn sm" type="button" id="run-diff">Before/After 검수 실행</button></div>
+    <div class="diff" id="diff" aria-label="초안 변경 비교"></div>
+    <div class="compare" id="compare">
+      <div><div class="pane-title"><span>Before 판정</span></div><dl id="cmp-before"><dt>상태</dt><dd class="muted">실행 전</dd></dl></div>
+      <div><div class="pane-title"><span>After 판정</span></div><dl id="cmp-after"><dt>상태</dt><dd class="muted">실행 전</dd></dl></div>
+    </div>
+  </section>
+
+  <h2>verify_plan 요약</h2>
+  <ul class="small">
+    <li>입력: <code>plan_text</code> 또는 <code>items[]</code>(브랜드 목록), 선택 <code>purpose</code>·<code>author_ai</code>·<code>region</code></li>
+    <li>출력: <code>next_action</code>(PROCEED · REVISE · ASK_USER), 항목별 <code>checks[]</code>(PASS · WARN · UNVERIFIED), <code>patch.reask_prompt</code>, <code>source</code></li>
+    <li>원천 순위·점수·변동값 필드는 스키마에 없습니다. 숫자 필드는 AgentLint가 센 이슈 건수뿐입니다.</li>
+    <li>대체 브랜드를 제안하지 않습니다. 에이전트 지시는 '한 번 수정, 이후 사용자 확인'입니다.</li>
+  </ul>
+  <p class="small"><a href="/SKILL.md" download="SKILL.md">범용 SKILL.md 다운로드</a> — 에이전트에게 언제 verify_plan을 부르고 결과를 어떻게 다룰지 알려 주는 지침서입니다.</p>
+</div></main>
+
+<footer class="foot"><div class="wrap wide">
+  <p><strong>출처: GenRank.com</strong> · 측정 주 <span data-week>확인 중</span></p>
+  <p>AgentLint는 GenRank 원천 순위·점수를 표시하지 않으며 대체 브랜드를 제안하지 않습니다.</p>
+</div></footer>
+</body>
+</html>

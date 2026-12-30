@@ -1,0 +1,118 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { handleRequest } from "../src/worker.js";
+import { ASSETS } from "../scripts/dev.mjs";
+import { resetRateLimit, rateLimit, tryConsume, resetBudget, budgetState, BUDGET_CAPS } from "../src/lib/guard.js";
+import { LIMITS } from "../src/lib/constants.js";
+import { SAMPLES } from "../src/data/samples.js";
+
+const env = { ASSETS };
+const lint = (body, headers = {}) =>
+  handleRequest(new Request("http://localhost:8787/api/lint", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }), env);
+
+test("POST /api/lint returns a result with segments and stores a text-free summary", async () => {
+  resetRateLimit();
+  const res = await lint({ text: SAMPLES["sample-seongsu-date"].text, purpose: "date" });
+  assert.equal(res.status, 200);
+  const r = await res.json();
+  assert.ok(r.segments.length > 0);
+  assert.match(r.id, /^[a-z]+$/);
+  const shared = await (await handleRequest(new Request(`http://localhost:8787/api/lint/${r.id}`), env)).json();
+  assert.equal(shared.shared, true);
+  assert.equal("segments" in shared, false, "shared view must not contain the original text");
+  assert.equal(shared.issue_summary, r.issue_summary);
+});
+
+test("sample ids resolve via GET and via one-click POST", async () => {
+  resetRateLimit();
+  for (const id of Object.keys(SAMPLES)) {
+    const r = await (await handleRequest(new Request(`http://localhost/api/lint/${id}`), env)).json();
+    assert.equal(r.id, id);
+    assert.equal(r.data_mode, "sample");
+    assert.ok(r.segments);
+  }
+  const one = await (await lint({ sample: "sample-gangnam-dinner" })).json();
+  assert.equal(one.id, "sample-gangnam-dinner");
+});
+
+test("input validation: required, brand-only, too long", async () => {
+  resetRateLimit();
+  assert.equal((await lint({ text: "" })).status, 400);
+  const brandOnly = await lint({ text: "카페 오르빗" });
+  assert.equal(brandOnly.status, 400);
+  assert.equal((await brandOnly.json()).error.code, "PLAN_REQUIRED");
+  const long = await lint({ text: "가".repeat(LIMITS.MAX_TEXT_CHARS + 10) + "요." });
+  assert.equal(long.status, 413);
+  const unknown = await handleRequest(new Request("http://localhost/api/lint/zzzzzzzzzzzz"), env);
+  assert.equal(unknown.status, 404);
+});
+
+test("IP rate limit returns 429 after the window budget", async () => {
+  resetRateLimit();
+  for (let i = 0; i < LIMITS.RATE_LIMIT_PER_MIN; i++) assert.equal(rateLimit("1.1.1.1").ok, true);
+  assert.equal(rateLimit("1.1.1.1").ok, false);
+  resetRateLimit();
+  let last;
+  for (let i = 0; i <= LIMITS.RATE_LIMIT_PER_MIN; i++) last = await lint({ sample: "sample-seongsu-date" }, { "cf-connecting-ip": "9.9.9.9" });
+  assert.equal(last.status, 429);
+  assert.ok(last.headers.get("retry-after"));
+  resetRateLimit();
+});
+
+test("quota guard: per-bucket caps and hard cap → cache_only", () => {
+  resetBudget();
+  const day = "2026-12-30";
+  for (let i = 0; i < BUDGET_CAPS.batch; i++) assert.equal(tryConsume("batch", day), true);
+  assert.equal(tryConsume("batch", day), false);
+  for (let i = 0; i < BUDGET_CAPS.hardCap - BUDGET_CAPS.batch; i++) assert.equal(tryConsume("ondemand", day), true);
+  assert.equal(tryConsume("ondemand", day), false);
+  assert.equal(budgetState(day), "cache_only");
+  assert.equal(tryConsume("reserve", day), true, "reserve bucket survives the hard cap");
+  resetBudget();
+});
+
+test("pages: home, connect, cases, /lint/:id fallback, __ORIGIN__ replaced, CSP set", async () => {
+  for (const [path, needle] of [
+    ["/", "AI 에이전트가 짠 계획"],
+    ["/connect", "JSON-RPC 인스펙터"],
+    ["/cases", "패턴 도감"],
+    ["/cases/narrow-observation", "소수 AI"],
+    ["/lint/sample-seongsu-date", "계획 검수 결과"],
+    ["/lint/anything", "계획 검수 결과"],
+  ]) {
+    const res = await handleRequest(new Request(`http://localhost:8787${path}`), env);
+    assert.equal(res.status, 200, path);
+    const html = await res.text();
+    assert.ok(html.includes(needle), `${path} lacks ${needle}`);
+    assert.ok(!html.includes("__ORIGIN__"), `${path} has unreplaced origin`);
+    assert.ok(html.includes("출처: GenRank.com"));
+    assert.match(res.headers.get("content-security-policy"), /default-src 'self'/);
+  }
+});
+
+test("SKILL.md downloads with endpoint and source", async () => {
+  const res = await handleRequest(new Request("http://localhost:8787/SKILL.md"), env);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-disposition"), /attachment/);
+  const body = await res.text();
+  assert.ok(body.includes("http://localhost:8787/mcp"));
+  assert.ok(body.includes("출처: GenRank.com"));
+  assert.ok(/대체 브랜드를 찾거나 고르지 않는다/.test(body));
+});
+
+test("robots.txt and sitemap.xml list public pages only", async () => {
+  const robots = await (await handleRequest(new Request("https://al.example/robots.txt"), env)).text();
+  assert.match(robots, /Sitemap: https:\/\/al\.example\/sitemap\.xml/);
+  assert.match(robots, /Disallow: \/lint\//);
+  const sm = await (await handleRequest(new Request("https://al.example/sitemap.xml"), env)).text();
+  const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.equal(locs.length, 3 + 5);
+  assert.ok(locs.includes("https://al.example/cases/unlisted-confident"));
+  assert.ok(!locs.some((l) => l.includes("/lint/")));
+});
+
+test("unknown API path → 404 JSON with source", async () => {
+  const res = await handleRequest(new Request("http://localhost/api/nope"), env);
+  assert.equal(res.status, 404);
+  assert.equal((await res.json()).source, "출처: GenRank.com");
+});
