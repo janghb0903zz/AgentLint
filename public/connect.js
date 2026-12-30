@@ -1,21 +1,7 @@
-import { $, copyText, el, loadHealth } from "/app.js";
+import { $, el, loadHealth } from "/app.js";
 
 loadHealth();
-
-// ---- 설정 탭 ------------------------------------------------------------
-const tabs = [...document.querySelectorAll('[role="tab"]')];
-for (const t of tabs) {
-  t.addEventListener("click", () => {
-    for (const o of tabs) {
-      o.setAttribute("aria-selected", String(o === t));
-      document.getElementById(o.getAttribute("aria-controls")).hidden = o !== t;
-    }
-  });
-}
-$("#copy-config").addEventListener("click", () => {
-  const active = tabs.find((t) => t.getAttribute("aria-selected") === "true");
-  copyText($(`#${active.getAttribute("aria-controls")}-code`).textContent, "설정을 복사했습니다");
-});
+// 설정 복사·연결 확인은 홈의 연동 시트(/#setup)에서 한다. 이 페이지는 요청/응답 확인용이다.
 
 // ---- 시나리오 문안 (샘플: 가상 브랜드) ---------------------------------
 const BEFORE = `토요일 성수 데이트 코스를 짜 봤어요.
@@ -110,7 +96,13 @@ function fillCompare(target, sc) {
     el("dt", {}, "이슈"),
     el("dd", {}, sc.issue_summary),
     el("dt", {}, "판정 대상"),
-    el("dd", {}, sc.brands.map((b) => `${b.name}(${{ PASS: "통과", WARN: "확인 필요", UNVERIFIED: "판정 불가" }[b.status]})`).join(", ") || "없음"),
+    el(
+      "dd",
+      {},
+      sc.brands.length
+        ? el("ul", { class: "brand-list" }, sc.brands.map((b) => el("li", {}, el("span", { class: `verdict ${b.status}` }, b.status), b.name)))
+        : "없음"
+    ),
     el("dt", {}, "source"),
     el("dd", {}, sc.source)
   );

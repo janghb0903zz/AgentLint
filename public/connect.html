@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MCP 연결 — AgentLint verify_plan · 출처: GenRank.com</title>
-<meta name="description" content="개인 AI 에이전트에 AgentLint Remote MCP(verify_plan)를 연결해 계획 실행 전에 스스로 검수하게 하세요. Stateless Streamable HTTP. 출처: GenRank.com">
+<title>개발자용 MCP 레퍼런스 — AgentLint verify_plan · 출처: GenRank.com</title>
+<meta name="description" content="AgentLint Remote MCP(verify_plan) 개발자 레퍼런스: 엔드포인트, JSON-RPC 요청/응답 인스펙터, Before/After 검수 비교. 연결 설정은 홈의 연동 시트에서 합니다. 출처: GenRank.com">
 <link rel="canonical" href="__ORIGIN__/connect">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AgentLint">
-<meta property="og:title" content="AgentLint MCP 연결 — verify_plan">
+<meta property="og:title" content="AgentLint MCP 레퍼런스 — verify_plan">
 <meta property="og:description" content="에이전트가 실행 전에 스스로 계획을 검수하도록 Remote MCP를 연결하세요. 출처: GenRank.com">
 <meta property="og:url" content="__ORIGIN__/connect">
 <meta property="og:image" content="__ORIGIN__/og.png">
@@ -16,52 +16,38 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"TechArticle","headline":"AgentLint Remote MCP 연결 — verify_plan","inLanguage":"ko","url":"__ORIGIN__/connect","about":"Model Context Protocol, Streamable HTTP","publisher":{"@type":"Organization","name":"AgentLint"},"isBasedOn":"https://www.genrank.com"}
+{"@context":"https://schema.org","@type":"TechArticle","headline":"AgentLint Remote MCP 레퍼런스 — verify_plan","inLanguage":"ko","url":"__ORIGIN__/connect","about":"Model Context Protocol, Streamable HTTP","publisher":{"@type":"Organization","name":"AgentLint"},"isBasedOn":"https://www.genrank.com"}
 </script>
 <script type="module" src="/connect.js"></script>
 </head>
 <body>
 <header class="topbar"><div class="wrap wide">
   <a class="brand" href="/">AgentLint</a>
-  <nav class="nav" aria-label="주 메뉴"><a href="/">검수</a><a href="/connect" aria-current="page">MCP 연결</a><a href="/cases">패턴 도감</a></nav>
+  <nav class="nav" aria-label="주 메뉴"><a href="/">연동</a><a href="/#try">체험</a><a href="/cases">패턴 도감</a><a href="/connect" aria-current="page">개발자</a></nav>
 </div></header>
 <div class="databar" data-databar><div class="wrap wide">샘플 데이터: GenRank API 키 연결 전이라 가상 브랜드로 만든 샘플 스냅샷으로 판정합니다. 실제 GenRank 측정값이 아닙니다.</div></div>
 
 <main><div class="wrap wide">
-  <p class="eyebrow">remote mcp · stateless streamable http</p>
-  <h1>에이전트가 실행 전에 스스로 검수하게 하세요</h1>
-  <p class="lead">AgentLint는 <code>verify_plan</code> 툴 하나를 제공하는 Remote MCP 서버입니다. 에이전트는 계획을 실행하기 전에 JSON 판정을 받아 한 번 고치고, 남은 항목은 사용자에게 묻습니다.</p>
+  <section class="hero" aria-labelledby="dev-title">
+    <p class="eyebrow">developer · remote mcp · stateless streamable http</p>
+    <h1 id="dev-title">verify_plan MCP 레퍼런스</h1>
+    <p class="lead">AgentLint는 <code>verify_plan</code> 툴 하나를 제공하는 Remote MCP 서버입니다. 에이전트는 계획을 실행하기 전에 JSON 판정을 받아 한 번 고치고, 남은 항목은 사용자에게 묻습니다. 이 페이지는 요청과 응답을 직접 확인하려는 개발자용입니다.</p>
+  </section>
+
+  <section class="cta" aria-labelledby="go-setup">
+    <p class="label">설정은 홈의 연동 시트에서</p>
+    <h2 id="go-setup">도구 선택부터 첫 검수 확인까지 한 장으로</h2>
+    <p>Claude Desktop · Cursor · 기타 MCP 설정 복사, 기존 설정 파일 병합, 연결 신호와 verify_plan 호출 영수증 확인은 홈의 연동 시트에 모았습니다.</p>
+    <a class="btn-block" href="/#setup">연동 시트 열기</a>
+  </section>
 
   <h2>엔드포인트</h2>
-  <div class="endpoint"><code id="endpoint">__ORIGIN__/mcp</code><button class="btn ghost sm" type="button" data-copy-target="endpoint">복사</button></div>
-  <p class="hint">POST 한 개로 동작하는 무상태 JSON-RPC 서버입니다. 세션·SSE를 쓰지 않으며, 인증 없이 열려 있는 대신 IP별 요청 제한이 걸려 있습니다.</p>
-
-  <h2>설정 JSON</h2>
-  <section class="pane">
-    <div class="tabs" role="tablist" aria-label="클라이언트 설정 형식">
-      <button role="tab" aria-selected="true" aria-controls="cfg-url" id="tab-url">URL 방식</button>
-      <button role="tab" aria-selected="false" aria-controls="cfg-bridge" id="tab-bridge">stdio 브리지</button>
-      <button role="tab" aria-selected="false" aria-controls="cfg-cli" id="tab-cli">CLI 명령</button>
-    </div>
-    <div role="tabpanel" id="cfg-url" aria-labelledby="tab-url"><pre class="code" id="cfg-url-code">{
-  "mcpServers": {
-    "agentlint": {
-      "type": "http",
-      "url": "__ORIGIN__/mcp"
-    }
-  }
-}</pre></div>
-    <div role="tabpanel" id="cfg-bridge" aria-labelledby="tab-bridge" hidden><pre class="code" id="cfg-bridge-code">{
-  "mcpServers": {
-    "agentlint": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "__ORIGIN__/mcp"]
-    }
-  }
-}</pre></div>
-    <div role="tabpanel" id="cfg-cli" aria-labelledby="tab-cli" hidden><pre class="code" id="cfg-cli-code">claude mcp add --transport http agentlint __ORIGIN__/mcp</pre></div>
-    <div class="actions"><button class="btn sm" type="button" id="copy-config">설정 복사</button><span class="small muted">원격 URL을 직접 받는 클라이언트는 URL 방식, 로컬 stdio만 받는 클라이언트는 브리지 방식을 쓰세요. 클라이언트별 설정 키 이름은 각 클라이언트 문서를 확인하세요.</span></div>
-  </section>
+  <div class="kv">
+    <span class="label">endpoint</span>
+    <code id="endpoint">__ORIGIN__/mcp</code>
+    <button class="btn ghost sm" type="button" data-copy-target="endpoint">복사</button>
+  </div>
+  <p class="hint">POST 한 개로 동작하는 무상태 JSON-RPC 서버입니다. MCP 세션·SSE를 쓰지 않으며, 인증 없이 열려 있는 대신 IP별 요청 제한이 걸려 있습니다. 연동 시트가 주소에 붙이는 <code>?sid=</code>는 연결 확인용 선택 값이며 응답 내용은 바꾸지 않습니다.</p>
 
   <h2>JSON-RPC 인스펙터</h2>
   <p class="small muted">미리 정해 둔 요청을 실제 <code>/mcp</code>로 보내고 요청과 응답을 그대로 보여 줍니다. 대화창이 아니라 요청/응답 뷰어입니다.</p>
@@ -90,11 +76,12 @@
   </section>
 
   <h2>verify_plan 요약</h2>
-  <ul class="small">
-    <li>입력: <code>plan_text</code> 또는 <code>items[]</code>(브랜드 목록), 선택 <code>purpose</code>·<code>author_ai</code>·<code>region</code></li>
-    <li>출력: <code>next_action</code>(PROCEED · REVISE · ASK_USER), 항목별 <code>checks[]</code>(PASS · WARN · UNVERIFIED), <code>patch.reask_prompt</code>, <code>source</code></li>
-    <li>원천 순위·점수·변동값 필드는 스키마에 없습니다. 숫자 필드는 AgentLint가 센 이슈 건수뿐입니다.</li>
-    <li>대체 브랜드를 제안하지 않습니다. 에이전트 지시는 '한 번 수정, 이후 사용자 확인'입니다.</li>
+  <ul class="spec">
+    <li><span class="label">input</span> <code>plan_text</code> 또는 <code>items[]</code>(브랜드 목록), 선택 <code>purpose</code>·<code>author_ai</code>·<code>region</code></li>
+    <li><span class="label">output</span> <code>next_action</code>(PROCEED · REVISE · ASK_USER), 항목별 <code>checks[]</code>(PASS · WARN · UNVERIFIED), <code>patch.reask_prompt</code>, <code>source</code></li>
+    <li><span class="label">numbers</span> 원천 순위·점수·변동값 필드는 스키마에 없습니다. 숫자 필드는 AgentLint가 센 이슈 건수뿐입니다.</li>
+    <li><span class="label">policy</span> 대체 브랜드를 제안하지 않습니다. 에이전트 지시는 '한 번 수정, 이후 사용자 확인'입니다.</li>
+    <li><span class="label">connect check</span> <code>GET /api/connect-status?sid=</code> — 그 sid로 들어온 연결 신호와 verify_plan 호출 영수증(결과 요약)을 짧게 보관해 돌려줍니다. 원문은 저장하지 않습니다.</li>
   </ul>
   <p class="small"><a href="/SKILL.md" download="SKILL.md">범용 SKILL.md 다운로드</a> — 에이전트에게 언제 verify_plan을 부르고 결과를 어떻게 다룰지 알려 주는 지침서입니다.</p>
 </div></main>

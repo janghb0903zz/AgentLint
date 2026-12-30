@@ -31,18 +31,58 @@ export function toast(message) {
   toastTimer = setTimeout(() => t.classList.remove("on"), 1600);
 }
 
-export async function copyText(text, done = "복사했습니다") {
+// 스크린리더용 알림(시각 토스트와 별개)
+let live;
+function announce(message) {
+  if (!live) {
+    live = el("div", { class: "sr-only", role: "status", "aria-live": "polite" });
+    document.body.append(live);
+  }
+  live.textContent = "";
+  setTimeout(() => (live.textContent = message), 30);
+}
+
+/** 버튼 자체에 '복사됨' 피드백을 잠시 보여 준다. */
+export function flashButton(button, label = "복사됨") {
+  if (!button) return;
+  if (!button.classList.contains("is-copied")) button.dataset.label = button.textContent;
+  button.textContent = label;
+  button.classList.add("is-copied");
+  clearTimeout(button._flashTimer);
+  button._flashTimer = setTimeout(() => {
+    button.textContent = button.dataset.label;
+    button.classList.remove("is-copied");
+  }, 1800);
+}
+
+/** 클립보드 복사. button을 주면 버튼에 '복사됨'을 표시하고, 없으면 토스트를 띄운다. 성공 여부를 돌려준다. */
+export async function copyText(text, done = "복사했습니다", button = null) {
+  let ok = true;
   try {
     await navigator.clipboard.writeText(text);
   } catch {
-    const ta = el("textarea", { class: "sr-only" });
-    ta.value = text;
-    document.body.append(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
+    try {
+      const ta = el("textarea", { class: "sr-only", readonly: true });
+      ta.value = text;
+      document.body.append(ta);
+      ta.select();
+      ok = document.execCommand("copy");
+      ta.remove();
+    } catch {
+      ok = false;
+    }
   }
-  toast(done);
+  if (!ok) {
+    toast("복사하지 못했습니다. 내용을 직접 선택해 복사해 주세요.");
+    return false;
+  }
+  if (button) {
+    flashButton(button);
+    announce(done);
+  } else {
+    toast(done);
+  }
+  return true;
 }
 
 export function applyDataMode({ data_mode, data_notice, data_week }) {
@@ -70,5 +110,5 @@ document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-copy-target]");
   if (!btn) return;
   const target = document.getElementById(btn.getAttribute("data-copy-target"));
-  if (target) copyText(target.value ?? target.textContent);
+  if (target) copyText(target.value ?? target.textContent, "복사했습니다", btn);
 });

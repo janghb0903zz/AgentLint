@@ -18,7 +18,7 @@ async function load() {
 }
 
 function statusBadge(status) {
-  return el("span", { class: `status ${status}` }, STATUS_LABEL[status] || status);
+  return el("span", { class: `status ${status}` }, el("b", {}, status), el("span", {}, STATUS_LABEL[status] || ""));
 }
 
 function focusBrand(key) {
@@ -123,7 +123,7 @@ function renderPatch(r) {
       { class: "actions" },
       el("button", { class: "btn", type: "button", "data-copy-target": "reask" }, "재질문 프롬프트 복사"),
       el("a", { class: "btn ghost", href: "/SKILL.md", download: "SKILL.md" }, "SKILL.md 다운로드"),
-      el("button", { class: "btn ghost", type: "button", onclick: () => copyText(r.report_url, "공유 링크를 복사했습니다") }, "공유 URL 복사"),
+      el("button", { class: "btn ghost", type: "button", onclick: (e) => copyText(r.report_url, "공유 링크를 복사했습니다", e.currentTarget) }, "공유 URL 복사"),
       el("a", { class: "btn ghost", href: r.genrank_link, target: "_blank", rel: "noopener" }, "GenRank 바로가기")
     )
   );
@@ -137,21 +137,31 @@ function render(r) {
   document.title = `계획 검수 결과 · ${r.issue_summary} — AgentLint`;
   const brandByKey = new Map(r.brands.map((b) => [b.key, b]));
   const inp = r.input || {};
+  const isSample = r.id.startsWith("sample-");
   const head = el(
-    "div",
-    { class: "result-head" },
-    el("p", { class: "eyebrow" }, r.id.startsWith("sample-") ? "샘플 계획 검수" : "계획 검수"),
-    el("h1", {}, "계획 검수 결과"),
-    el("div", { class: "row" }, el("span", { class: `next ${r.next_action}` }, r.next_action_label)),
-    el("p", { class: "issue-line" }, el("span", { class: "w" }, `확인 필요 ${r.issue_count.warn}건`), el("span", { class: "u" }, `판정 불가 ${r.issue_count.unverified}건`)),
+    "section",
+    { class: "result-head", "aria-labelledby": "result-title" },
     el(
       "div",
-      { class: "chips" },
-      el("span", {}, `작성 AI: ${inp.author_ai_label || "모름/기타"}`),
-      el("span", {}, `목적: ${inp.purpose_label || "미지정"}${inp.purpose_source === "auto" ? " (자동 추정)" : ""}`),
-      el("span", {}, `지역: ${inp.region_label || "미선택"}${inp.region_source === "auto" ? " (자동 추정)" : ""}`),
-      el("span", {}, `측정 주: ${r.data_week}`),
-      el("span", {}, r.source)
+      { class: "head-bar" },
+      el("span", { class: "label" }, isSample ? "lint report · 샘플" : r.shared ? "lint report · 공유 보기" : "lint report"),
+      el("span", { class: "label" }, `next_action · ${r.next_action}`)
+    ),
+    el(
+      "div",
+      { class: "head-body" },
+      el("h1", { id: "result-title" }, "계획 검수 결과"),
+      el("div", { class: "row" }, el("span", { class: `next ${r.next_action}` }, r.next_action_label)),
+      el("p", { class: "issue-line" }, el("span", { class: "w" }, `확인 필요 ${r.issue_count.warn}건`), el("span", { class: "u" }, `판정 불가 ${r.issue_count.unverified}건`)),
+      el(
+        "div",
+        { class: "chips" },
+        el("span", {}, `작성 AI: ${inp.author_ai_label || "모름/기타"}`),
+        el("span", {}, `목적: ${inp.purpose_label || "미지정"}${inp.purpose_source === "auto" ? " (자동 추정)" : ""}`),
+        el("span", {}, `지역: ${inp.region_label || "미선택"}${inp.region_source === "auto" ? " (자동 추정)" : ""}`),
+        el("span", {}, `측정 주: ${r.data_week}`),
+        el("span", {}, r.source)
+      )
     )
   );
   app.replaceChildren(head);
@@ -160,11 +170,26 @@ function render(r) {
   const right = el("div", {}, renderAxes(r));
   app.append(el("div", { class: "layout" }, left, right));
   app.append(el("h2", {}, "교정 패치"), renderPatch(r));
-  app.append(el("p", { class: "small muted" }, el("a", { href: "/" }, "← 다른 계획 검수하기"), " · ", el("a", { href: "/connect" }, "에이전트에 MCP로 연결하기")));
+  app.append(
+    el(
+      "section",
+      { class: "cta", "aria-labelledby": "cta-title" },
+      el("p", { class: "label" }, "next · 연동"),
+      el("h2", { id: "cta-title" }, "다음부터는 에이전트가 실행 전에 스스로 검수하게"),
+      el("p", {}, "매번 붙여넣지 않아도 됩니다. AgentLint를 연결하면 에이전트가 계획을 실행하기 전에 verify_plan을 불러 이 판정을 받고 한 번 고칩니다."),
+      el("a", { class: "btn-block", href: "/#setup" }, "연동 시트 열기")
+    )
+  );
+  app.append(el("p", { class: "small muted" }, el("a", { href: "/#try" }, "← 다른 계획 붙여넣어 검수하기"), " · ", el("a", { href: "/connect" }, "개발자용 MCP 레퍼런스")));
 }
 
 load()
   .then(render)
   .catch((e) => {
-    app.replaceChildren(el("h1", {}, "결과를 열 수 없습니다"), el("p", { class: "error" }, e.message), el("p", {}, el("a", { href: "/" }, "검수 화면으로 돌아가기")));
+    app.replaceChildren(
+      el("p", { class: "eyebrow" }, "lint report"),
+      el("h1", {}, "결과를 열 수 없습니다"),
+      el("p", { class: "error" }, e.message),
+      el("p", {}, el("a", { href: "/#try" }, "붙여넣기 검수로 돌아가기"), " · ", el("a", { href: "/#setup" }, "에이전트 연동 시트"))
+    );
   });

@@ -4,6 +4,7 @@
 import { createGenRankAdapter } from "./adapters/genrank.js";
 import { CASES } from "./content/cases.js";
 import { SAMPLES, isSampleId } from "./data/samples.js";
+import { getConnectStatus, isValidSid } from "./lib/connect.js";
 import { LIMITS, SOURCE } from "./lib/constants.js";
 import { InputError, budgetState, rateLimit, validatePlanText } from "./lib/guard.js";
 import { runLint, toSharedSummary } from "./lib/lint.js";
@@ -120,9 +121,22 @@ async function mcpEndpoint(request, env, origin) {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400, CORS);
   }
   if (Array.isArray(msg)) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Batch requests are not supported" } }, 400, CORS);
-  const reply = await handleRpc(msg, { env, origin });
+  // ?sid= 는 연동 시트의 연결 확인용 선택 값이다. 형식이 틀리면 조용히 무시하고 MCP는 그대로 동작한다.
+  const sidParam = new URL(request.url).searchParams.get("sid") ?? "";
+  const sid = isValidSid(sidParam) ? sidParam : "";
+  const reply = await handleRpc(msg, { env, origin, sid });
   if (reply === null) return new Response(null, { status: 202, headers: CORS });
   return json(reply, 200, CORS);
+}
+
+// 연동 시트 폴링용. 검수·MCP와 rate limit 창을 나눠, 폴링이 에이전트 호출 한도를 깎지 않게 한다.
+const CONNECT_STATUS_PER_MIN = 90;
+async function apiConnectStatus(request, env, origin) {
+  const rl = rateLimit(`connect-status:${clientIp(request)}`, { limit: CONNECT_STATUS_PER_MIN });
+  if (!rl.ok) return errorJson("RATE_LIMITED", "상태 확인 요청이 많습니다. 잠시 후 다시 시도해 주세요.", 429, { "retry-after": String(rl.retryAfterSec) });
+  const sid = new URL(request.url).searchParams.get("sid") ?? "";
+  if (!isValidSid(sid)) return errorJson("INVALID_SID", "확인 코드(sid) 형식이 올바르지 않습니다.", 400);
+  return json(await getConnectStatus({ env, origin, sid }));
 }
 
 // ---- SEO ---------------------------------------------------------------
@@ -168,6 +182,10 @@ export async function handleRequest(request, env = {}) {
   try {
     if (path === "/mcp") return await mcpEndpoint(request, env, origin);
     if (path === "/api/health" && request.method === "GET") return apiHealth(env);
+    if (path === "/api/connect-status") {
+      if (request.method !== "GET") return errorJson("METHOD_NOT_ALLOWED", "GET만 허용합니다.", 405);
+      return await apiConnectStatus(request, env, origin);
+    }
     if (path === "/api/lint") {
       if (request.method !== "POST") return errorJson("METHOD_NOT_ALLOWED", "POST만 허용합니다.", 405);
       return await apiLint(request, env, origin);

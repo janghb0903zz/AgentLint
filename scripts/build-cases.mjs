@@ -32,7 +32,7 @@ function layout({ title, description, path, jsonld, body }) {
 <body>
 <header class="topbar"><div class="wrap">
   <a class="brand" href="/">AgentLint</a>
-  <nav class="nav" aria-label="주 메뉴"><a href="/">검수</a><a href="/connect">MCP 연결</a><a href="/cases" aria-current="page">패턴 도감</a></nav>
+  <nav class="nav" aria-label="주 메뉴"><a href="/">연동</a><a href="/#try">체험</a><a href="/cases" aria-current="page">패턴 도감</a><a href="/connect">개발자</a></nav>
 </div></header>
 <main><div class="wrap">
 ${body}
@@ -87,7 +87,7 @@ function casePage(c) {
   <h2>한계</h2>
   <p class="muted">${esc(c.limit)}</p>
   <hr>
-  <p><a href="/">내 계획을 직접 검수하기 →</a></p>
+  <p><a href="/#setup">에이전트가 실행 전에 스스로 검수하게 연결하기 →</a> · <a href="/#try">붙여넣어 검수하기</a></p>
   <p class="small"><a href="/cases">← 패턴 도감 목록</a></p>`;
   return layout({ title: c.title, description: `${c.summary} 출처: GenRank.com`, path, jsonld, body });
 }

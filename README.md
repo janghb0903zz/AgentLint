@@ -6,8 +6,8 @@ AgentLint는 개인 AI 에이전트가 짜 준 **구매·방문·일정 계획**
 계획 속 브랜드마다 근거의 빈틈을 4가지 축으로 표시하고, 에이전트에게 다시 물어볼 **재질문 프롬프트**(교정 패치)를 발급합니다.
 검수 대상은 브랜드가 아니라 **계획**입니다. 순위표나 브랜드 리포트를 만들지 않습니다.
 
-- **모드 A (웹):** 에이전트 답변을 붙여넣음 → `/lint/:id` 결과(원문 밑줄, 4축 진단, 재질문 복사, SKILL.md, 공유 URL)
-- **모드 B (Remote MCP):** 에이전트가 `verify_plan` 툴을 호출해 JSON 판정을 받고 한 번 고친 뒤, 남은 항목은 사용자에게 확인을 요청합니다.
+- **메인 — 에이전트 연동 (Remote MCP):** 에이전트가 `verify_plan` 툴을 호출해 JSON 판정을 받고 한 번 고친 뒤, 남은 항목은 사용자에게 확인을 요청합니다. 홈 첫 화면이 이 연동 시트입니다.
+- **보조 — 붙여넣기 체험 (웹):** 연동 전에 에이전트 답변을 붙여넣음 → `/lint/:id` 결과(원문 밑줄, 4축 진단, 재질문 복사, SKILL.md, 공유 URL)
 
 GenRank 개발·영상 공모전 2027 개발 트랙 출품작(P0)입니다.
 
@@ -34,9 +34,11 @@ npm run build   # /cases 정적 페이지 + og.png 재생성(산출물은 저장
 
 | 경로 | 내용 |
 |---|---|
-| `/` | 붙여넣기(필수), 작성 AI·목적·지역(선택, 목적·지역은 자동 추정 후 덮어쓰기), 원클릭 샘플 3종(성수 데이트 코스 / 부모님 영양제 / 강남 회식), 커버리지 안내, 출처·샘플 표기 |
-| `/lint/:id` | 원문 브랜드 구간 밑줄(초록 실선 = 통과, 노랑 물결 = 확인 필요, 회색 점선 = 판정 불가), 4축 진단 패널, GenRank 링크, 재질문 프롬프트 복사, SKILL.md 다운로드, 공유 URL |
-| `/connect` | MCP 엔드포인트, 설정 JSON 복사(URL 방식 / stdio 브리지 / CLI), JSON-RPC 인스펙터(실제 `/mcp` 호출), Before/After Diff. 채팅 UI는 없습니다. |
+| `/` | **연동 시트**(첫 화면): 01 도구 선택(Claude Desktop / Cursor / 기타 MCP) → 02 설정 복사·적용(OS별 설정 파일 경로+복사, 완성 JSON ↔ 끼워넣기 블록, 기존 JSON 안전 병합기, Cursor 원클릭 딥링크+수동 설정, 기타 MCP는 URL·`claude mcp add` 명령 복사, 확인 코드 sid / 공용 URL 토글) → 03 테스트 문장 복사, 상태 표시줄(대기 → 연결 확인 → 첫 검수 성공), verify_plan 호출 영수증, 실패 안내 아코디언. 그 아래 검수 미리보기 한 건(PASS/WARN/PATCH), 붙여넣기 체험(샘플 칩 3종, 작성 AI·목적·지역은 접힌 선택 입력) |
+| `/lint/:id` | 성적표: 원문 브랜드 구간 밑줄(초록 실선 = 통과, 호박 물결 = 확인 필요, 회색 점선 = 판정 불가), 4축 진단, GenRank 링크, 재질문 프롬프트 복사, SKILL.md, 공유 URL, 연동 시트로 가는 안내 |
+| `/connect` | 개발자용 레퍼런스: 엔드포인트, JSON-RPC 인스펙터(실제 `/mcp` 호출), Before/After Diff, verify_plan 요약. 설정 복사는 홈 연동 시트로 안내합니다. 채팅 UI는 없습니다. |
+
+디자인은 프리플라이트 체크리스트 × 린터입니다. Warm Paper 바탕, 1px 실선, 모노 라벨, 판정 3색(PASS 초록 · WARN 호박 · UNVERIFIED 회색)만 쓰고 그라데이션·이모지·카드 격자·채팅 UI는 쓰지 않습니다. 모바일은 1열입니다. 단계 번호(01·02·03)는 CSS 카운터로 그려 정적 화면 문구에 숫자를 넣지 않습니다.
 | `/cases` | 익명 패턴 도감 5편(실명 브랜드 없음), JSON-LD(Article·BreadcrumbList·CollectionPage) |
 | `/sitemap.xml`, `/robots.txt` | 요청 origin 기준으로 동적 생성 |
 
@@ -48,8 +50,16 @@ npm run build   # /cases 정적 페이지 + og.png 재생성(산출물은 저장
 |---|---|---|
 | `POST` | `/api/lint` | `{ text, author_ai?, purpose?, region? }` 또는 `{ sample }` → 결과(원문 조각 `segments` 포함) |
 | `GET` | `/api/lint/:id` | 공유용 결과 요약(원문 없음). 샘플 id는 항상 열립니다. |
-| `POST` | `/mcp` | Remote MCP(Stateless Streamable HTTP, JSON 응답) |
+| `POST` | `/mcp` | Remote MCP(Stateless Streamable HTTP, JSON 응답). 선택 `?sid=`는 연결 확인용이며 응답 내용은 바꾸지 않습니다. |
+| `GET` | `/api/connect-status?sid=` | 그 sid로 들어온 연결 신호(`state`: waiting · connected · verified, `client`, `tools_listed`)와 verify_plan 호출 영수증(`receipts[]`: next_action, 이슈 건수, 브랜드별 상태, report_url). 원문은 없습니다. |
 | `GET` | `/api/health` | 데이터 모드, 측정 주, capability flag, 예산 상태(열거형) |
+
+연결 확인(sid)은 다음처럼 동작합니다.
+- 홈 연동 시트가 브라우저에서 임시 sid(영문 소문자)를 만들고 설정의 MCP 주소에 `?sid=`로 붙입니다. 공용 URL 토글을 켜면 sid 없이 연결하고 기록도 하지 않습니다.
+- `/mcp`가 유효한 sid를 받으면 initialize·tools/list·ping·알림은 연결 신호로, tools/call verify_plan은 결과 요약 영수증으로 기록합니다. 형식이 틀린 sid는 무시하고 MCP는 그대로 동작합니다.
+- 저장소는 isolate 메모리와, 런타임에 있을 때 Cache API(`caches.default`, 같은 데이터센터 안에서만 공유)를 함께 씁니다. 둘 다 짧게(30분) 보관하는 임시 저장소라 요청이 다른 인스턴스·위치로 가면 신호가 보이지 않을 수 있습니다. 화면에도 그대로 안내하고, 에이전트 답변의 report_url이나 붙여넣기로 확인하는 폴백을 둡니다. 확실한 전달이 필요해지면 KV나 Durable Objects로 바꿀 수 있게 `src/lib/connect.js`에 모아 두었습니다.
+- 상태 폴링은 검수·MCP와 다른 rate limit 창(분당 90회)을 써서 에이전트 호출 한도를 깎지 않습니다. 화면은 탭이 보일 때만 폴링하고, 30분이 지나면 멈춥니다.
+- 기존 설정 JSON 병합은 브라우저 안(`public/config.js`)에서만 하며 서버로 보내지 않습니다.
 
 가드는 다음과 같습니다.
 - 입력은 최대 4,000자, 요청 본문은 최대 32KB입니다.
@@ -90,9 +100,10 @@ agentlint/
 │     ├─ lint.js           오케스트레이터 → 숫자 가드 통과 후 응답
 │     ├─ numbers.js        원천 숫자 노출 금지 가드(런타임 + 테스트)
 │     ├─ mcp.js            JSON-RPC: initialize, ping, tools/list, tools/call(verify_plan)
+│     ├─ connect.js        연동 시트 연결 확인(sid): 연결 신호·verify_plan 영수증 임시 기록(메모리 + Cache API)
 │     ├─ guard.js          IP rate limit, 일 예산 가드, 입력 검증
 │     └─ store.js          결과 요약 저장(인메모리 LRU, env.DB 있으면 D1)
-├─ public/                 화면(HTML/CSS/ES 모듈), SKILL.md, og.png, cases/
+├─ public/                 화면(HTML/CSS/ES 모듈), config.js(설정 생성기·JSON 병합기), SKILL.md, og.png, cases/
 ├─ migrations/0001_init.sql D1 스키마(연결 지점)
 ├─ scripts/                dev 서버, cases 생성, og.png 생성
 └─ test/                   node --test
@@ -142,6 +153,7 @@ stdio만 받는 클라이언트는 브리지를 씁니다.
 { "mcpServers": { "agentlint": { "command": "npx", "args": ["-y", "mcp-remote", "https://<배포 주소>/mcp"] } } }
 ```
 
+홈 연동 시트는 Claude Desktop에 위 stdio 브리지 형식(`claude_desktop_config.json`)을, Cursor에 `{ "url": … }` 형식(`~/.cursor/mcp.json`)과 `cursor://anysphere.cursor-deeplink/mcp/install` 원클릭 링크를 줍니다.
 클라이언트별 설정 키 이름은 각 클라이언트 문서를 확인하세요. 여기 적은 클라이언트 중 직접 연결을 검증한 것은 없습니다.
 
 curl로 확인하는 방법은 다음과 같습니다.

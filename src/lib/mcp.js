@@ -1,5 +1,7 @@
 // Remote MCP — Stateless Streamable HTTP, JSON 응답 모드, 단일 POST /mcp.
-// 세션·SSE·Durable Objects 없음. 지원 메서드: initialize, ping, tools/list, tools/call(verify_plan).
+// MCP 세션·SSE·Durable Objects 없음. 지원 메서드: initialize, ping, tools/list, tools/call(verify_plan).
+// 선택: URL에 ?sid= 가 있으면 연동 시트의 연결 확인용으로 호출 사건만 짧게 기록한다(./connect.js).
+import { recordConnectEvent, toReceipt } from "./connect.js";
 import { AUTHOR_AIS, LIMITS, PURPOSES, REGIONS, SERVER_NAME, SERVER_VERSION, SOURCE } from "./constants.js";
 import { InputError } from "./guard.js";
 import { runLint, toSharedSummary } from "./lint.js";
@@ -123,27 +125,36 @@ async function callVerifyPlan(args, { env, origin }) {
   await saveResult(env, result.id, toSharedSummary(result));
   const { axes, input, ...structured } = result;
   return {
-    content: [{ type: "text", text: JSON.stringify(structured) }],
-    structuredContent: structured,
-    isError: false,
+    result,
+    response: {
+      content: [{ type: "text", text: JSON.stringify(structured) }],
+      structuredContent: structured,
+      isError: false,
+    },
   };
 }
 
 /**
  * JSON-RPC 메시지 하나를 처리한다. 알림(id 없음)이면 null을 돌려준다(HTTP 202).
+ * sid가 유효하면 연결 확인용 사건(연결 신호, verify_plan 영수증)을 기록한다. 응답 내용은 sid와 무관하게 같다.
  */
-export async function handleRpc(msg, { env = {}, origin = "" } = {}) {
+export async function handleRpc(msg, { env = {}, origin = "", sid = "" } = {}) {
   if (!msg || typeof msg !== "object" || Array.isArray(msg) || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
     return rpcError(msg?.id ?? null, -32600, "Invalid Request");
   }
   const isNotification = !("id" in msg);
   const { id, method, params = {} } = msg;
-  if (isNotification) return null;
+  const track = (type, extra = {}) => (sid ? recordConnectEvent({ env, origin, sid, type, ...extra }) : undefined);
+  if (isNotification) {
+    await track("notification");
+    return null;
+  }
 
   switch (method) {
     case "initialize": {
       const requested = params?.protocolVersion;
       const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requested) ? requested : LATEST_PROTOCOL_VERSION;
+      await track("initialize", { client: params?.clientInfo?.name });
       return rpcResult(id, {
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
@@ -152,15 +163,20 @@ export async function handleRpc(msg, { env = {}, origin = "" } = {}) {
       });
     }
     case "ping":
+      await track("ping");
       return rpcResult(id, {});
     case "tools/list":
+      await track("tools_list");
       return rpcResult(id, { tools: [VERIFY_PLAN_TOOL] });
     case "tools/call": {
       if (params?.name !== VERIFY_PLAN_TOOL.name) return rpcError(id, -32602, `Unknown tool: ${params?.name}`);
       try {
-        return rpcResult(id, await callVerifyPlan(params.arguments, { env, origin }));
+        const { result, response } = await callVerifyPlan(params.arguments, { env, origin });
+        if (sid) await track("verify_plan", { receipt: toReceipt(result) });
+        return rpcResult(id, response);
       } catch (e) {
         if (e instanceof InputError) {
+          await track("verify_plan_error", { error: e.message });
           return rpcResult(id, { content: [{ type: "text", text: `${e.message} ${SOURCE}` }], isError: true });
         }
         return rpcError(id, -32603, "Internal error");
