@@ -65,8 +65,8 @@ test("tools/call verify_plan returns structuredContent matching the schema", asy
   assert.deepEqual(JSON.parse(res.content[0].text), res.structuredContent);
   const sc = res.structuredContent;
   for (const k of VERIFY_PLAN_TOOL.outputSchema.required) assert.ok(k in sc, `missing ${k}`);
-  assert.equal(sc.next_action, "REVISE");
-  assert.equal(sc.data_mode, "sample");
+  assert.equal(sc.next_action, "ASK_USER"); // 실데이터 사전에 없는 가상 브랜드
+  assert.equal(sc.data_mode, "seed");
   assert.match(sc.report_url, /^https:\/\/agentlint\.example\/lint\/[a-z]+$/);
   assert.equal("segments" in sc, false, "raw text is not echoed over MCP");
   for (const c of sc.checks) {
@@ -76,10 +76,10 @@ test("tools/call verify_plan returns structuredContent matching the schema", asy
 });
 
 test("tools/call with items[] only", async () => {
-  const r = await handleRpc({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "verify_plan", arguments: { items: [{ brand: "한우명가 소담" }, { brand: "모르는집" }], purpose: "team", region: "gangnam" } } });
+  const r = await handleRpc({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "verify_plan", arguments: { items: [{ brand: "컴포즈커피" }, { brand: "모르는집" }], purpose: "team", region: "gangnam" } } });
   const sc = r.result.structuredContent;
   assert.equal(sc.brands.length, 2);
-  assert.equal(sc.brands[0].status, "PASS");
+  assert.equal(sc.brands[0].matched, true); // 실데이터 사전 매칭
   assert.equal(sc.brands[1].status, "UNVERIFIED");
 });
 

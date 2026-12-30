@@ -54,7 +54,7 @@ test("health endpoint exposes enums only", async () => {
   const h = await (await handleRequest(new Request("http://localhost/api/health"))).json();
   assert.deepEqual(findNumberLeaks(h), []);
   assert.equal(h.source, SOURCE);
-  assert.equal(h.data_mode, "sample");
+  assert.equal(h.data_mode, "seed");
 });
 
 function visibleText(html) {

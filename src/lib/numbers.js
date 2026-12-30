@@ -23,7 +23,7 @@ const SKIP_KEYS = new Set([
   "brand_key",
   "key",
 ]);
-const WEEK_LABEL = /\b\d{4}-W\d{2}\b/g;
+const WEEK_LABEL = /\b\d{4}-(?:W\d{2}|\d{2}-\d{2})\b/g; // 측정 주 라벨(2026-W52, 2026-12-27)은 허용
 
 export function findNumberLeaks(value, { allowStrings = [] } = {}) {
   const leaks = [];

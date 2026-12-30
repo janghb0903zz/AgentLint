@@ -5,7 +5,7 @@ import { SAMPLES } from "../src/data/samples.js";
 import { SAMPLE_SNAPSHOT } from "../src/data/sample-snapshot.js";
 import { createGenRankAdapter } from "../src/adapters/genrank.js";
 
-const dict = createGenRankAdapter({}).dictionary();
+const dict = SAMPLE_SNAPSHOT.brands; // 추출 로직 단위 테스트는 샘플 사전 기준
 
 test("longest match: '모노키친 성수' wins over '모노키친'", () => {
   const hits = matchDictionary("저녁은 모노키친 성수에서 먹어요.", dict);

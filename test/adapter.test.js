@@ -30,7 +30,7 @@ test("overview를 숫자 없는 신호로 바꾼다", () => {
   assert.deepEqual(sig.observedAis.sort(), ["chatgpt", "gemini", "naver"]);
   assert.equal(sig.trend, "DOWN");
   assert.equal(sig.national, true);
-  assert.equal(sig.intents, null);
+  assert.deepEqual(sig.intents, []);
   assert.ok(!JSON.stringify(sig).match(/\d+위|점수/));
 });
 

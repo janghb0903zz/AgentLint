@@ -99,11 +99,11 @@ test("adapter Signal carries no raw numbers", () => {
   }
 });
 
-test("no key → sample mode; key present → live mode with field-gate capabilities", async () => {
-  assert.equal(createGenRankAdapter({}).mode, "sample");
+test("no key → seed mode; key present → live mode with field-gate capabilities", async () => {
+  assert.equal(createGenRankAdapter({}).mode, "seed");
   const live = createGenRankAdapter({ GENRANK_API_KEY: "test-placeholder" });
   assert.equal(live.mode, "live");
-  assert.deepEqual(live.capabilities, { aiDistribution: true, intentQuestions: false, prevWeek: true, localStores: true });
+  assert.deepEqual(live.capabilities, { aiDistribution: true, intentQuestions: true, prevWeek: true, localStores: true });
   const r = await runLint({ text: SAMPLES["sample-seongsu-date"].text }, { env: { GENRANK_API_KEY: "test-placeholder" } });
   assert.equal(r.data_mode, "live");
   assert.equal(r.checks.every((c) => c.status === "UNVERIFIED"), true);

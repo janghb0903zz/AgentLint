@@ -4,6 +4,8 @@
 // - capability flag가 false인 필드는 억지로 계산하지 않고 해당 축을 UNVERIFIED로 둔다.
 // - Signal에는 열거형/불리언만 담는다. 원천 숫자(순위·점수·변동값·개수)는 여기서 끊는다.
 import { SAMPLE_SNAPSHOT } from "../data/sample-snapshot.js";
+import { SEED_SNAPSHOT } from "../data/seed-snapshot.js";
+import { purposesFromQuestionTexts } from "../lib/intent.js";
 import { GENRANK_HOME } from "../lib/constants.js";
 import { tryConsume } from "../lib/guard.js";
 
@@ -14,13 +16,15 @@ export const SAMPLE_NOTICE =
   "샘플 데이터: GenRank API 키 연결 전이라 가상 브랜드로 만든 샘플 스냅샷으로 판정했습니다. 실제 GenRank 측정값이 아닙니다.";
 export const LIVE_NOTICE =
   "GenRank API 실데이터로 판정했습니다. 확인되지 않은 항목은 판정 불가로 표시합니다.";
+export const SEED_NOTICE =
+  "GenRank 실데이터 사전 스냅샷으로 판정했습니다. 실시간 조회가 필요한 항목은 판정 불가로 표시합니다.";
 
 // 2026-12-30 필드 게이트 실측(호출 7건): matrix cells(model_id/trials/mentions),
 // overview questions[].models, regions, trend points, rankings previous_rank 확인.
-// 목적 질문군(intent)은 overview에 없어 카테고리 질문 시드 전까지 UNVERIFIED로 둔다.
+// 목적 축: 카테고리 질문 시드(28개)와 overview 질문 텍스트 키워드로 활성화(2026-12-30).
 export const LIVE_CAPABILITIES = {
   aiDistribution: true,
-  intentQuestions: false,
+  intentQuestions: true,
   prevWeek: true,
   localStores: true,
 };
@@ -64,8 +68,8 @@ export function signalFromOverview(overview) {
     name: entity.name ?? null,
     category: overview?.categories?.[0]?.key ?? null,
     categoryLabel: overview?.categories?.[0]?.name_ko ?? null,
-    intentGroups: null,
-    intents: null,
+    intentGroups: SEED_SNAPSHOT.categories[overview?.categories?.[0]?.key]?.intent_groups ?? null,
+    intents: purposesFromQuestionTexts((overview?.questions ?? []).filter((q) => q.status !== "retired").map((q) => q.text)),
     scope: observed.size === 0 ? null : observed.size >= BROAD_MIN_AIS ? "BROAD" : "NARROW",
     observedAis: observed.size ? [...observed] : null,
     trend,
@@ -151,11 +155,11 @@ function sampleAdapter(snapshot = SAMPLE_SNAPSHOT) {
 function liveAdapter(env) {
   const adapter = {
     mode: "live",
-    week: env.GENRANK_WEEK_LABEL || "이번 주",
+    week: env.GENRANK_WEEK_LABEL || SEED_SNAPSHOT.week,
     notice: LIVE_NOTICE,
     capabilities: { ...LIVE_CAPABILITIES },
     dictionary() {
-      return env.GENRANK_DICTIONARY ?? [];
+      return env.GENRANK_DICTIONARY ?? SEED_SNAPSHOT.brands;
     },
     async getSignals(ids) {
       const out = new Map();
@@ -181,8 +185,47 @@ function liveAdapter(env) {
   return adapter;
 }
 
+// 실데이터 시드 어댑터: 키 없이도 사전 추출과 주간 추세 판정이 된다.
+function seedAdapter() {
+  const byId = new Map(SEED_SNAPSHOT.brands.map((b) => [b.id, b]));
+  return {
+    mode: "seed",
+    week: SEED_SNAPSHOT.week,
+    notice: SEED_NOTICE,
+    capabilities: { aiDistribution: false, intentQuestions: true, prevWeek: true, localStores: false },
+    dictionary() {
+      return SEED_SNAPSHOT.brands;
+    },
+    async getSignals(ids) {
+      const out = new Map();
+      for (const id of ids) {
+        const b = byId.get(id);
+        if (!b) continue;
+        out.set(id, {
+          id: b.id,
+          name: b.name,
+          category: b.category,
+          categoryLabel: SEED_SNAPSHOT.categories[b.category]?.label ?? null,
+          intentGroups: SEED_SNAPSHOT.categories[b.category]?.intent_groups ?? null,
+          intents: null, // 엔티티별 목적 관측은 실시간 overview가 필요하다
+          scope: null,
+          observedAis: null,
+          trend: b.trend,
+          localStores: null,
+          national: null,
+        });
+      }
+      return out;
+    },
+    deepLink(name) {
+      return name ? `${GENRANK_HOME}/?q=${encodeURIComponent(name)}` : GENRANK_HOME;
+    },
+  };
+}
+
 /** forceSample: 원클릭 샘플은 키가 있어도 항상 샘플 스냅샷으로 판정한다. */
 export function createGenRankAdapter(env = {}, { forceSample = false, snapshot } = {}) {
-  if (!forceSample && env.GENRANK_API_KEY) return liveAdapter(env);
-  return sampleAdapter(snapshot);
+  if (forceSample) return sampleAdapter(snapshot);
+  if (env.GENRANK_API_KEY) return liveAdapter(env);
+  return seedAdapter();
 }
