@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { findNumberLeaks, assertNoSourceNumbers } from "../src/lib/numbers.js";
 import { runLint } from "../src/lib/lint.js";
 import { handleRpc } from "../src/lib/mcp.js";
@@ -69,7 +70,7 @@ function metaContents(html) {
 }
 
 test("static screens, OG meta, SKILL.md and cases: source shown, no source numbers, no grades", async () => {
-  const root = new URL("../public/", import.meta.url).pathname;
+  const root = fileURLToPath(new URL("../public/", import.meta.url));
   const files = [];
   const walk = async (d) => {
     for (const e of await readdir(d, { withFileTypes: true })) {
@@ -93,7 +94,7 @@ test("static screens, OG meta, SKILL.md and cases: source shown, no source numbe
 });
 
 test("cases pages are anonymous: no dictionary brand names", async () => {
-  const dir = new URL("../public/cases/", import.meta.url).pathname;
+  const dir = fileURLToPath(new URL("../public/cases/", import.meta.url));
   for (const f of await readdir(dir)) {
     const body = await readFile(join(dir, f), "utf8");
     for (const b of SAMPLE_SNAPSHOT.brands) assert.ok(!body.includes(b.name), `${b.name} in ${f}`);

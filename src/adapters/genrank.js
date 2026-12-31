@@ -8,6 +8,7 @@ import { SEED_SNAPSHOT } from "../data/seed-snapshot.js";
 import { purposesFromQuestionTexts } from "../lib/intent.js";
 import { GENRANK_HOME } from "../lib/constants.js";
 import { tryConsume } from "../lib/guard.js";
+import { getCachedBrandSignal, setCachedBrandSignal } from "../lib/workspace.js";
 
 export const GENRANK_API_BASE = "https://www.genrank.com/api/v2"; // 문서: https://www.genrank.com/data/api
 const BROAD_MIN_AIS = 3; // 내부 임계값. 출력에 노출하지 않는다.
@@ -164,8 +165,17 @@ function liveAdapter(env) {
     async getSignals(ids) {
       const out = new Map();
       for (const id of ids) {
+        const cached = await getCachedBrandSignal(env, id, adapter.week);
+        if (cached) {
+          out.set(id, cached);
+          continue;
+        }
         const res = await adapter.fetchRaw(`/entities/${encodeURIComponent(id)}/overview?language=ko`);
-        if (res.ok) out.set(id, signalFromOverview(res.data));
+        if (res.ok) {
+          const sig = signalFromOverview(res.data);
+          out.set(id, sig);
+          await setCachedBrandSignal(env, id, adapter.week, sig);
+        }
       }
       return out;
     },

@@ -76,7 +76,8 @@ test("resolveItems maps MCP items to dictionary entries or unverified names", ()
 test("dictionary aliases never ship to the client (public/ contains none)", async () => {
   const { readdir, readFile } = await import("node:fs/promises");
   const { join } = await import("node:path");
-  const root = new URL("../public/", import.meta.url).pathname;
+  const { fileURLToPath } = await import("node:url");
+  const root = fileURLToPath(new URL("../public/", import.meta.url));
   const files = [];
   const walk = async (d) => {
     for (const e of await readdir(d, { withFileTypes: true })) {

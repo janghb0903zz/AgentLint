@@ -1,15 +1,31 @@
-// AgentLint — 단일 Cloudflare Worker + 정적 자산.
-// GENRANK_API_KEY는 Worker secret(배포) 또는 .dev.vars(로컬)로만 주입한다. 코드에 키 값을 넣지 않는다.
-// 키가 없으면 샘플 스냅샷으로 동작하고 모든 응답에 data_mode="sample"을 표기한다.
+// AgentLint — 단일 Cloudflare Worker + 정적 자산 + D1 영속 워크스페이스.
+// GENRANK_API_KEY는 Worker secret(배포) 또는 .dev.vars(로컬)로만 주입한다.
 import { createGenRankAdapter } from "./adapters/genrank.js";
 import { CASES } from "./content/cases.js";
 import { SAMPLES, isSampleId } from "./data/samples.js";
+import { inspectBrand, listCategories, searchBrands } from "./lib/brands.js";
+import { buildAgentBriefMarkdown, buildAgentReportHtml } from "./lib/brief.js";
 import { getConnectStatus, isValidSid } from "./lib/connect.js";
 import { LIMITS, SOURCE } from "./lib/constants.js";
 import { InputError, budgetState, rateLimit, validatePlanText } from "./lib/guard.js";
 import { runLint, toSharedSummary } from "./lib/lint.js";
 import { handleRpc } from "./lib/mcp.js";
 import { isValidId, loadResult, saveResult } from "./lib/store.js";
+import {
+  authorizeWorkspace,
+  completeTask,
+  createOrUpdatePlan,
+  createTask,
+  createWorkspace,
+  deletePlan,
+  deleteTask,
+  getWorkspaceSnapshot,
+  isValidAgentKey,
+  isValidWorkspaceCode,
+  listTasks,
+  updatePlanStatus,
+  updateWorkspace,
+} from "./lib/workspace.js";
 
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
@@ -19,8 +35,8 @@ const HTML_CSP =
   "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'";
 const CORS = {
   "access-control-allow-origin": "*",
-  "access-control-allow-methods": "POST, GET, OPTIONS",
-  "access-control-allow-headers": "content-type, accept, mcp-protocol-version",
+  "access-control-allow-methods": "POST, GET, PATCH, DELETE, OPTIONS",
+  "access-control-allow-headers": "content-type, accept, mcp-protocol-version, x-agent-key",
 };
 
 function json(data, status = 200, extra = {}) {
@@ -37,11 +53,20 @@ function clientIp(request) {
   return request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anonymous";
 }
 
+function extractAgentKey(request) {
+  const header = request.headers.get("x-agent-key");
+  if (header) return header.trim();
+  const auth = request.headers.get("authorization") || "";
+  if (auth.toLowerCase().startsWith("bearer ")) return auth.slice(7).trim();
+  return new URL(request.url).searchParams.get("key") ?? "";
+}
+
 async function readJson(request) {
   const len = Number(request.headers.get("content-length") || 0);
   if (len > LIMITS.MAX_BODY_BYTES) throw new InputError("BODY_TOO_LARGE", "요청 본문이 너무 큽니다.", 413);
   const raw = await request.text();
   if (raw.length > LIMITS.MAX_BODY_BYTES) throw new InputError("BODY_TOO_LARGE", "요청 본문이 너무 큽니다.", 413);
+  if (!raw.trim()) return {};
   try {
     return JSON.parse(raw);
   } catch {
@@ -56,7 +81,7 @@ function originAllowed(request, env) {
   return origin === self || env.ALLOWED_ORIGINS.split(",").map((s) => s.trim()).includes(origin);
 }
 
-// ---- API -----------------------------------------------------------------
+// ---- 기존 API (/api/lint, /api/health, /api/connect-status) --------------
 async function apiLint(request, env, origin) {
   const rl = rateLimit(clientIp(request));
   if (!rl.ok) return errorJson("RATE_LIMITED", "요청이 많습니다. 잠시 후 다시 시도해 주세요.", 429, { "retry-after": String(rl.retryAfterSec) });
@@ -67,7 +92,7 @@ async function apiLint(request, env, origin) {
   }
   const text = validatePlanText(body?.text);
   const result = await runLint({ text, purpose: body.purpose, author_ai: body.author_ai, region: body.region }, { env, origin });
-  await saveResult(env, result.id, toSharedSummary(result)); // 원문은 저장하지 않는다
+  await saveResult(env, result.id, toSharedSummary(result));
   return json(result);
 }
 
@@ -94,6 +119,7 @@ function apiHealth(env) {
       data_notice: adapter.notice,
       data_week: adapter.week,
       capabilities: adapter.capabilities,
+      storage_mode: env?.DB ? "d1" : "memory",
       budget_state: budgetState(),
       mcp: { transport: "streamable-http", stateless: true, endpoint_path: "/mcp" },
       source: SOURCE,
@@ -103,6 +129,179 @@ function apiHealth(env) {
   );
 }
 
+const CONNECT_STATUS_PER_MIN = 90;
+async function apiConnectStatus(request, env, origin) {
+  const rl = rateLimit(`connect-status:${clientIp(request)}`, { limit: CONNECT_STATUS_PER_MIN });
+  if (!rl.ok) return errorJson("RATE_LIMITED", "상태 확인 요청이 많습니다. 잠시 후 다시 시도해 주세요.", 429, { "retry-after": String(rl.retryAfterSec) });
+  const sid = new URL(request.url).searchParams.get("sid") ?? "";
+  if (!isValidSid(sid)) return errorJson("INVALID_SID", "확인 코드(sid) 형식이 올바르지 않습니다.", 400);
+  return json(await getConnectStatus({ env, origin, sid }));
+}
+
+// ---- 워크스페이스 API (/api/workspaces, /api/w/:code/*) -------------------
+async function handleWorkspaceApi(request, env, origin, path) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+
+  if (path === "/api/workspaces") {
+    if (request.method !== "POST") return errorJson("METHOD_NOT_ALLOWED", "POST만 허용합니다.", 405, CORS);
+    const rl = rateLimit(`ws-create:${clientIp(request)}`, { limit: 20 });
+    if (!rl.ok) return errorJson("RATE_LIMITED", "잠시 후 다시 시도해 주세요.", 429, CORS);
+    const body = await readJson(request);
+    const created = await createWorkspace(env, {
+      title: body?.title,
+      preferred_agent: body?.preferred_agent,
+      seedDemo: body?.seed_demo !== false,
+      origin,
+    });
+    return json({ ...created, source: SOURCE }, 201, CORS);
+  }
+
+  const m = path.match(/^\/api\/w\/([^/]+)(?:\/(.*))?$/);
+  if (!m) return errorJson("NOT_FOUND", "없는 API입니다.", 404, CORS);
+  const code = m[1];
+  const rest = m[2] || "";
+  if (!isValidWorkspaceCode(code)) return errorJson("INVALID_WORKSPACE", "수첩 주소 형식이 올바르지 않습니다.", 400, CORS);
+
+  const ip = clientIp(request);
+  if (request.method === "GET") {
+    const rl = rateLimit(`ws-read:${ip}`, { limit: 120 });
+    if (!rl.ok) return errorJson("RATE_LIMITED", "잠시 후 다시 시도해 주세요.", 429, CORS);
+  } else {
+    const rl = rateLimit(`ws-write:${ip}`, { limit: 60 });
+    if (!rl.ok) return errorJson("RATE_LIMITED", "요청이 많습니다. 잠시 후 다시 시도해 주세요.", 429, CORS);
+  }
+
+  // GET /api/w/:code
+  if (!rest && request.method === "GET") {
+    const snap = await getWorkspaceSnapshot(env, code);
+    if (!snap) return errorJson("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404, CORS);
+    return json({ ...snap, source: SOURCE }, 200, CORS);
+  }
+
+  // PATCH /api/w/:code
+  if (!rest && request.method === "PATCH") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    const body = await readJson(request);
+    const updated = await updateWorkspace(env, code, body);
+    return json({ workspace: updated, source: SOURCE }, 200, CORS);
+  }
+
+  // POST /api/w/:code/plans
+  if (rest === "plans" && request.method === "POST") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    const body = await readJson(request);
+    if (body?.sample) {
+      if (!isSampleId(body.sample)) return errorJson("UNKNOWN_SAMPLE", "없는 샘플입니다.", 404, CORS);
+      const s = SAMPLES[body.sample];
+      const plan = await createOrUpdatePlan(
+        env,
+        code,
+        { title: `예시 · ${s.title}`, text: s.text, purpose: s.purpose, region: s.region, author_ai: s.author_ai, forceSample: true, isSample: true },
+        { origin }
+      );
+      return json({ plan, source: SOURCE }, 201, CORS);
+    }
+    const hasItems = Array.isArray(body?.items) && body.items.length > 0;
+    const text = hasItems ? (typeof body?.text === "string" ? body.text.trim() : "") : validatePlanText(body?.text);
+    const plan = await createOrUpdatePlan(
+      env,
+      code,
+      {
+        id: body?.id,
+        title: body?.title,
+        text,
+        items: body?.items,
+        purpose: body?.purpose,
+        region: body?.region,
+        author_ai: body?.author_ai,
+        agent_name: body?.agent_name,
+      },
+      { origin }
+    );
+    return json({ plan, source: SOURCE }, 201, CORS);
+  }
+
+  // PATCH / DELETE /api/w/:code/plans/:planId
+  const pm = rest.match(/^plans\/([^/]+)$/);
+  if (pm) {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    if (request.method === "PATCH") {
+      const body = await readJson(request);
+      const plan = await updatePlanStatus(env, code, pm[1], body?.status);
+      return json({ plan, source: SOURCE }, 200, CORS);
+    }
+    if (request.method === "DELETE") {
+      await deletePlan(env, code, pm[1]);
+      return json({ ok: true, source: SOURCE }, 200, CORS);
+    }
+  }
+
+  // GET / POST /api/w/:code/tasks
+  if (rest === "tasks") {
+    if (request.method === "GET") {
+      const status = new URL(request.url).searchParams.get("status") ?? "all";
+      const tasks = await listTasks(env, code, { status });
+      return json({ tasks, source: SOURCE }, 200, CORS);
+    }
+    if (request.method === "POST") {
+      await authorizeWorkspace(env, code, extractAgentKey(request));
+      const body = await readJson(request);
+      const task = await createTask(env, code, body);
+      return json({ task, source: SOURCE }, 201, CORS);
+    }
+  }
+
+  // POST /api/w/:code/tasks/:taskId/report
+  const trm = rest.match(/^tasks\/([^/]+)\/report$/);
+  if (trm && request.method === "POST") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    const body = await readJson(request);
+    const task = await completeTask(env, code, trm[1], body);
+    return json({ task, source: SOURCE }, 200, CORS);
+  }
+
+  // DELETE /api/w/:code/tasks/:taskId
+  const tm = rest.match(/^tasks\/([^/]+)$/);
+  if (tm && request.method === "DELETE") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    await deleteTask(env, code, tm[1]);
+    return json({ ok: true, source: SOURCE }, 200, CORS);
+  }
+
+  return errorJson("NOT_FOUND", "없는 워크스페이스 API입니다.", 404, CORS);
+}
+
+// ---- 가게·브랜드 탐색 API (/api/brands*) ---------------------------------
+async function handleBrandsApi(request, env, path) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (request.method !== "GET") return errorJson("METHOD_NOT_ALLOWED", "GET만 허용합니다.", 405, CORS);
+  const rl = rateLimit(`brands:${clientIp(request)}`, { limit: 90 });
+  if (!rl.ok) return errorJson("RATE_LIMITED", "잠시 후 다시 시도해 주세요.", 429, CORS);
+
+  if (path === "/api/brands/categories") {
+    return json({ categories: listCategories(), source: SOURCE }, 200, CORS);
+  }
+  if (path === "/api/brands") {
+    const sp = new URL(request.url).searchParams;
+    const data = searchBrands({
+      query: sp.get("q") || "",
+      category: sp.get("category") || "",
+      trend: sp.get("trend") || "",
+      limit: sp.get("limit") || 24,
+      offset: sp.get("offset") || 0,
+    });
+    return json(data, 200, CORS);
+  }
+  const bm = path.match(/^\/api\/brands\/([^/]+)$/);
+  if (bm) {
+    const info = await inspectBrand(env, decodeURIComponent(bm[1]));
+    if (!info) return errorJson("NOT_FOUND", "브랜드 정보를 찾을 수 없습니다.", 404, CORS);
+    return json(info, 200, CORS);
+  }
+  return errorJson("NOT_FOUND", "없는 API입니다.", 404, CORS);
+}
+
+// ---- Remote MCP ----------------------------------------------------------
 async function mcpEndpoint(request, env, origin) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (request.method !== "POST") {
@@ -121,27 +320,21 @@ async function mcpEndpoint(request, env, origin) {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400, CORS);
   }
   if (Array.isArray(msg)) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Batch requests are not supported" } }, 400, CORS);
-  // ?sid= 는 연동 시트의 연결 확인용 선택 값이다. 형식이 틀리면 조용히 무시하고 MCP는 그대로 동작한다.
-  const sidParam = new URL(request.url).searchParams.get("sid") ?? "";
+  const sp = new URL(request.url).searchParams;
+  const sidParam = sp.get("sid") ?? "";
   const sid = isValidSid(sidParam) ? sidParam : "";
-  const reply = await handleRpc(msg, { env, origin, sid });
+  const wParam = sp.get("w") ?? "";
+  const kParam = sp.get("key") ?? request.headers.get("x-agent-key") ?? "";
+  const wsCtx = isValidWorkspaceCode(wParam) ? { code: wParam, key: isValidAgentKey(kParam) ? kParam : "" } : null;
+
+  const reply = await handleRpc(msg, { env, origin, sid, wsCtx });
   if (reply === null) return new Response(null, { status: 202, headers: CORS });
   return json(reply, 200, CORS);
 }
 
-// 연동 시트 폴링용. 검수·MCP와 rate limit 창을 나눠, 폴링이 에이전트 호출 한도를 깎지 않게 한다.
-const CONNECT_STATUS_PER_MIN = 90;
-async function apiConnectStatus(request, env, origin) {
-  const rl = rateLimit(`connect-status:${clientIp(request)}`, { limit: CONNECT_STATUS_PER_MIN });
-  if (!rl.ok) return errorJson("RATE_LIMITED", "상태 확인 요청이 많습니다. 잠시 후 다시 시도해 주세요.", 429, { "retry-after": String(rl.retryAfterSec) });
-  const sid = new URL(request.url).searchParams.get("sid") ?? "";
-  if (!isValidSid(sid)) return errorJson("INVALID_SID", "확인 코드(sid) 형식이 올바르지 않습니다.", 400);
-  return json(await getConnectStatus({ env, origin, sid }));
-}
-
 // ---- SEO ---------------------------------------------------------------
 function robots(origin) {
-  return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /lint/\n\nSitemap: ${origin}/sitemap.xml\n`, {
+  return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /lint/\nDisallow: /w/\n\nSitemap: ${origin}/sitemap.xml\n`, {
     headers: { "content-type": "text/plain; charset=utf-8" },
   });
 }
@@ -186,6 +379,12 @@ export async function handleRequest(request, env = {}) {
       if (request.method !== "GET") return errorJson("METHOD_NOT_ALLOWED", "GET만 허용합니다.", 405);
       return await apiConnectStatus(request, env, origin);
     }
+    if (path === "/api/workspaces" || path.startsWith("/api/w/")) {
+      return await handleWorkspaceApi(request, env, origin, path);
+    }
+    if (path === "/api/brands" || path.startsWith("/api/brands/")) {
+      return await handleBrandsApi(request, env, path);
+    }
     if (path === "/api/lint") {
       if (request.method !== "POST") return errorJson("METHOD_NOT_ALLOWED", "POST만 허용합니다.", 405);
       return await apiLint(request, env, origin);
@@ -193,15 +392,45 @@ export async function handleRequest(request, env = {}) {
     const m = path.match(/^\/api\/lint\/([^/]+)$/);
     if (m && request.method === "GET") return await apiLintGet(m[1], env, origin);
     if (path.startsWith("/api/")) return errorJson("NOT_FOUND", "없는 API입니다.", 404);
+
     if (path === "/robots.txt") return robots(origin);
     if (path === "/sitemap.xml") return sitemap(origin);
+
+    // 피클 · 뮤즈용 에이전트 브리프 & 초간단 보고 페이지
+    const wmBrief = path.match(/^\/w\/([^/]+)\/brief\.md$/);
+    if (wmBrief && request.method === "GET") {
+      const snap = await getWorkspaceSnapshot(env, wmBrief[1]);
+      if (!snap) return new Response("수첩을 찾을 수 없습니다.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+      const key = url.searchParams.get("key") ?? "";
+      const md = buildAgentBriefMarkdown(snap, { origin, agentKey: isValidAgentKey(key) ? key : "" });
+      return new Response(md, {
+        headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS },
+      });
+    }
+    const wmReport = path.match(/^\/w\/([^/]+)\/report\/?$/);
+    if (wmReport && request.method === "GET") {
+      const snap = await getWorkspaceSnapshot(env, wmReport[1]);
+      if (!snap) return new Response("수첩을 찾을 수 없습니다.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+      const key = url.searchParams.get("key") ?? "";
+      const html = buildAgentReportHtml(snap, { origin, agentKey: isValidAgentKey(key) ? key : "" });
+      return new Response(html, {
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "content-security-policy": HTML_CSP,
+          ...SECURITY_HEADERS,
+        },
+      });
+    }
+    if (/^\/w\/[^/]+\/?$/.test(path)) return await serveAsset(request, env, origin, "/index.html");
+
     if (/^\/lint\/[^/]+\/?$/.test(path)) return await serveAsset(request, env, origin, "/lint.html");
     if (path === "/lint" || path === "/lint/") return Response.redirect(`${origin}/`, 302);
     return await serveAsset(request, env, origin);
   } catch (e) {
-    if (e instanceof InputError) return errorJson(e.code, e.message, e.status);
+    if (e instanceof InputError) return errorJson(e.code, e.message, e.status, CORS);
     console.error(e);
-    return errorJson("INTERNAL", "처리 중 오류가 발생했습니다.", 500);
+    return errorJson("INTERNAL", "처리 중 오류가 발생했습니다.", 500, CORS);
   }
 }
 

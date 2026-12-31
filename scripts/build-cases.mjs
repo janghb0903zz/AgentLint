@@ -1,6 +1,7 @@
 // /cases 정적 페이지 생성: src/content/cases.js → public/cases/*.html
 // 사용: npm run build:cases
 import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CASES } from "../src/content/cases.js";
 
@@ -121,6 +122,6 @@ ${CASES.map((c) => `    <li><span class="reason">${esc(c.axisLabel)}</span><br><
 }
 
 await mkdir(outDir, { recursive: true });
-await writeFile(new URL("index.html", `file://${outDir}`), indexPage());
-for (const c of CASES) await writeFile(new URL(`${c.slug}.html`, `file://${outDir}`), casePage(c));
+await writeFile(join(outDir, "index.html"), indexPage());
+for (const c of CASES) await writeFile(join(outDir, `${c.slug}.html`), casePage(c));
 console.log(`cases: wrote index + ${CASES.length} pages`);

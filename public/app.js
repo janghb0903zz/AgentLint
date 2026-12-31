@@ -89,7 +89,17 @@ export function applyDataMode({ data_mode, data_notice, data_week }) {
   const bar = $("[data-databar]");
   if (bar && data_notice) {
     bar.classList.toggle("live", data_mode === "live");
-    $(".wrap", bar).textContent = data_notice;
+    const msg = $("[data-databar-msg]", bar);
+    if (msg) {
+      msg.textContent =
+        data_mode === "live"
+          ? "GenRank 실시간 추천 데이터와 연결되어 있어요."
+          : data_mode === "seed"
+            ? "GenRank 실데이터 사전으로 바로 확인하고 있어요."
+            : "예시 데이터로 미리 보고 있어요.";
+    } else {
+      $(".wrap", bar).textContent = data_notice;
+    }
   }
   for (const w of document.querySelectorAll("[data-week]")) w.textContent = data_week;
 }

@@ -9,9 +9,17 @@
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:cf": "wrangler dev",
     "test": "node --test test/*.test.js",
     "build:cases": "node scripts/build-cases.mjs",
     "build:og": "node scripts/make-og.mjs",
-    "build": "node scripts/build-cases.mjs && node scripts/make-og.mjs"
+    "build": "node scripts/build-cases.mjs && node scripts/make-og.mjs",
+    "cf:whoami": "wrangler whoami",
+    "cf:deploy:dry": "wrangler deploy --dry-run",
+    "cf:deploy": "wrangler deploy",
+    "cf:tail": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
   }
 }

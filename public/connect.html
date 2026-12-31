@@ -14,31 +14,29 @@
 <meta property="og:image" content="__ORIGIN__/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=byoa">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"TechArticle","headline":"AgentLint Remote MCP 레퍼런스 — verify_plan","inLanguage":"ko","url":"__ORIGIN__/connect","about":"Model Context Protocol, Streamable HTTP","publisher":{"@type":"Organization","name":"AgentLint"},"isBasedOn":"https://www.genrank.com"}
 </script>
-<script type="module" src="/connect.js"></script>
+<script type="module" src="/connect.js?v=byoa"></script>
 </head>
 <body>
-<header class="topbar"><div class="wrap wide">
+<header class="topbar"><div class="wrap wide topbar-inner">
   <a class="brand" href="/">AgentLint</a>
-  <nav class="nav" aria-label="주 메뉴"><a href="/">연동</a><a href="/#try">체험</a><a href="/cases">패턴 도감</a><a href="/connect" aria-current="page">개발자</a></nav>
+  <nav class="nav" aria-label="주 메뉴"><a href="/">내 계획 보드</a><a href="/cases">알아두면 좋은 사례</a><a href="/connect" aria-current="page">개발자 안내</a></nav>
 </div></header>
 <div class="databar" data-databar><div class="wrap wide">샘플 데이터: GenRank API 키 연결 전이라 가상 브랜드로 만든 샘플 스냅샷으로 판정합니다. 실제 GenRank 측정값이 아닙니다.</div></div>
 
 <main><div class="wrap wide">
   <section class="hero" aria-labelledby="dev-title">
-    <p class="eyebrow">developer · remote mcp · stateless streamable http</p>
-    <h1 id="dev-title">verify_plan MCP 레퍼런스</h1>
-    <p class="lead">AgentLint는 <code>verify_plan</code> 툴 하나를 제공하는 Remote MCP 서버입니다. 에이전트는 계획을 실행하기 전에 JSON 판정을 받아 한 번 고치고, 남은 항목은 사용자에게 묻습니다. 이 페이지는 요청과 응답을 직접 확인하려는 개발자용입니다.</p>
+    <h1 id="dev-title">개발자용 Remote MCP 레퍼런스</h1>
+    <p class="lead">AgentLint는 계획 검수(<code>verify_plan</code>)와 양방향 수첩 협업(<code>get_workspace</code> · <code>list_tasks</code> · <code>submit_plan</code> · <code>complete_task</code>)을 제공하는 Remote MCP 서버입니다. 피클·뮤즈·클로드·커서 연결은 메인 화면의 ‘내 AI 비서 연결하기’에서 바로 할 수 있습니다.</p>
   </section>
 
   <section class="cta" aria-labelledby="go-setup">
-    <p class="label">설정은 홈의 연동 시트에서</p>
-    <h2 id="go-setup">도구 선택부터 첫 검수 확인까지 한 장으로</h2>
-    <p>Claude Desktop · Cursor · 기타 MCP 설정 복사, 기존 설정 파일 병합, 연결 신호와 verify_plan 호출 영수증 확인은 홈의 연동 시트에 모았습니다.</p>
-    <a class="btn-block" href="/#setup">연동 시트 열기</a>
+    <h2 id="go-setup">내 계획 보드에서 피클·뮤즈·MCP 바로 연결하기</h2>
+    <p>복잡한 설정 없이 내 계획 수첩을 열고, 피클·뮤즈용 작업 지시서 복사부터 Cursor·Claude 연결까지 한 번에 진행할 수 있습니다.</p>
+    <a class="btn-block" href="/">내 계획 보드 열기</a>
   </section>
 
   <h2>엔드포인트</h2>

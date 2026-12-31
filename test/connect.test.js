@@ -255,28 +255,36 @@ test("merge: unrecoverable JSON → MergeError with a line/column hint; bad shap
 });
 
 // ---- 홈 · /connect 화면 구성 --------------------------------------------------
-test("home: agent setup sheet first, paste trial below; /connect points to the sheet", async () => {
+test("home: BYOA workspace dashboard, brand explorer, and Pickle/Muse/MCP drawer", async () => {
   const home = await (await handleRequest(new Request(`${ORIGIN}/`), { ASSETS })).text();
   const at = (s) => {
     const i = home.indexOf(s);
     assert.ok(i >= 0, `home lacks ${s}`);
     return i;
   };
-  at("내 AI가 짜준 추천, 실행 전에 스스로 검수하게 하세요");
-  const sheet = at('id="setup"');
-  for (const s of ['data-tool="claude"', 'data-tool="cursor"', 'data-tool="other"', 'data-os="win"', 'data-mode="snippet"', 'id="merger"', 'id="cursor-link"', 'data-copy="cli"', 'id="public-url"', 'id="test-prompt"', 'id="force-prompt"', 'data-step="verified"']) at(s);
-  const preview = at('id="preview-title"');
-  const trial = at('id="try"');
-  assert.ok(sheet < preview && preview < trial, "order: setup sheet → preview → paste trial");
-  for (const id of Object.keys(SAMPLES)) at(`/lint/${id}`);
-  for (const v of ["PASS", "WARN", "PATCH"]) at(`verdict ${v}`);
+  at("내 계획 수첩");
+  at('id="view-board"');
+  at('id="view-explore"');
+  at('id="agent-drawer"');
+  for (const s of [
+    'data-agent-tab="pickle"',
+    'data-agent-tab="muse"',
+    'data-agent-tab="mcp"',
+    'data-agent-tab="device"',
+    'id="btn-copy-pickle-prompt"',
+    'id="drawer-cursor-link"',
+    'id="btn-drawer-merge"',
+    'id="explore-q"',
+  ]) {
+    at(s);
+  }
+  for (const id of Object.keys(SAMPLES)) at(`data-add-sample="${id}"`);
   assert.ok(!/linear-gradient|radial-gradient/.test(home));
 
   const connect = await (await handleRequest(new Request(`${ORIGIN}/connect`), { ASSETS })).text();
-  assert.ok(connect.includes('href="/#setup"'));
-  assert.ok(!connect.includes('role="tab"'), "setup tabs moved to the home sheet");
+  assert.ok(connect.includes('href="/"'));
+  assert.ok(connect.includes("submit_plan"));
 
   const css = await (await handleRequest(new Request(`${ORIGIN}/style.css`), { ASSETS })).text();
   assert.ok(!/gradient\(/.test(css), "no gradients");
-  assert.match(css, /counter\(step, decimal-leading-zero\)/, "step numbers come from CSS counters, not page text");
 });
