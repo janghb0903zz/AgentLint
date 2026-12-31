@@ -8,9 +8,10 @@ import vm from "node:vm";
 import { CASES } from "../src/content/cases.js";
 import { LIMITS } from "../src/lib/constants.js";
 import { buildAgentReportHtml } from "../src/lib/brief.js";
+import { ASSETS } from "../scripts/dev.mjs";
 import { handleRequest } from "../src/worker.js";
 import { checkLabel, findingText, koCount, meterText, phoneOf } from "../public/plain.js";
-import { MAX_CANDIDATES, monitorPrompt, linksFor, requestPrompt } from "../public/prompts.js";
+import { MAX_CANDIDATES, manifestFor, monitorPrompt, linksFor, requestPrompt } from "../public/prompts.js";
 
 const root = new URL("../public/", import.meta.url);
 const read = async (name) => (await readFile(new URL(name, root), "utf8")).replaceAll("\r\n", "\n");
@@ -58,7 +59,7 @@ test("scripts only look up elements that are on their page", async () => {
 
 test("before the first paint: the right view, room for the list, and no form on a view-only record", async () => {
   const source = await read("boot.js");
-  const boot = (path, stored = {}, { app = false } = {}) => {
+  const boot = (path, stored = {}, { app = false, ios = false } = {}) => {
     let url = new URL(path, "https://x.example");
     const dataset = {};
     on = {};
@@ -72,7 +73,7 @@ test("before the first paint: the right view, room for the list, and no form on 
         },
       },
       history: { replaceState: (a, b, to) => (url = new URL(to, url)) },
-      navigator: {},
+      navigator: { standalone: ios },
       matchMedia: () => ({ matches: app }),
       localStorage: { getItem: (k) => (k in stored ? JSON.stringify(stored[k]) : null) },
       document: { documentElement: { dataset } },
@@ -90,14 +91,21 @@ test("before the first paint: the right view, room for the list, and no form on 
   assert.deepEqual(boot("/w/bbbbbbbbbb#/explore?q=a&k=secret"), { view: "explore", rows: 3 });
   assert.deepEqual(boot("/w/bbbbbbbbbb", { "agentlint:workspace:previous": [{ code: "bbbbbbbbbb", key: "k" }] }), { view: "ask", rows: 3 });
   assert.deepEqual(boot("/connect", mine), {}, "홈이 아닌 화면의 메뉴 표시는 건드리지 않는다");
+  for (const path of ["/connect", "/lint/abcdef", "/w/abcdefghij/report?key=k"]) assert.deepEqual(boot(path, {}), {}, `저장된 기록이 없는 사람이 ${path}를 열어도 오류가 없다`);
 
   // 홈 화면에 추가한 앱: 연결하기 전이면 연결부터. 연결했거나, 연결 없이 쓰기로 했거나, 다른 주소로 열었으면 그대로 둔다.
   const app = { app: true };
   const linked = { "agentlint:workspace:v2": { code: "abcdefghij", key: "k", rows: 0, linked: true } };
-  assert.deepEqual(boot("/", {}, app), { view: "connect", app: "" });
-  assert.deepEqual(boot("/", mine, app), { view: "connect", app: "", rows: 6 }, "요청한 적이 있어도 연결 전이면 연결부터 보인다");
-  assert.deepEqual(boot("/", linked, app), { view: "ask", app: "", linked: "yes" });
-  assert.deepEqual(boot("/", { "agentlint:alone": 1 }, app), { view: "ask", app: "", linked: "alone" });
+  const notYet = { "agentlint:workspace:v2": { code: "abcdefghij", key: "k", rows: 9, linked: false } };
+  assert.deepEqual(boot("/", {}, app), { launch: "", view: "connect", app: "" });
+  assert.deepEqual(boot("/", notYet, app), { launch: "", view: "connect", app: "", rows: 6 }, "요청한 적이 있어도 연결 전이면 연결부터 보인다");
+  assert.deepEqual(boot("/", mine, app), { launch: "", view: "ask", app: "", rows: 6 }, "연결했는지 모르면 다시 연결하라고 하지 않는다");
+  assert.deepEqual(boot("/", linked, app), { launch: "", view: "ask", app: "", linked: "yes" });
+  assert.deepEqual(boot("/", { "agentlint:alone": 1 }, app), { launch: "", view: "ask", app: "", linked: "alone" });
+  // 아이폰의 아이콘은 쓰던 기록의 전용 링크를 연다. 저장 공간이 비어 있어도 연결 화면으로 보내지 않는다.
+  assert.deepEqual(boot("/w/abcdefghij#k=secret", {}, app), { launch: "", view: "ask", app: "", rows: 3 });
+  assert.deepEqual(boot("/w/abcdefghij#k=secret", notYet, app), { launch: "", view: "connect", app: "", rows: 6 });
+  assert.deepEqual(boot("/w/abcdefghij", {}, { app: true, ios: true }), { launch: "", view: "connect", app: "" }, "링크에서 열쇠가 빠졌으면 처음처럼 시작한다");
   assert.deepEqual(boot("/#/plan/x", mine, app), { view: "plan", app: "", rows: 6 }, "알림 링크는 그 요청을 연다");
   assert.deepEqual(boot("/", linked), { view: "ask", linked: "yes" });
   assert.equal(JSON.parse(await read("manifest.webmanifest")).start_url, "/", "boot.js가 '/'로 열린 것을 앱을 켠 것으로 본다");
@@ -130,6 +138,17 @@ test("the home-screen guide knows which phone it is on, and when it is inside an
   assert.equal(of(`${android} KAKAOTALK 25.9.0`), "android/kakao/0");
   assert.equal(of(`${ios} NAVER(inapp; search; 2000; 12.14.0; 16)`), "iphone/other/0");
   assert.equal(of("Mozilla/5.0 (Linux; Android 15; SM-S938N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/142.0.0.0 Mobile Safari/537.36 Instagram 400.0"), "android/other/0");
+});
+
+test("an iPhone home-screen icon opens the record the person already uses", async () => {
+  const origin = "https://x.example";
+  const { owner } = linksFor({ origin, code: "abcdefghij", key: "k" });
+  const made = manifestFor(JSON.parse(await read("manifest.webmanifest")), { origin, owner });
+  assert.equal(made.start_url, "https://x.example/w/abcdefghij#k=k");
+  assert.equal(made.scope, "https://x.example/", "범위를 적지 않으면 /w/ 밖의 화면이 앱이 아니라 브라우저에서 열린다");
+  assert.ok(made.icons.every((i) => i.src.startsWith(`${origin}/icon-`)), "본문이 주소 안에 들어가서 상대 주소를 쓸 수 없다");
+  const res = await handleRequest(new Request(`${origin}/w/abcdefghij`), { ASSETS });
+  assert.match(res.headers.get("content-security-policy"), /manifest-src 'self' data:/);
 });
 
 test("limits on screen match the server", async () => {

@@ -10,11 +10,21 @@
     }
   };
 
-  // 홈 화면에 추가한 앱으로 열었는지. 비서를 연결하기 전이면 연결 화면부터 연다(연결 없이 쓰기로 했으면 그대로 둔다).
   const saved = read("agentlint:workspace:v2");
   const linked = saved?.linked ? "yes" : read("agentlint:alone") ? "alone" : "";
   const app = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
-  if (app && !linked && location.pathname === "/" && !location.hash) history.replaceState(null, "", "/#/connect-agent");
+
+  // 홈 화면의 아이콘으로 앱을 켰는지. 아이폰의 아이콘은 쓰던 기록의 전용 링크를 연다(install.js의 carryRecord).
+  // 비서를 연결한 적이 없을 때만 연결 화면부터 연다. 아직 모르면 요청 화면을 열고, 기록을 받은 뒤에 home.js가 정한다.
+  let link = /^\/w\/([a-z]{8,20})\/?$/.exec(location.pathname)?.[1];
+  if (navigator.standalone === true && link && !location.hash && saved?.code !== link) {
+    history.replaceState(null, "", "/"); // 링크에서 열쇠가 빠졌다
+    link = "";
+  }
+  const launched = app && (location.pathname === "/" ? !location.hash : link && /^#k=./.test(location.hash));
+  const fresh = saved ? saved.linked === false && (!link || saved.code === link) : !link;
+  if (launched) root.dataset.launch = "";
+  if (launched && !linked && fresh) history.replaceState(null, "", "/#/connect-agent");
 
   const home = /^\/(?:w\/([a-z]{8,20})\/?)?$/.exec(location.pathname);
   if (home) {

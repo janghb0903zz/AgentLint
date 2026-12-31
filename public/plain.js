@@ -179,27 +179,52 @@ export function meterText(checks) {
   return pass ? `${koCount(checks.length, "가지")} 중 ${koCount(pass, "가지")} 확인` : "확인된 항목 없음";
 }
 
+const picksOf = (decision) => [...(decision?.top_picks ?? []), ...(decision?.extra_passed ?? [])];
+/** GenRank 기록 없이 비서의 답만 보고 고른 곳인지 (서버의 ranking.js) */
+export const fromAnswer = (item) => item.basis === "answer";
+
+/** 비서가 답에 함께 적어 준 것. 핀셋이 맞는지 확인한 내용은 아니다. */
+export function foundLabel(evidence) {
+  const found = [evidence?.address && "주소", evidence?.hours && "영업시간", evidence?.price && "가격", evidence?.source && "출처"].filter(Boolean);
+  return found.length ? `비서가 찾은 정보: ${found.join(", ")}` : "";
+}
+
+/** 기록에도 없고 비서의 답에도 근거가 모자란 후보. 비서에게 무엇을 더 물어볼지 알려 준다. */
+export function missingSentence(evidence, domain = "place") {
+  if (!evidence) return "";
+  const isThing = domain === "product";
+  if (evidence.search_only) return "출처가 지도나 검색 결과 링크뿐이에요. 어디서 확인했는지 비서에게 물어보세요.";
+  if (!evidence.source) return "비서가 출처 링크를 적지 않았어요. 어디서 확인했는지 물어보세요.";
+  if (isThing ? !evidence.price : !evidence.address) return `비서가 ${isThing ? "가격을" : "주소를"} 적지 않았어요. ${isThing ? "지금 파는 제품인지" : "실제로 있는 곳인지"} 물어보세요.`;
+  return "";
+}
+
 /** 고른 곳 가운데 그 동네 매장을 확인하지 못한 곳이 있는지 */
 function hasStoreGap(decision) {
-  const picks = [...(decision?.top_picks ?? []), ...(decision?.extra_passed ?? [])];
-  return picks.some((b) => b.axes_mini?.some((a) => a.axis === "LOCAL_MATCH" && a.status === "WARN"));
+  return picksOf(decision).some((b) => b.axes_mini?.some((a) => a.axis === "LOCAL_MATCH" && a.status === "WARN"));
 }
 
 /** 결과 문장 아래에 붙는 설명. 무엇을 확인했고 무엇을 확인하지 못했는지 사실대로 적는다. */
 export function findingNote(result, decision) {
-  const picks = [...(decision?.top_picks ?? []), ...(decision?.extra_passed ?? [])];
+  const picks = picksOf(decision);
   if (!picks.length) return "기록이 없거나 추천이 줄었다고 나쁜 후보는 아니에요. 아래 이유를 보고 비서에게 다시 물어보세요.";
   const { purpose, region } = result?.input ?? {};
   const store = `${REGIONS[region] ?? "동네"} 매장`;
   const gap = hasStoreGap(decision);
   const isThing = decision.unit === "개";
+  const found = isThing ? "가격과 출처" : "주소와 출처";
+  const known = picks.filter((b) => !fromAnswer(b));
+  if (!known.length) {
+    return `GenRank에 추천 기록이 없어서, 비서가 ${josa(found, "을", "를")} 함께 찾아 온 ${isThing ? "것" : "곳"}을 골랐어요. 핀셋이 확인한 내용은 아니니 ${isThing ? "사기" : "가기"} 전에 ${picks.some((b) => b.evidence?.source_url) ? "출처를 열어 보세요" : "직접 확인해 주세요"}.`;
+  }
+  const rest = known.length < picks.length ? ` 추천 기록이 없는 ${isThing ? "것" : "곳"}은 비서가 찾아 온 ${josa(found, "을", "를")} 보고 골랐어요.` : "";
   // 문제가 없어서가 아니라 기록이 적어서 고른 경우가 있다. 확인된 것처럼 읽히지 않게 알린다.
-  if (decision.top_picks.every((b) => b.core_unverified)) {
+  if (known.slice(0, 3).every((b) => b.core_unverified)) {
     const why = gap ? `확인된 기록이 적고, ${store}도 확인하지 못했어요.` : `고른 ${isThing ? "것" : "곳"}에서 문제는 보이지 않았지만 확인된 기록이 적어요.`;
-    return `${why} ${isThing ? "사기" : "가기"} 전에 비서에게 최신 정보를 물어보세요.`;
+    return `${why} ${isThing ? "사기" : "가기"} 전에 비서에게 최신 정보를 물어보세요.${rest}`;
   }
   const seen = ["여러 AI의 추천", purpose ? `${josa(PURPOSES[purpose] ?? "목적", "과", "와")} 맞는지` : "", "최근 흐름", region && !gap ? store : ""].filter(Boolean);
-  return `GenRank 기록에서 ${josa(seen.join(", "), "을", "를")} 확인했어요.${gap ? ` ${store}이 있는지는 가기 전에 확인해 주세요.` : ""}`;
+  return `GenRank 기록에서 ${josa(seen.join(", "), "을", "를")} 확인했어요.${gap ? ` ${store}이 있는지는 가기 전에 확인해 주세요.` : ""}${rest}`;
 }
 
 /** 결과를 한 문장으로. 후보 네 곳 중 두 곳을 골랐어요 */
@@ -209,8 +234,8 @@ export function findingText(decision) {
   const picked = (decision?.top_picks?.length ?? 0) + (decision?.extra_passed?.length ?? 0);
   if (!total) return "답에서 가게나 브랜드 이름을 찾지 못했어요";
   if (!picked) return total === 1 ? `후보 ${josa(koCount(1, unit), "은", "는")} 확인이 더 필요해요` : `후보 ${koCount(total, unit)} 모두 확인이 더 필요해요`;
-  // 동네 매장처럼 확인하지 못한 것이 남아 있으면 '모두 통과했다'고 말하지 않는다.
-  if (picked === total && hasStoreGap(decision)) return total === 1 ? `후보 ${josa(koCount(1, unit), "을", "를")} 골랐어요` : `후보 ${josa(koCount(total, unit), "을", "를")} 모두 골랐어요`;
+  // 동네 매장이나 추천 기록처럼 확인하지 못한 것이 남아 있으면 '모두 통과했다'고 말하지 않는다.
+  if (picked === total && (hasStoreGap(decision) || picksOf(decision).some(fromAnswer))) return total === 1 ? `후보 ${josa(koCount(1, unit), "을", "를")} 골랐어요` : `후보 ${josa(koCount(total, unit), "을", "를")} 모두 골랐어요`;
   if (picked === total) return total === 1 ? `후보 ${josa(koCount(1, unit), "이", "가")} 확인을 통과했어요` : `후보 ${josa(koCount(total, unit), "이", "가")} 모두 확인을 통과했어요`;
   return `후보 ${koCount(total, unit)} 중 ${josa(koCount(picked, unit), "을", "를")} 골랐어요`;
 }

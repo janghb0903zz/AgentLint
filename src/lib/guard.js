@@ -20,8 +20,9 @@ export function resetRateLimit() {
   hits.clear();
 }
 
-// ---- GenRank 일 예산 (등록 계정 하루 1,000건) ----------------------------
-// 배치/온디맨드/예비 분리, 누적 하드캡 도달 시 캐시 전용 폴백.
+// ---- GenRank 일 예산 -------------------------------------------------------
+// 배치/온디맨드/예비 분리, 누적 하드캡 도달 시 캐시 전용 폴백. 실제 한도는 열쇠마다 달라서(무료 열쇠는 이보다 적다)
+// GenRank가 먼저 거절할 수도 있다. 그때는 저장해 둔 목록의 기록으로 판정한다(adapters/genrank.js).
 export const BUDGET_CAPS = Object.freeze({ batch: 600, ondemand: 300, reserve: 100, hardCap: 900 });
 let budget = { day: "", used: { batch: 0, ondemand: 0, reserve: 0 } };
 function today() {

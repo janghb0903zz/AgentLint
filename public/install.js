@@ -2,6 +2,7 @@
 // 메뉴 이름은 Apple·Google·삼성 도움말을 따른다. 바뀌면 PHONES만 고치면 된다.
 import { $, copyButton, el, icon, toast } from "./app.js";
 import { phoneOf } from "./plain.js";
+import { manifestFor } from "./prompts.js";
 
 const SEEN_KEY = "agentlint:install-seen";
 const phone = phoneOf(navigator);
@@ -121,6 +122,22 @@ export function openInstallGuide() {
   offerNow();
   document.body.append(box);
   box.showModal();
+}
+
+let carried = "";
+/**
+ * 아이폰의 홈 화면 앱은 사파리와 저장 공간이 달라서 빈 상태로 시작한다. 비서를 이미 연결했어도 처음부터 다시 하게 된다.
+ * 그래서 홈 화면에 추가하는 아이콘이 쓰던 기록의 전용 링크를 열게 한다. 링크는 이 휴대폰 안에만 남는다.
+ */
+export async function carryRecord(owner) {
+  if (phone.kind !== "iphone" || isApp() || owner === carried) return;
+  carried = owner;
+  try {
+    const manifest = await (await fetch("/manifest.webmanifest")).json();
+    $("link[rel=manifest]").href = `data:application/manifest+json,${encodeURIComponent(JSON.stringify(manifestFor(manifest, { origin: location.origin, owner })))}`;
+  } catch {
+    carried = ""; // 받지 못하면 아이콘은 첫 화면을 연다. 다음에 다시 해 본다.
+  }
 }
 
 /** 휴대폰 브라우저로 처음 열었을 때만 띄운다. 이미 무언가 적고 있으면 방해하지 않고 다음에 띄운다. */

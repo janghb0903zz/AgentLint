@@ -47,7 +47,7 @@ const SECURITY_HEADERS = {
   "referrer-policy": "strict-origin-when-cross-origin",
 };
 const HTML_CSP =
-  "default-src 'self'; img-src 'self' data:; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'";
+  "default-src 'self'; img-src 'self' data:; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; script-src 'self'; connect-src 'self'; manifest-src 'self' data:; frame-ancestors 'none'; base-uri 'self'";
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "POST, GET, PATCH, DELETE, OPTIONS",

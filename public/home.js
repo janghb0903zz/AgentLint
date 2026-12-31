@@ -1,7 +1,7 @@
 // 홈: 요청·결과, 요청 하나의 진행과 결과, 예시, 비서 연결, 브랜드 찾기. 주소(#/…)에 따라 화면을 바꾼다.
 import { $, announce, api, confirmDialog, copyButton, copyText, el, focusHeading, icon, loadHealth, renderInto, toast, whileBusy } from "./app.js";
 import { createExplore } from "./explore.js";
-import { openInstallGuide, welcomeInstall } from "./install.js";
+import { carryRecord, openInstallGuide, welcomeInstall } from "./install.js";
 import { AGENTS, PURPOSES, REGIONS, findingText, josa, relativeTimeKo } from "./plain.js";
 import { CHECK_EVERY, linksFor, monitorPrompt, pingPrompt, requestPrompt, revisionPrompt } from "./prompts.js";
 import { renderResult } from "./result.js";
@@ -43,6 +43,8 @@ const agentKey = () => {
   const saved = workspace()?.preferred_agent;
   return AGENTS[saved] ? saved : saved ? "other" : $("input[name=agent]:checked").value;
 };
+/** 비서가 이 기록에 한 번이라도 들어왔는지. 들어왔으면 연결을 다시 권하지 않는다. */
+const connected = () => Boolean(workspace()?.agent_verified);
 /** 내 기록을 실제로 확인하고 있는 비서의 이름 */
 const agentName = () => workspace()?.last_poll_agent || workspace()?.last_agent_name || AGENTS[agentKey()];
 
@@ -116,7 +118,7 @@ function update() {
   for (const n of document.querySelectorAll("[data-dot-text]")) n.textContent = !known ? "" : active ? " (연결됨)" : " (연결 안 됨)";
   if (known) {
     const { dataset } = document.documentElement;
-    const linked = workspace()?.last_poll_at ? "yes" : alone ? "alone" : "";
+    const linked = connected() ? "yes" : alone ? "alone" : "";
     // 요청 화면에서 안내를 보고 있을 때 연결되면, 다른 화면으로 갈 때까지 자리를 남겨 요청 칸이 튀지 않게 한다.
     const stay = linked === "yes" && !dataset.linked && VIEW[here.route] === "ask";
     $("#ask-link").classList.toggle("done", stay);
@@ -124,6 +126,7 @@ function update() {
     else delete dataset.linked;
   }
   $("#offline").hidden = !(s.state === "ready" && s.failures >= 2);
+  if (canEdit()) carryRecord(links().owner);
 
   if (here.route === "ask") renderAsk();
   else if (here.route === "plan") renderPlan();
@@ -801,6 +804,18 @@ window.addEventListener("hashchange", moveTo);
 window.addEventListener("scroll", () => scrolls.set(location.hash, window.scrollY), { passive: true });
 history.scrollRestoration = "manual";
 
+/** 앱을 켰을 때의 첫 화면. 비서를 이미 연결했으면 요청 화면, 아니면 연결 화면이다. boot.js가 미리 고른 화면이 맞으면 그대로 둔다. */
+function firstScreen() {
+  const { dataset } = document.documentElement;
+  const launched = dataset.launch !== undefined;
+  delete dataset.launch;
+  if (!launched || !canEdit() || !["ask", "connect"].includes(here.route) || document.activeElement?.matches("input, textarea, select")) return;
+  const first = connected() || alone ? "ask" : "connect";
+  if (here.route === first) return;
+  history.replaceState(null, "", first === "ask" ? "/#/ask" : "/#/connect-agent");
+  here = parseUrl(location);
+}
+
 async function start() {
   loadHealth();
   const { code, key } = here;
@@ -816,6 +831,7 @@ async function start() {
     history.replaceState(null, "", location.pathname + cleanHash());
     here = parseUrl(location);
   }
+  firstScreen();
   update();
   if (here.route === "test") $("#view-test").scrollIntoView({ block: "center" });
   schedule();

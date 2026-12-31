@@ -7,7 +7,7 @@
 import { SAMPLES } from "../data/samples.js";
 import { LIMITS, PURPOSES, REGIONS } from "./constants.js";
 import { InputError } from "./guard.js";
-import { runLint, toSharedSummary } from "./lint.js";
+import { RULES, runLint, toSharedSummary } from "./lint.js";
 import { plainTaskSuggestion } from "./plain.js";
 import { blocksPick, buildDecisionSummary } from "./ranking.js";
 import { deleteResult, newId, saveResult } from "./store.js";
@@ -481,6 +481,52 @@ function serializeWebhookPublic(h) {
   };
 }
 
+const MAX_REJUDGE = 5; // 한 번 열 때 다시 계산할 결과 수. 나머지는 다음에 열 때 이어서 한다.
+
+/**
+ * 예전 규칙으로 만든 결과를 지금 규칙으로 다시 계산한다. 비서의 답은 저장돼 있으므로 다시 물어볼 필요가 없다.
+ * 사용자가 새 결과로 오해하지 않게 고친 시각과 회차는 그대로 둔다.
+ */
+async function rejudgeOldResults(env, rows) {
+  const old = rows.filter((r) => !r.is_sample && r.plan_text && r.stage === "done" && safeParse(r.result_json, {})?.rules !== RULES);
+  for (const row of old.slice(0, MAX_REJUDGE)) {
+    try {
+      const before = safeParse(row.result_json, {});
+      const { purpose, region } = pickedInput(row, before);
+      const result = await runLint(
+        { text: row.plan_text, hint: row.request_prompt || "", purpose, region, author_ai: row.author_ai },
+        { env, origin: before.report_url ? new URL(before.report_url).origin : "", id: row.id }
+      );
+      const next = {
+        purpose: result.input.purpose || "",
+        region: result.input.region || "",
+        status: row.status === "agent_working" ? row.status : result.next_action === "PROCEED" ? "approved" : "needs_review",
+        result_json: JSON.stringify(result),
+      };
+      if (env?.DB) {
+        // 그 사이 비서가 새 답을 올렸으면 덮어쓰지 않는다.
+        const { meta } = await env.DB.prepare("UPDATE plans SET purpose = ?1, region = ?2, status = ?3, result_json = ?4 WHERE id = ?5 AND ws_code = ?6 AND revision = ?7")
+          .bind(next.purpose, next.region, next.status, next.result_json, row.id, row.ws_code, row.revision)
+          .run();
+        if (meta?.changes === 0) continue;
+      }
+      Object.assign(row, next);
+      await saveResult(env, row.id, toSharedSummary(result));
+    } catch (e) {
+      console.warn("결과를 다시 계산하지 못함", e?.message); // 예전 결과를 그대로 보여 준다
+    }
+  }
+}
+
+/** 사용자가 고른 목적과 지역. 지난번에 짐작한 값은 고른 것이 아니므로 비워서 다시 짐작하게 한다. */
+function pickedInput(row, result = safeParse(row?.result_json, {})) {
+  const input = result?.input ?? {};
+  return {
+    purpose: input.purpose_source === "auto" ? "" : row?.purpose || "",
+    region: input.region_source === "auto" ? "" : row?.region || "",
+  };
+}
+
 export async function getWorkspaceSnapshot(env, code) {
   const ws = await getWorkspaceRow(env, code);
   if (!ws) return null;
@@ -511,6 +557,7 @@ export async function getWorkspaceSnapshot(env, code) {
     webhookRows = [...(mem.webhooks.get(code) ?? [])].slice(0, 10);
   }
 
+  await rejudgeOldResults(env, planRows);
   const tasks = taskRows.map(serializeTask);
   const plans = planRows.map((row) => {
     const planReports = tasks.filter((t) => t.status === "done" && (t.plan_id === row.id || !t.plan_id));
@@ -635,9 +682,9 @@ export async function createAgentRequest(env, code, { prompt = "", purpose = "",
   ].filter(Boolean);
   const instruction = [
     `사용자 요청: "${cleanPrompt}"${condParts.length ? ` (${condParts.join(" · ")})` : ""}`,
-    `1) 조건에 맞는 실제 후보(브랜드·가게·제품명)를 ${LIMITS.MAX_CANDIDATES}곳까지 최신 정보 기준으로 조사해 주세요. 그보다 많으면 나머지는 확인하지 못합니다.`,
+    `1) 조건에 맞는 실제 후보(브랜드·가게·제품명)를 ${LIMITS.MAX_CANDIDATES}곳까지 최신 정보 기준으로 조사해 주세요. 그보다 많으면 나머지는 확인하지 못합니다. 후보마다 번호를 붙이고 그 줄에는 이름만 적어 주세요.`,
     "2) 이 요청에 어울리는 짧고 깔끔한 한국어 제목(title)도 함께 지어 주세요.",
-    `3) submit_plan(plan_id="${planId}") 또는 보고 화면에 후보 목록과 핵심 요약(가격·영업시간·예약/재고·출처 링크)을 올려 주세요. 핀셋이 GenRank 기록으로 하나씩 확인해 사용자에게 순서대로 보여 줍니다.`,
+    `3) submit_plan(plan_id="${planId}") 또는 보고 화면에 후보 목록과 핵심 요약(주소·가격·영업시간·예약/재고·출처 링크)을 올려 주세요. 출처는 지도나 검색 결과가 아니라 그 내용을 확인한 페이지의 링크로 적어 주세요. 핀셋이 GenRank 기록으로 하나씩 확인해 사용자에게 순서대로 보여 줍니다.`,
   ].join("\n");
 
   const task = await createTask(env, code, {
@@ -676,8 +723,9 @@ export async function createOrUpdatePlan(
   }
 
   const planId = existing?.id || newId();
-  const effectivePurpose = purpose || existing?.purpose || "";
-  const effectiveRegion = region || existing?.region || "";
+  const picked = pickedInput(existing);
+  const effectivePurpose = purpose || picked.purpose;
+  const effectiveRegion = region || picked.region;
   const result = await runLint(
     { text: hasText ? text.trim() : "", items, hint: existing?.request_prompt || "", purpose: effectivePurpose, author_ai, region: effectiveRegion },
     { env, origin, id: planId, forceSample, includeSegments: hasText }
@@ -1079,21 +1127,16 @@ export async function completeTask(
 
   if (safeStatus === "done" && !skip_verify && (safeReport || cur.brand_name)) {
     try {
-      const verifyText = [cur.brand_name ? `대상: ${cur.brand_name}` : "", safeReport, reportMeta.price_hours].filter(Boolean).join("\n");
-      let planCtx = { purpose: "", region: "" };
+      let planCtx = { purpose: "", region: "", hint: "" };
       if (cur.plan_id) {
         const planRow = env?.DB
-          ? await env.DB.prepare("SELECT purpose, region FROM plans WHERE id = ?1 AND ws_code = ?2").bind(cur.plan_id, code).first()
+          ? await env.DB.prepare("SELECT purpose, region, request_prompt, result_json FROM plans WHERE id = ?1 AND ws_code = ?2").bind(cur.plan_id, code).first()
           : (mem.plans.get(code) ?? []).find((p) => p.id === cur.plan_id);
-        if (planRow) planCtx = { purpose: planRow.purpose || "", region: planRow.region || "" };
+        if (planRow) planCtx = { ...pickedInput(planRow), hint: planRow.request_prompt || "" };
       }
-      const lintInput = { text: verifyText, purpose: planCtx.purpose, region: planCtx.region };
-      const lintRes = await runLint(lintInput, { env, origin, includeSegments: false });
-      // 텍스트에서 브랜드가 안 뽑혔고 task.brand_name이 있으면 items로 보조 검증
-      const finalLint =
-        lintRes.brands.length === 0 && cur.brand_name
-          ? await runLint({ items: [{ brand: cur.brand_name }], purpose: planCtx.purpose, region: planCtx.region }, { env, origin, includeSegments: false })
-          : lintRes;
+      // 한 곳만 알아봐 달라는 부탁이면 그곳만 확인한다. 보고에 함께 나온 다른 이름은 확인할 대상이 아니다.
+      const target = cur.brand_name ? { items: [{ brand: cur.brand_name }] } : { text: safeReport };
+      const finalLint = await runLint({ ...planCtx, ...target }, { env, origin, includeSegments: false });
 
       verification = {
         checked_at: at,

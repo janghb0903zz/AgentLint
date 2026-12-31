@@ -1,6 +1,6 @@
 // 확인 결과를 그리는 곳. 내 요청 화면·예시·공유 화면이 함께 쓴다. 순위는 서버가 계산한 decision을 그대로 따른다.
 import { copyButton, el, icon } from "./app.js";
-import { checkLabel, checkSentence, findingNote, findingText, inferDomain, josa, koCount, mapLinks, meterText, unknownLabel } from "./plain.js";
+import { checkLabel, checkSentence, findingNote, findingText, foundLabel, fromAnswer, inferDomain, josa, koCount, mapLinks, meterText, missingSentence, unknownLabel } from "./plain.js";
 import { MAX_CANDIDATES, recheckPrompt } from "./prompts.js";
 
 const TONE = { PASS: "pass", WARN: "warn", UNVERIFIED: "unv" };
@@ -12,6 +12,11 @@ const outLink = (href, label) => el("a", { class: "link", href, target: "_blank"
 
 function checkItem(check, text) {
   return el("li", { class: TONE[check.status] || "unv" }, icon(MARK[check.status] || "minus", "mark"), el("span", {}, el("span", { class: "sr-only" }, `${SPOKEN[check.status] || "기록 없음"}: `), text));
+}
+
+/** 비서가 남긴 출처. 어느 사이트인지 보고 열지 정할 수 있게 주소도 적는다. */
+function sourceLine(url) {
+  return el("p", { class: "links" }, outLink(url, "출처 열기"), el("span", { class: "small muted" }, new URL(url).hostname.replace(/^www\./, "")));
 }
 
 /** 기록에 없는 이름은 모든 항목이 같은 이유로 비어 있다. 같은 말을 되풀이하지 않게 하나로 줄인다. */
@@ -40,7 +45,9 @@ function candidate(item, { checks, ctx, rank = 0, picked = true }) {
   const unknown = mine.filter((c) => c.status === "UNVERIFIED");
   const meta = item.agent_meta;
   const facts = [meta?.price_hours, meta?.reservation_stock].filter(Boolean);
-  const advice = !picked && problems.length ? checkSentence(problems[0], words) : "";
+  const found = item.matched === false ? foundLabel(item.evidence) : ""; // 기록이 없으면 비서가 무엇을 찾아 왔는지 보여 준다
+  const source = item.matched === false ? item.evidence?.source_url : "";
+  const advice = !picked && problems.length ? (item.matched === false && missingSentence(item.evidence, domain)) || checkSentence(problems[0], words) : "";
 
   return el(
     "li",
@@ -50,13 +57,15 @@ function candidate(item, { checks, ctx, rank = 0, picked = true }) {
       "div",
       { class: "cand-body" },
       el("div", { class: "cand-head" }, el("h3", {}, rank > 0 && el("span", { class: "sr-only" }, `${rank}번째 `), item.name), item.category_label && el("span", { class: "muted small" }, item.category_label)),
-      picked && meter(mine),
+      picked && !fromAnswer(item) && meter(mine),
       el(
         "ul",
         { class: "checks" },
         known.map((c) => checkItem(c, checkLabel(c, ctx))),
-        unknown.length > 0 && checkItem(unknown[0], item.matched === false ? "추천 기록 없음" : unknownLabel(unknown))
+        unknown.length > 0 && checkItem(unknown[0], item.matched === false ? "추천 기록 없음" : unknownLabel(unknown)),
+        found && el("li", { class: "unv" }, icon("check", "mark"), el("span", {}, found))
       ),
+      source && sourceLine(source),
       facts.length > 0 && el("p", { class: "facts" }, facts.join(" · ")),
       advice && el("p", { class: "muted" }, advice),
       el(

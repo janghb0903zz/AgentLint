@@ -63,13 +63,21 @@ export function judgeWeeklyTrend(sig, ctx) {
   return check(A, PASS, sig.trend === "UP" ? "WEEKLY_RISE" : "WEEKLY_STABLE", msg(fact, ctx.week, LIMIT_TREND));
 }
 
+// GenRank는 지역을 "seoul-gangnam", "gg-bundang"처럼 시·구 단위로 적는다. 우리 동네 이름과 같은 곳을 가리킬 때만 잇는다.
+const METRO = new Set(["incheon", "daejeon", "daegu", "gwangju", "jeju"]);
+const CITY = { haeundae: "busan", seomyeon: "busan", pangyo: "gg" };
+function coversRegion(slug, region) {
+  if (slug === region) return true;
+  return METRO.has(region) ? slug.startsWith(`${region}-`) : slug === `${CITY[region] ?? "seoul"}-${region}`;
+}
+
 export function judgeLocalMatch(sig, ctx) {
   const A = "LOCAL_MATCH";
   if (!ctx.region) return null; // 지역 미선택 → 축 생략
   const label = REGIONS[ctx.region];
   if (!sig) return check(A, UNVERIFIED, "NOT_IN_DATA", msg("이 이름은 GenRank 데이터에서 확인되지 않았습니다.", ctx.week, LIMIT_UNLISTED));
   if (sig.localStores === null) return check(A, UNVERIFIED, "FIELD_UNAVAILABLE", msg("지역 매장 정보를 확인할 수 없어 판정하지 않았습니다.", ctx.week, LIMIT_LOCAL));
-  if (sig.localStores.includes(ctx.region)) {
+  if (sig.localStores.some((slug) => coversRegion(slug, ctx.region))) {
     return check(A, PASS, "LOCAL_STORE_MATCHED", msg(`${label} 지역 매장 데이터와 매칭되었습니다.`, ctx.week, LIMIT_LOCAL));
   }
   if (sig.national) {
@@ -94,7 +102,7 @@ export function judgeAll(brands, signals, ctx) {
   for (const b of brands) {
     const sig = b.id ? signals.get(b.id) ?? null : null;
     for (const { axis } of AXES) {
-      const c = JUDGES[axis](sig, ctx);
+      const c = JUDGES[axis](sig, sig?.week ? { ...ctx, week: sig.week } : ctx);
       if (c) checks.push({ brand_key: b.key, brand: b.name, ...c });
     }
   }

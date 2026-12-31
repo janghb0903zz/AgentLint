@@ -2,6 +2,8 @@
 // 확인이 더 필요한 곳(excluded)을 나누고 짧은 이유를 붙인다. 화면은 이 결과를 그대로 그린다.
 // stars(1~5)는 정렬과 외부 연동용 값이다. 원천 점수로 오해할 수 있어 화면에는 보여 주지 않는다.
 // GenRank 원천 순위·점수 숫자는 일절 사용하지 않는다.
+// 고른 까닭(basis)은 둘이다. record는 GenRank 기록으로 확인한 곳, answer는 기록은 없지만 비서가 주소와 출처를 함께 찾아 온 곳.
+// 동네 가게는 GenRank에 거의 없어서, 기록이 없다고 모두 빼면 "명동 횟집" 같은 요청에는 고를 곳이 남지 않는다.
 import { domainOfCategory, unitOfDomain } from "../data/curation.js";
 
 const PASS_SHORT = {
@@ -28,6 +30,13 @@ const EXCLUDE_SHORT = {
  */
 export function blocksPick(check) {
   return check.status === "WARN" && check.reason_code !== "NATIONAL_ONLY";
+}
+
+/** 기록이 없는 후보를 비서의 답만 보고 고를 수 있는지. 어디서 확인했는지(출처)와 실제로 있는 곳인지(주소·가격)가 함께 있어야 한다. */
+function backedByAnswer(brand, domain, report) {
+  const e = brand.evidence;
+  const source = Boolean(e?.source || report?.proof_url);
+  return source && Boolean((domain === "product" ? e?.price : e?.address) || report?.agent_report);
 }
 
 const AXIS_MINI_LABEL = {
@@ -80,7 +89,8 @@ function evaluateCandidate(brand, checks, { agentReport = null, purpose = "" } =
   const coreUnverified = scopeCheck?.status === "UNVERIFIED" || unvChecks.length >= 2;
 
   const hasAgentProof = Boolean(agentReport && (agentReport.agent_report || agentReport.proof_url));
-  const excluded = !brand.matched || warnChecks.some(blocksPick);
+  const basis = brand.matched ? "record" : "answer";
+  const excluded = brand.matched ? warnChecks.some(blocksPick) : !backedByAnswer(brand, domain, agentReport);
 
   // 시각 별점(1~5): 4축 통과 정도 기반 (GenRank 원천 점수 아님!)
   let stars = 3;
@@ -102,7 +112,7 @@ function evaluateCandidate(brand, checks, { agentReport = null, purpose = "" } =
   if (coreUnverified && stars > 3) stars = 3;
 
   const sortRank =
-    (excluded ? 0 : 100) +
+    (excluded ? 0 : basis === "record" ? 200 : 100) +
     stars * 10 +
     passChecks.length * 3 -
     warnChecks.length * 4 -
@@ -111,7 +121,9 @@ function evaluateCandidate(brand, checks, { agentReport = null, purpose = "" } =
     (brand.matched ? 1 : 0);
 
   let shortReason = "";
-  if (!excluded) {
+  if (!excluded && basis === "answer") {
+    shortReason = domain === "product" ? "비서가 가격과 출처를 찾음" : "비서가 주소와 출처를 찾음";
+  } else if (!excluded) {
     const tags = passChecks.map((c) => PASS_SHORT[c.reason_code]).filter(Boolean).slice(0, 3);
     if (hasAgentProof && tags.length < 3) tags.push("비서가 최신 정보 확인");
     if (coreUnverified && tags.length < 3) tags.push("일부 기록 없음");
@@ -137,6 +149,8 @@ function evaluateCandidate(brand, checks, { agentReport = null, purpose = "" } =
     stars,
     core_unverified: coreUnverified,
     excluded,
+    basis,
+    evidence: brand.evidence ?? null,
     short_reason: shortReason,
     exclude_reason: excluded ? shortReason : "",
     exclude_hint: excluded ? buildExcludeHint(brand, warnChecks, domain) : "",

@@ -83,6 +83,7 @@ export function signalFromOverview(overview) {
     trend,
     localStores: regionSlugs,
     national: regionSlugs.length === 0 && (overview?.categories?.length ?? 0) > 0,
+    week: /^\d{4}-\d{2}-\d{2}$/.test(overview?.meta?.week_start ?? "") ? overview.meta.week_start : null,
   };
 }
 
@@ -172,6 +173,7 @@ function liveAdapter(env) {
     },
     async getSignals(ids) {
       const out = new Map();
+      const missed = [];
       for (const id of ids) {
         const seed = curatedBrandById(id);
         const cached = await getCachedBrandSignal(env, id, adapter.week);
@@ -189,8 +191,10 @@ function liveAdapter(env) {
           const sig = signalFromOverview(res.data);
           out.set(id, sig);
           await setCachedBrandSignal(env, id, adapter.week, sig);
-        }
+        } else missed.push(id);
       }
+      // GenRank에 닿지 못했거나 하루 조회 한도를 다 쓴 때다. '기록 없음'으로 보이면 사실과 다르므로 저장해 둔 목록의 기록을 쓴다.
+      if (missed.length) for (const [id, sig] of await seedAdapter().getSignals(missed)) out.set(id, sig);
       return out;
     },
     deepLink(name) {
@@ -199,11 +203,17 @@ function liveAdapter(env) {
     // 원천 호출 지점. 일 예산 가드를 통과해야만 호출한다.
     async fetchRaw(path, bucket = "ondemand") {
       if (!tryConsume(bucket)) return { ok: false, reason: "BUDGET_EXHAUSTED" };
-      const res = await fetch(`${GENRANK_API_BASE}${path}`, {
-        headers: { authorization: `Bearer ${env.GENRANK_API_KEY}` },
-      });
-      if (!res.ok) return { ok: false, reason: "UPSTREAM_ERROR" };
-      return { ok: true, data: await res.json() };
+      try {
+        const res = await fetch(`${GENRANK_API_BASE}${path}`, {
+          headers: { authorization: `Bearer ${env.GENRANK_API_KEY}` },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.ok) return { ok: true, data: await res.json() };
+        console.warn("GenRank 응답 오류", res.status);
+      } catch (e) {
+        console.warn("GenRank 연결 실패", e?.name);
+      }
+      return { ok: false, reason: "UPSTREAM_ERROR" };
     },
   };
   return adapter;

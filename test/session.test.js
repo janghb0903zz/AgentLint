@@ -23,7 +23,7 @@ function setup({ saved = null, records = {}, fail = null } = {}) {
     if (!(code in records)) throw err(404);
     if (rest && key !== records[code]) throw err(401);
     if (rest === "rotate-key") return { agent_key: (records[code] = "rotated") };
-    return { workspace: { code }, plans: [{ id: "p1", kind: "plan" }], tasks: [], webhooks: [] };
+    return { workspace: { code, ...ctl.workspace }, plans: [{ id: "p1", kind: "plan" }], tasks: [], webhooks: [] };
   };
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v) };
   const session = createSession({ api, storage, now: () => 1000 });
@@ -166,4 +166,13 @@ test("urls: every address that was handed out before still opens the right scree
   assert.equal(at("/", "#/plan").route, "ask", "a plan address without an id falls back");
   assert.deepEqual(at("/", "#/explore?cat=places-cafes&trend=UP"), { code: "", key: "", route: "explore", id: "", query: "cat=places-cafes&trend=UP" });
   assert.equal(at("/w/BAD", "").code, "");
+});
+
+test("session: remembers that an assistant has already come in, so the app does not ask to connect again", async () => {
+  const { session, ctl, savedNow } = setup({ saved: MINE, records: RECORDS() });
+  await session.open();
+  assert.equal(savedNow().linked, false);
+  ctl.workspace = { agent_verified: true, last_poll_at: null }; // 요청함을 스스로 확인하지는 않지만 결과를 올린 적이 있는 비서
+  await session.load();
+  assert.equal(savedNow().linked, true);
 });

@@ -92,8 +92,8 @@ export function createSession({ api, storage, now = () => Date.now(), onChange =
       write(PREV_KEY, [{ code: old.code, key: old.key, at: now() }, ...rest].slice(0, MAX_PREVIOUS));
     }
     const rows = (s.snapshot?.plans ?? []).filter(isRequest).length;
-    // linked: 비서가 요청함을 확인한 적이 있는지. 다음에 앱을 켤 때 연결 화면부터 열지 정한다(boot.js).
-    return write(WS_KEY, { code: s.code, key: s.key, rows, linked: Boolean(s.snapshot?.workspace?.last_poll_at) });
+    // linked: 비서가 이 기록에 들어온 적이 있는지. 다음에 앱을 켤 때 연결 화면부터 열지 정한다(boot.js).
+    return write(WS_KEY, { code: s.code, key: s.key, rows, linked: Boolean(s.snapshot?.workspace?.agent_verified) });
   }
 
   /** 주소에 적힌 기록이 먼저, 없으면 저장해 둔 기록 */

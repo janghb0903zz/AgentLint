@@ -4,6 +4,7 @@ import { AGENTS, REGIONS } from "./plain.js";
 export const CHECK_EVERY = "5분마다";
 export const MAX_CANDIDATES = 5; // 서버의 LIMITS.MAX_CANDIDATES와 같아야 한다 (test/request-flow.test.js가 확인)
 const HONEST = "확인할 수 없는 내용은 추측하지 말고 '확인 불가'라고 적어 줘.";
+const SOURCES = "출처는 지도나 검색 결과가 아니라, 그 내용을 확인한 페이지의 링크로 적어 줘.";
 const known = (agentKey) => (AGENTS[agentKey] ? agentKey : "other"); // 보고 화면 주소에는 짧은 키를 넣는다. 한글 이름은 주소에서 %EB…로 길어진다
 
 /** 기록 하나에 딸린 주소들. key가 들어간 주소는 본인과 본인의 비서만 써야 한다. */
@@ -26,6 +27,11 @@ export function linksFor({ origin, code, key = "" }) {
   };
 }
 
+/** 홈 화면 아이콘이 쓰던 기록을 열게 한 앱 정보. 본문이 주소 안에 들어가므로 모든 주소를 온전히 적는다. */
+export function manifestFor(manifest, { origin, owner }) {
+  return { ...manifest, start_url: owner, scope: `${origin}/`, icons: manifest.icons.map((i) => ({ ...i, src: new URL(i.src, origin).href })) };
+}
+
 /** 5분마다 새 요청을 확인해 달라는 연결 문장 */
 export function monitorPrompt(links, agentKey = "other") {
   return [
@@ -33,7 +39,7 @@ export function monitorPrompt(links, agentKey = "other") {
     "",
     `1) 내 보고 화면 열기: ${links.report({ agent: known(agentKey) })}`,
     "2) '남은 부탁'이 없으면 조용히 끝내고 다음 차례에 다시 확인해 줘.",
-    `3) '남은 부탁'이 있으면 조건에 맞는 후보를 ${MAX_CANDIDATES}곳까지 조사해서, 짧은 제목과 정확한 지점명·주소·가격·영업시간·출처 링크를 같은 화면의 입력칸에 올려 줘.`,
+    `3) '남은 부탁'이 있으면 조건에 맞는 후보를 ${MAX_CANDIDATES}곳까지 조사해서, 짧은 제목과 정확한 지점명·주소·가격·영업시간·출처 링크를 번호 목록으로 정리해 같은 화면의 입력칸에 올려 줘. ${SOURCES}`,
     "4) 올린 뒤 '한 번 더 확인해 주세요' 안내가 나오면 그 내용을 확인해서, 전체 후보를 같은 입력칸에 다시 올려 줘.",
     "",
     HONEST,
@@ -54,8 +60,9 @@ export function requestPrompt({ plan, links, agentKey = "other", task = null }) 
     plan.request_prompt || plan.title,
     ...cond,
     "",
-    `- 실제로 있는 후보를 ${MAX_CANDIDATES}곳까지, 하나마다 번호를 붙여서 적어 줘.`,
+    `- 실제로 있는 후보를 ${MAX_CANDIDATES}곳까지, 하나마다 번호를 붙이고 그 줄에는 이름을 적어 줘.`,
     "- 정확한 이름(지점명), 주소, 가격, 영업시간, 예약이나 재고, 출처 링크를 함께 적어 줘.",
+    `- ${SOURCES}`,
     `- ${HONEST}`,
     ...(links
       ? [
