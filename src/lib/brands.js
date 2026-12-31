@@ -1,4 +1,4 @@
-// 가게·브랜드 미리 찾아보기 (정제된 실데이터 브랜드 인덱스 + 실시간 D1 캐시 동기화).
+// 가게·브랜드 미리 찾아보기 (정제된 실데이터 브랜드 인덱스 + 실시간 D1 캐시 단일 소스 동기화).
 // 원천 순위·점수 숫자는 절대 반환하지 않으며, 사전 별칭(aliases) 원본 배열도 클라이언트로 보내지 않는다.
 import { createGenRankAdapter } from "../adapters/genrank.js";
 import {
@@ -10,6 +10,7 @@ import {
 import { SEED_SNAPSHOT } from "../data/seed-snapshot.js";
 import { GENRANK_HOME, PURPOSES, SOURCE } from "./constants.js";
 import { PLAIN_TREND, plainBrandSummary } from "./plain.js";
+import { starsFromBrandSignal } from "./ranking.js";
 import { getCachedBrandSignal, getCachedBrandSignalsBatch, setCachedBrandSignal } from "./workspace.js";
 
 export function listCategories() {
@@ -60,6 +61,7 @@ export async function searchBrands(env, { query = "", category = "", trend = "",
   const lim = Math.min(Math.max(1, Number(limit) || 24), 60);
   const off = Math.max(0, Number(offset) || 0);
 
+  const adapter = createGenRankAdapter(env);
   const all = curatedSeedBrands();
   const candidates = [];
   for (const b of all) {
@@ -73,9 +75,9 @@ export async function searchBrands(env, { query = "", category = "", trend = "",
     candidates.push(b);
   }
 
-  // 먼저 후보 슬라이스를 뽑기 전·후에 D1 캐시된 실시간 추세를 맞춰 목록-상세 불일치 방지
-  const sliceIds = candidates.slice(0, Math.min(candidates.length, 60)).map((b) => b.id);
-  const cachedMap = await getCachedBrandSignalsBatch(env, sliceIds, SEED_SNAPSHOT.week);
+  // 목록·필터·상세 모두 동일한 adapter.week 기준의 D1 캐시를 전체 후보에 일괄 적용해 3중 불일치 원천 차단!
+  const allIds = candidates.map((b) => b.id);
+  const cachedMap = await getCachedBrandSignalsBatch(env, allIds, adapter.week);
 
   const filtered = tr
     ? candidates.filter((b) => {
@@ -93,7 +95,7 @@ export async function searchBrands(env, { query = "", category = "", trend = "",
           name: u.name,
           category_label: u.categoryLabel,
           domain: u.domain,
-          reason: "아직 GenRank 측정 분야에 등록되지 않은 브랜드예요. 내 AI 비서에게 바로 확인을 부탁할 수 있어요.",
+          reason: "아직 GenRank 측정 분야에 등록되지 않은 브랜드예요. 내 AI 비서에게 최신 후기와 공식 정보를 바로 요청할 수 있어요.",
         }))
       : [];
 
@@ -101,7 +103,7 @@ export async function searchBrands(env, { query = "", category = "", trend = "",
     items,
     unlisted_matches,
     has_more: off + lim < filtered.length,
-    week: SEED_SNAPSHOT.week,
+    week: adapter.week,
     source: SOURCE,
   };
 }
@@ -144,7 +146,9 @@ export async function inspectBrand(env, entityId) {
   return {
     ...publicBase,
     data_mode: adapter.mode,
+    week: adapter.week,
     cached,
+    stars: starsFromBrandSignal(signal),
     scope: signal?.scope ?? null,
     trend: summary.trend_key === "NONE" ? null : summary.trend_key,
     trend_key: summary.trend_key,

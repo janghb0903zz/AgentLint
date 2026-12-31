@@ -94,15 +94,22 @@ for (const form of document.querySelectorAll(".report-form")) {
     btn.disabled = true;
     try {
       const fd = new FormData(form);
+      const submittedTitle = String(fd.get("plan_title") || "").trim();
       const data = await postJson(`/api/w/${encodeURIComponent(code)}/tasks/${encodeURIComponent(taskId)}/report`, {
         agent_name: String(fd.get("agent_name") || "내 AI 비서"),
-        plan_title: String(fd.get("plan_title") || ""),
+        plan_title: submittedTitle,
         price_hours: String(fd.get("price_hours") || ""),
         reservation_stock: String(fd.get("reservation_stock") || ""),
         agent_report: String(fd.get("agent_report") || ""),
         proof_url: String(fd.get("proof_url") || ""),
         status: "done",
       });
+      const resolvedTitle = data.plan?.title || submittedTitle;
+      if (resolvedTitle && card) {
+        card.dataset.taskTitle = resolvedTitle;
+        const titleEl = card.querySelector(".ar-card-title");
+        if (titleEl) titleEl.textContent = resolvedTitle;
+      }
       if (data.needs_revision) {
         let revBox = card?.querySelector(".warn-note");
         if (!revBox && card) {
@@ -111,14 +118,22 @@ for (const form of document.querySelectorAll(".report-form")) {
           form.before(revBox);
         }
         if (revBox) revBox.textContent = `포탈 자동 검증 보완 요청: ${data.revision_prompt || "확인 필요 항목을 한 번 더 살펴봐 주세요."}`;
+        if (card) {
+          card.classList.add("is-revision");
+          const openList = document.getElementById("ar-open-list");
+          if (openList) openList.prepend(card);
+        }
         msg.textContent = "포탈 자동 검증에서 한 번 더 확인할 부분이 나왔어요. 위 안내를 보고 보완 결과를 다시 올려 주세요.";
         btn.textContent = "보완 결과 다시 올리기";
         btn.disabled = false;
         return;
       }
-      // 제출 + 검증 완료 즉시 완료한 일 섹션으로 이동
+      // 제출 + 검증 완료 즉시 완료한 일 섹션으로 이동 (갱신된 제목 반영)
       const doneList = document.getElementById("ar-done-list");
-      if (doneList && data.task) doneList.prepend(buildDoneNode(data.task));
+      if (doneList && data.task) {
+        const doneTask = resolvedTitle ? { ...data.task, title: resolvedTitle } : data.task;
+        doneList.prepend(buildDoneNode(doneTask));
+      }
       if (card) card.remove();
       updateCounts();
     } catch (err) {

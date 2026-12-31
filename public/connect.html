@@ -19,11 +19,11 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/style.css?v=v8">
+<link rel="stylesheet" href="/style.css?v=v9">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"TechArticle","headline":"핀셋 Remote MCP 레퍼런스","inLanguage":"ko","url":"__ORIGIN__/connect","about":"Model Context Protocol, Streamable HTTP","publisher":{"@type":"Organization","name":"핀셋"},"isBasedOn":"https://www.genrank.com"}
 </script>
-<script type="module" src="/connect.js?v=v8"></script>
+<script type="module" src="/connect.js?v=v9"></script>
 </head>
 <body>
 <header class="topbar">
@@ -61,11 +61,13 @@
     <div class="sheet-body">
       <ul class="spec">
         <li><span class="spec-key">연결 테스트 핑</span> <span><code>GET /api/w/&lt;code&gt;/ping?key=&lt;key&gt;&amp;agent=&lt;name&gt;</code> · 즉시 연결 확인</span></li>
-        <li><span class="spec-key">주기 감시 인박스</span> <span><code>GET /api/w/&lt;code&gt;/inbox?claim=true&amp;key=&lt;key&gt;</code> · 하트비트 및 작업 선점</span></li>
-        <li><span class="spec-key">개인 자동 연동</span> <span><code>/mcp?w=&lt;code&gt;&amp;key=&lt;key&gt;</code> · 개인 수첩 읽기·쓰기 Remote MCP</span></li>
+        <li><span class="spec-key">주기 감시 인박스</span> <span><code>GET /api/w/&lt;code&gt;/inbox?claim=true&amp;key=&lt;key&gt;</code> · 하트비트 및 작업 선점 (헤더 인증 권장: <code>Authorization: Bearer &lt;key&gt;</code>)</span></li>
+        <li><span class="spec-key">결과 제출 · 자동 검증</span> <span><code>POST /api/w/&lt;code&gt;/tasks/&lt;task_id&gt;/report</code> · <code>needs_revision</code> 판별 포함</span></li>
+        <li><span class="spec-key">개인 자동 연동</span> <span><code>/mcp?w=&lt;code&gt;&amp;key=&lt;key&gt;</code> · 개인 수첩 읽기·쓰기 Remote MCP (또는 <code>x-agent-key</code> 헤더)</span></li>
         <li><span class="spec-key">작업 지시서</span> <span><code>/w/&lt;code&gt;/brief.md?key=&lt;key&gt;</code> · 피클·뮤즈용 마크다운 브리프</span></li>
         <li><span class="spec-key">보고 페이지</span> <span><code>/w/&lt;code&gt;/report?key=&lt;key&gt;</code> · 브라우저 에이전트용 제출 화면</span></li>
       </ul>
+      <p class="hint">보안 안내: 쿼리 문자열(<code>?key=...</code>)이 포함된 주소는 로그나 스크린샷 공유 시 키가 노출될 수 있으니 비공개로 보관하세요. HTTP 클라이언트 호출 시에는 <code>Authorization: Bearer &lt;key&gt;</code> 또는 <code>x-agent-key</code> 헤더 사용을 권장합니다.</p>
     </div>
   </section>
 
@@ -108,6 +110,7 @@
       <button class="btn primary sm" type="button" id="run-diff">Before/After 검수 실행</button>
     </div>
     <div class="sheet-body">
+      <p class="small muted mt-0">판정 건수는 각 브랜드마다 관측 범위·목적·추세·지역 네 축을 개별 점검해 합산합니다.</p>
       <div class="diff" id="diff" aria-label="초안 변경 비교"></div>
       <div class="compare" id="compare">
         <div><div class="pane-title"><span>Before 판정</span></div><dl id="cmp-before"><dt>상태</dt><dd class="muted">실행 전</dd></dl></div>

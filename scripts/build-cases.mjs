@@ -30,9 +30,9 @@ function layout({ title, description, path, jsonld, body }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/style.css?v=v8">
+<link rel="stylesheet" href="/style.css?v=v9">
 <script type="application/ld+json">${ld(jsonld)}</script>
-<script type="module" src="/cases.js?v=v8"></script>
+<script type="module" src="/cases.js?v=v9"></script></script>
 </head>
 <body>
 <header class="topbar"><div class="wrap topbar-inner">

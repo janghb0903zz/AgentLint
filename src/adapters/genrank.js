@@ -124,6 +124,7 @@ export function toSignal(raw, snapshot) {
     name: raw.name,
     category: raw.category ?? null,
     categoryLabel: cat?.label ?? null,
+    domain: domainOfCategory(raw.category, cat?.label),
     intentGroups: caps.intentQuestions && cat ? [...(cat.intent_groups ?? [])] : null,
     intents: caps.intentQuestions && has("intent_observed") ? [...raw.intent_observed] : null,
     scope,
@@ -152,9 +153,9 @@ function sampleAdapter(snapshot = SAMPLE_SNAPSHOT) {
       }
       return out;
     },
-    // 샘플 브랜드는 가상이므로 GenRank 홈으로만 연결한다.
-    deepLink() {
-      return GENRANK_HOME;
+    // 샘플 브랜드도 일관되게 검색 파라미터로 연결한다.
+    deepLink(name) {
+      return name ? `${GENRANK_HOME}/?q=${encodeURIComponent(name)}` : GENRANK_HOME;
     },
   };
 }

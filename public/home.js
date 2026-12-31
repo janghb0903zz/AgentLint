@@ -1,18 +1,19 @@
 // 핀셋 (Pincet) — 모바일 앱 기준 3단계 흐름 (① AI 비서 연결 → ② 연결 테스트 → ③ 요청·진행현황·Top 3 필터링)
-import { $, copyText, el, loadHealth, toast } from "/app.js?v=v8";
-import { MergeError, cliCommand, cursorDeepLink, fullConfig, mergeConfig } from "/config.js?v=v8";
+import { $, copyText, el, loadHealth, toast } from "/app.js?v=v9";
+import { MergeError, cliCommand, cursorDeepLink, fullConfig, mergeConfig } from "/config.js?v=v9";
 import {
-  PLAIN_AXIS,
   PLAIN_STATUS,
   PURPOSES,
   REGIONS,
+  buildExcludeReaskPrompt,
   buildQuickTaskForBrand,
   buildSingleTaskCopyPrompt,
+  compactCheckItem,
   inferDomain,
   mapLinksForBrand,
-  plainCheckSentence,
   relativeTimeKo,
-} from "/plain.js?v=v8";
+  unitForDomain,
+} from "/plain.js?v=v9";
 
 const ORIGIN = location.origin;
 const WS_STORAGE_KEY = "agentlint:workspace:v2";
@@ -31,19 +32,23 @@ function saveWs(code, key) {
   } catch {}
 }
 
-// 라우팅: #/connect-agent, #/test-agent, #/ask, #/plan/:id, #/explore (구 #/start, #/board 호환)
+// 라우팅: #/connect-agent, #/test-agent, #/ask, #/plan/:id, #/explore(?cat=...&trend=...)
 function parseLocation() {
   const m = location.pathname.match(/^\/w\/([a-z]{8,20})\/?$/);
   const rawHash = location.hash.replace(/^#/, "");
   let route = "";
   let planId = "";
   let key = "";
+  let queryParams = new URLSearchParams();
 
   if (rawHash.startsWith("k=")) {
     key = new URLSearchParams(rawHash).get("k") || "";
   } else if (rawHash) {
     const [pathPart, qPart] = rawHash.split("?");
-    if (qPart) key = new URLSearchParams(qPart).get("k") || "";
+    if (qPart) {
+      queryParams = new URLSearchParams(qPart);
+      key = queryParams.get("k") || "";
+    }
     const segs = pathPart.replace(/^\/+/, "").split("/").filter(Boolean);
     if (segs[0] === "connect-agent" || segs[0] === "connect") route = "connect";
     else if (segs[0] === "test-agent" || segs[0] === "test") route = "test";
@@ -54,7 +59,7 @@ function parseLocation() {
       planId = segs[1];
     }
   }
-  return { urlCode: m ? m[1] : "", key, route, planId };
+  return { urlCode: m ? m[1] : "", key, route, planId, queryParams };
 }
 
 const appState = {
@@ -64,8 +69,10 @@ const appState = {
   selectedAgent: "pickle", // pickle | muse | claude | webhook
   snapshot: null,
   lastSnapshotJson: "",
+  lastCheckedAt: null,
   selectedPlanId: "",
   selectedPurpose: "",
+  sharePreviewPlanId: "",
   // 브랜드 찾기 상태
   exploreLoaded: false,
   categories: [],
@@ -77,6 +84,7 @@ const appState = {
   exploreUnlisted: [],
   exploreHasMore: false,
   selectedBrandId: "",
+  selectedUnlistedName: "",
 };
 
 async function api(path, { method = "GET", body, auth = false } = {}) {
@@ -94,21 +102,22 @@ async function api(path, { method = "GET", body, auth = false } = {}) {
 }
 
 // ---- 라우팅 ---------------------------------------------------------------
-function navigate(route, { planId = "", replace = false } = {}) {
+function navigate(route, { planId = "", query = "", replace = false } = {}) {
   let target = "#/ask";
   if (route === "connect") target = "#/connect-agent";
   else if (route === "test") target = "#/test-agent";
-  else if (route === "explore") target = "#/explore";
+  else if (route === "explore") target = `#/explore${query ? `?${query}` : ""}`;
   else if (route === "plan" && planId) target = `#/plan/${planId}`;
   if (replace) history.replaceState(null, "", target);
   else if (location.hash !== target) location.hash = target;
-  applyRoute(route, planId);
+  applyRoute(route, planId, query ? new URLSearchParams(query) : null);
 }
 
-function applyRoute(route, planId = "") {
+function applyRoute(route, planId = "", queryParams = null) {
   const changed = appState.route !== route || (planId && appState.selectedPlanId !== planId);
   appState.route = route;
   if (planId) appState.selectedPlanId = planId;
+  if (changed) appState.sharePreviewPlanId = "";
 
   $("#view-connect").hidden = route !== "connect";
   $("#view-test").hidden = route !== "test";
@@ -125,7 +134,11 @@ function applyRoute(route, planId = "") {
   if (route === "test") renderTestView();
   if (route === "ask") renderAskView();
   if (route === "plan") renderPlanView();
-  if (route === "explore") initExplore();
+  if (route === "explore") {
+    const cat = queryParams?.get("cat");
+    const tr = queryParams?.get("trend");
+    initExplore({ category: cat ?? null, trend: tr ?? null });
+  }
   if (changed) window.scrollTo(0, 0);
 }
 
@@ -155,9 +168,8 @@ async function ensureWorkspace({ forceNew = false } = {}) {
     try {
       const snap = await api(`/api/w/${encodeURIComponent(appState.code)}`);
       applySnapshot(snap);
-      // 처음 연 미연결 사용자는 무조건 1단계(비서 연결)로, 연결 완료 사용자는 바로 3단계(요청)로!
       const defaultRoute = snap.workspace?.agent_verified ? "ask" : "connect";
-      applyRoute(loc.route || defaultRoute, loc.planId);
+      applyRoute(loc.route || defaultRoute, loc.planId, loc.queryParams);
       return;
     } catch {}
   }
@@ -170,15 +182,19 @@ async function ensureWorkspace({ forceNew = false } = {}) {
   appState.key = created.agent_key;
   saveWs(appState.code, appState.key);
   applySnapshot(created);
-  applyRoute(loc.route || "connect", loc.planId);
+  applyRoute(loc.route || "connect", loc.planId, loc.queryParams);
 }
 
 async function refreshWorkspace({ silent = true } = {}) {
   if (!appState.code) return;
   try {
     const snap = await api(`/api/w/${encodeURIComponent(appState.code)}`);
+    appState.lastCheckedAt = new Date().toISOString();
     const sig = JSON.stringify(snap);
-    if (silent && sig === appState.lastSnapshotJson) return;
+    if (silent && sig === appState.lastSnapshotJson) {
+      updatePollTimestamps();
+      return;
+    }
     applySnapshot(snap, sig);
     if (!silent) toast("최신 상태로 새로고침했어요.");
   } catch (e) {
@@ -186,9 +202,22 @@ async function refreshWorkspace({ silent = true } = {}) {
   }
 }
 
+function updatePollTimestamps() {
+  const when = appState.lastCheckedAt ? relativeTimeKo(appState.lastCheckedAt) : "방금 전";
+  const testHint = $("#test-poll-hint");
+  if (testHint && appState.route === "test" && !appState.snapshot?.workspace?.agent_verified) {
+    testHint.textContent = `마지막 확인: ${when} · 자동 대기 중`;
+  }
+  const waitHint = $("#waiting-poll-pill");
+  if (waitHint) {
+    waitHint.textContent = `마지막 확인: ${when} · 자동 새로고침 중`;
+  }
+}
+
 function applySnapshot(snap, sig = JSON.stringify(snap)) {
   appState.snapshot = snap;
   appState.lastSnapshotJson = sig;
+  appState.lastCheckedAt = new Date().toISOString();
   if (!appState.selectedPlanId || !snap.plans.some((p) => p.id === appState.selectedPlanId)) {
     appState.selectedPlanId = snap.plans[0]?.id || "";
   }
@@ -217,14 +246,14 @@ function renderHeaderStatus() {
   }
 }
 
-// ---- URL & 프롬프트 빌더 --------------------------------------------------
+// ---- URL & 프롬프트 빌더 (일반 화면: 전문용어·모호한 API 언급 0건!) ------
 function urls() {
   const keyQ = appState.key ? `?key=${encodeURIComponent(appState.key)}` : "";
   const keyAmp = appState.key ? `&key=${encodeURIComponent(appState.key)}` : "";
   return {
     report: `${ORIGIN}/w/${appState.code}/report${keyQ}`,
     brief: `${ORIGIN}/w/${appState.code}/brief.md${keyQ}`,
-    inbox: `${ORIGIN}/api/w/${appState.code}/inbox?claim=1${keyAmp}`,
+    inbox: `${ORIGIN}/api/w/${appState.code}/inbox?claim=true${keyAmp}`,
     ping: `${ORIGIN}/api/w/${appState.code}/ping?agent=${encodeURIComponent(agentDisplayName())}${keyAmp}`,
     mcp: appState.key ? `${ORIGIN}/mcp?w=${appState.code}&key=${encodeURIComponent(appState.key)}` : `${ORIGIN}/mcp`,
     privateWs: `${ORIGIN}/w/${appState.code}${appState.key ? `#k=${encodeURIComponent(appState.key)}` : ""}`,
@@ -235,37 +264,58 @@ function agentDisplayName() {
   return { pickle: "피클", muse: "뮤즈", claude: "클로드", webhook: "웹훅" }[appState.selectedAgent] || "내 AI 비서";
 }
 
+function buildSetupMonitorSummary() {
+  return [
+    "• 5분마다 내 핀셋 보고 화면을 열어 새 요청이 있는지 확인",
+    "• 새 요청이 있으면 후보 5~6곳·정확한 지점명·출처를 조사해 제출",
+    "• 노란색 보완 요청이 뜨면 1회 교차 확인 후 다시 제출",
+  ].join("\n");
+}
+
+/** 일반 사용자(피클·뮤즈)용 100% 쉬운 우리말 + 단일 보고 화면 제출 지시문 (API/has_work/title/영문 0건) */
 function buildSetupMonitorPrompt() {
   const u = urls();
-  const who = agentDisplayName();
   return [
-    `매 5분마다 내 핀셋(Pincet) 요청함을 확인하는 반복 작업을 실행해 줘.`,
-    `1) 감시 주소 열기: ${u.inbox}&agent=${encodeURIComponent(who)}`,
-    `2) 새 요청이 없으면(has_work: false) 조용히 끝내고 다음 차례에 다시 확인해 줘.`,
-    `3) 새 요청이 있으면 후보 5~6곳과 깔끔한 짧은 제목(title), 가격·영업시간·예약/재고·출처 링크를 정리해서 보고 화면(${u.report}) 또는 API로 올려 줘.`,
-    `4) 포탈 자동 검증에서 보완 요청이 돌아오면 한 번 더 교차 확인해서 다시 올려 줘.`,
+    "매 5분마다 내 핀셋 요청함을 확인하는 반복 작업을 실행해 줘.",
+    "",
+    `1) 내 보고 화면 열기: ${u.report}`,
+    "2) '남은 부탁'이 없으면 조용히 끝내고 다음 차례에 다시 확인해 줘.",
+    "3) '남은 부탁'이 있으면 요청에 맞는 후보 5~6곳을 조사하고, 어울리는 짧은 제목과 정확한 지점명·주소·가격·영업시간·출처 링크를 정리해서 같은 보고 화면의 입력칸에 올려 줘.",
+    "4) 올린 뒤 화면에 노란색 보완 요청 안내가 뜨면 안내에 맞춰 한 번 더 교차 확인한 뒤 다시 올려 줘.",
   ].join("\n");
 }
 
 function buildPingTestPrompt() {
   const u = urls();
   return [
-    `핀셋(Pincet) 연결 테스트야.`,
-    `아래 주소를 지금 한 번만 열어 주면 연결 확인이 완료돼:`,
+    "핀셋 연결 테스트야.",
+    "아래 주소를 지금 한 번만 열어 주면 연결 확인이 끝나:",
     u.ping,
   ].join("\n");
 }
 
 function buildDirectRequestPrompt(plan, task) {
   const u = urls();
-  const body = task?.instruction || `요청: "${plan.request_prompt || plan.title}"\n후보 5~6곳과 깔끔한 제목, 가격·영업시간·예약/재고·출처를 정리해 줘.`;
+  const body =
+    task?.instruction ||
+    `요청: "${plan.request_prompt || plan.title}"\n조건에 맞는 후보 5~6곳과 어울리는 짧은 제목, 정확한 지점명·주소·가격·영업시간·출처 링크를 조사해 줘.`;
   return [
-    `[핀셋 요청] 아래 내용을 조사해서 결과를 올려 줘.`,
+    `[핀셋 요청] 아래 내용을 조사해서 보고 화면에 올려 줘.`,
     "",
     body,
     "",
-    `[결과 올리는 곳 (비공개)]`,
+    `[결과 올리는 화면 (비공개)]`,
     u.report,
+  ].join("\n");
+}
+
+function buildDevApiSpec() {
+  return [
+    `# 헤더 인증 권장: Authorization: Bearer ${appState.key || "<전용 키>"}`,
+    `GET  ${ORIGIN}/api/w/${appState.code}/inbox?claim=true`,
+    `POST ${ORIGIN}/api/w/${appState.code}/tasks/<task_id>/report`,
+    `Body: {"agent_name":"Muse","plan_title":"깔끔한 제목","price_hours":"11:00~22:00","reservation_stock":"예약 불필요","agent_report":"후보 5~6곳 + 지점명·출처","proof_url":"https://..."}`,
+    `# 응답 needs_revision === true 이면 revision_prompt 참고 후 1회 재제출`,
   ].join("\n");
 }
 
@@ -286,7 +336,8 @@ function renderConnectView() {
     p.hidden = p.dataset.setupPanel !== mode;
   }
 
-  $("#setup-chat-title").textContent = `${agentDisplayName()}에 아래 5분 감시 지시를 붙여넣어 주세요`;
+  $("#setup-chat-title").textContent = `${agentDisplayName()}에 아래 5분 감시 문장을 붙여넣어 주세요`;
+  $("#connect-prompt-summary").textContent = buildSetupMonitorSummary();
   $("#connect-monitor-prompt").textContent = buildSetupMonitorPrompt();
   $("#ws-private-url").textContent = u.privateWs;
   $("#toggle-auto-revise").checked = ws?.auto_revise !== false;
@@ -295,6 +346,7 @@ function renderConnectView() {
   $("#adv-mcp-url").textContent = u.mcp;
   $("#adv-brief-url").textContent = u.brief;
   $("#adv-inbox-url").textContent = u.inbox;
+  $("#adv-api-spec").textContent = buildDevApiSpec();
   $("#adv-report-open").href = u.report;
   $("#adv-cursor-link").href = cursorDeepLink(u.mcp);
   $("#adv-cli-cmd").textContent = cliCommand(u.mcp);
@@ -305,10 +357,44 @@ function renderConnectView() {
 
 const WH_KIND_LABEL = { generic: "AI 서버", discord: "디스코드", slack: "슬랙" };
 
+function clientValidateWebhookUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "알림을 받을 HTTPS 주소를 입력해 주세요.";
+  let u;
+  try {
+    u = new URL(s);
+  } catch {
+    return "올바른 웹 주소 형식이 아니에요. https:// 로 시작하는 주소를 넣어 주세요.";
+  }
+  if (u.protocol !== "https:") {
+    return "보안을 위해 https:// 보안 연결 주소만 등록할 수 있어요.";
+  }
+  const h = u.hostname.toLowerCase();
+  if (
+    h === "localhost" ||
+    h.endsWith(".local") ||
+    h.endsWith(".internal") ||
+    h === "::1" ||
+    h === "[::1]" ||
+    /^127\./.test(h) ||
+    /^10\./.test(h) ||
+    /^192\.168\./.test(h) ||
+    /^169\.254\./.test(h) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+  ) {
+    return "내부·로컬 IP나 localhost 주소는 보안상 등록할 수 없어요.";
+  }
+  return "";
+}
+
 function renderWebhookList() {
   const ul = $("#webhook-list");
+  const emptyHint = $("#wh-empty-hint");
+  const nextBtn = $("#btn-go-step-test-wh");
   if (!ul) return;
   const hooks = appState.snapshot?.webhooks ?? [];
+  if (emptyHint) emptyHint.hidden = hooks.length > 0;
+  if (nextBtn) nextBtn.disabled = hooks.length === 0;
   if (!hooks.length) {
     ul.replaceChildren();
     return;
@@ -357,7 +443,7 @@ function renderWebhookList() {
             "button",
             {
               type: "button",
-              class: "text-action danger-action",
+              class: "text-action danger-action touch-target",
               onclick: async () => {
                 await api(`/api/w/${appState.code}/webhooks/${h.id}`, { method: "DELETE", auth: true });
                 toast("알림 주소를 지웠어요.");
@@ -382,54 +468,79 @@ function renderTestView() {
 
   card.classList.toggle("is-verified", verified);
   $("#test-ping-prompt").textContent = buildPingTestPrompt();
-  $("#test-ping-prompt").hidden = verified;
   $("#btn-copy-ping-prompt").hidden = verified;
   $("#btn-test-webhook").hidden = verified || hooks.length === 0;
   $("#btn-test-continue").hidden = !verified;
+  $("#btn-retest-copy").hidden = !verified;
+  $("#btn-skip-test").hidden = verified; // 이미 연결 완료된 상태면 '건너뛰기' 숨김!
 
   if (verified) {
     const who = ws.last_poll_agent || ws.last_agent_name || "내 AI 비서";
     const when = relativeTimeKo(ws.agent_verified_at || ws.last_poll_at || ws.last_agent_at);
     $("#test-headline").textContent = "연결 확인 완료!";
     $("#test-sub").textContent = `${who}와 정상 연결됐어요 (${when}). 이제 원하는 선택을 요청해 보세요.`;
-    $("#test-poll-hint").textContent = ws.monitoring_active ? "5분 주기 감시 신호가 활발해요." : "연결 신호가 확인됐어요.";
+    $("#test-poll-hint").textContent = ws.monitoring_active ? "5분 주기 감시 신호가 활발해요." : `최근 확인: ${when}`;
   } else {
-    $("#test-headline").textContent = "연결 신호를 기다리고 있어요";
-    $("#test-sub").textContent = "5분 감시를 켜 두셨다면 곧 자동으로 확인돼요. 바로 확인하려면 아래 문구를 비서에게 보내 보세요.";
-    $("#test-poll-hint").textContent = "3초마다 연결 신호를 자동 확인하는 중…";
+    $("#test-headline").textContent = "비서가 처음 접속할 때까지 기다리고 있어요";
+    $("#test-sub").textContent = "감시를 켜 두셨다면 곧 자동으로 확인돼요. 바로 확인하려면 아래 버튼을 눌러 비서에게 보내 보세요.";
+    updatePollTimestamps();
   }
 }
 
-// ---- STEP 3: 내 요청하기 & 요청 목록 (#/ask) ------------------------------
-const STAGE_BADGE = {
-  requested: { label: "요청 접수", tone: "warn" },
-  agent_working: { label: "AI 조사 중", tone: "info" },
-  verifying: { label: "검증·필터 중", tone: "info" },
-  done: { label: "Top 3 완료", tone: "pass" },
-};
-
+// ---- STEP 3: 내 요청하기 & 요청 목록 (#/ask — 실제 요청만 표시!) ----------
 function renderAskView() {
   const ul = $("#request-list");
-  const all = (appState.snapshot?.plans ?? []).filter((p) => p.kind !== "memo");
-  const userPlans = all.filter((p) => !p.is_sample);
-  const shown = userPlans.length ? userPlans : all;
+  const ws = appState.snapshot?.workspace;
+  const form = $("#ask-form");
+  let banner = $("#ask-unverified-banner");
+  if (ws && !ws.agent_verified) {
+    if (!banner && form) {
+      banner = el(
+        "div",
+        { class: "unverified-banner", id: "ask-unverified-banner" },
+        el("span", {}, "아직 AI 비서가 연결되지 않았어요."),
+        el("button", { type: "button", class: "btn primary sm", onclick: () => navigate("connect") }, "비서 연결하기 →")
+      );
+      form.before(banner);
+    }
+  } else if (banner) {
+    banner.remove();
+  }
 
-  if (!shown.length) {
+  const userPlans = (appState.snapshot?.plans ?? []).filter((p) => p.kind !== "memo" && !p.is_sample);
+
+  if (!userPlans.length) {
     ul.replaceChildren(el("li", { class: "empty-state" }, "아직 보낸 요청이 없어요. 위 입력창에 첫 요청을 적어 보세요."));
     return;
   }
 
   ul.replaceChildren(
-    ...shown.map((p) => {
+    ...userPlans.map((p) => {
       const stage = p.stage || (p.result?.brands?.length ? "done" : "requested");
-      const badge = STAGE_BADGE[stage] || STAGE_BADGE.done;
-      const topCount = p.decision?.top_picks?.length ?? 0;
-      const exCount = p.decision?.excluded?.length ?? 0;
+      const linkedRev = (appState.snapshot?.tasks ?? []).some((t) => t.plan_id === p.id && t.status === "needs_revision");
+      const decision = p.decision;
+      const unit = decision?.unit || unitForDomain(inferDomain({ category_label: p.result?.brands?.[0]?.category_label }, p.purpose));
+      const topCount = decision?.top_picks?.length ?? 0;
+      const exCount = decision?.excluded?.length ?? 0;
+
+      let badge = { label: "요청 접수", tone: "warn" };
+      if (linkedRev) badge = { label: "보완 요청 중", tone: "warn" };
+      else if (stage === "agent_working") badge = { label: "AI 조사 중", tone: "info" };
+      else if (stage === "verifying") badge = { label: "검증·필터 중", tone: "info" };
+      else if (stage === "done") {
+        badge =
+          topCount === 0
+            ? { label: "추가 확인 필요", tone: "warn" }
+            : topCount >= 3
+              ? { label: "Top 3 완료", tone: "pass" }
+              : { label: `베스트 ${topCount}${unit}`, tone: "pass" };
+      }
+
       const subText =
         stage === "done"
           ? topCount > 0
-            ? `베스트 ${topCount}곳 추천${exCount > 0 ? ` · ${exCount}곳 제외` : ""}`
-            : `후보 ${p.result?.brands?.length ?? 0}곳 확인 완료`
+            ? `베스트 ${topCount}${unit} 추천${exCount > 0 ? ` · ${exCount}${unit} 제외` : ""}`
+            : `후보 ${p.result?.brands?.length ?? 0}${unit} 모두 추가 확인 필요`
           : p.request_prompt || "내 AI 비서 응답을 기다리고 있어요";
 
       return el(
@@ -455,7 +566,7 @@ function renderAskView() {
   );
 }
 
-// ---- STEP 4: 요청 진행 현황 + 베스트 Top 3 결정 화면 (#/plan/:id) ---------
+// ---- STEP 4: 요청 진행 현황 + 베스트 결정 화면 (#/plan/:id) ---------------
 function buildStarsSvg(count) {
   const NS = "http://www.w3.org/2000/svg";
   const wrap = el("span", { class: "stars", "aria-label": `별 5개 중 ${count}개` });
@@ -475,24 +586,46 @@ function buildStarsSvg(count) {
   return wrap;
 }
 
-function buildStageStepper(stage) {
+function buildStageStepper(stage, { topCount = 0, hasRevision = false, unit = "곳" } = {}) {
   const order = ["requested", "agent_working", "verifying", "done"];
   const curIdx = Math.max(0, order.indexOf(stage));
-  const labels = ["요청 접수", "AI 조사", "검증·필터", "Top 3 완료"];
+  let finalLabel = "베스트 선정";
+  if (hasRevision) finalLabel = "보완 요청 중";
+  else if (stage === "done") {
+    finalLabel = topCount === 0 ? "추가 확인 필요" : topCount >= 3 ? "Top 3 완료" : `베스트 ${topCount}${unit}`;
+  }
+  const labels = ["요청 접수", "AI 조사", "검증·필터", finalLabel];
+
   return el(
     "ol",
     { class: "stage-stepper", "aria-label": "요청 진행 단계" },
     ...labels.map((lbl, idx) => {
-      const done = idx < curIdx || stage === "done";
-      const active = !done && idx === curIdx;
+      const isLast = idx === 3;
+      const isWarnFinal = isLast && (hasRevision || (stage === "done" && topCount === 0));
+      const done = !isWarnFinal && (idx < curIdx || stage === "done");
+      const active = !done && !isWarnFinal && idx === curIdx;
+      const cls = isWarnFinal ? " is-warn" : done ? " is-done" : active ? " is-active" : "";
+      const glyph = isWarnFinal ? "!" : done ? "✓" : String(idx + 1);
       return el(
         "li",
-        { class: `stage-step${done ? " is-done" : active ? " is-active" : ""}` },
-        el("span", { class: "stage-node", "aria-hidden": "true" }, done ? "✓" : String(idx + 1)),
+        { class: `stage-step${cls}` },
+        el("span", { class: "stage-node", "aria-hidden": "true" }, glyph),
         el("span", {}, lbl)
       );
     })
   );
+}
+
+function cleanDisplayTitle(plan) {
+  if (plan.sample_key === "sample-parents-supplement") return "부모님 선물 영양제";
+  return String(plan.title || "").replace(/^예시\s*·\s*/, "");
+}
+
+function exploreCategoryForPlan(plan, domain) {
+  if (domain === "product" || plan.purpose === "gift" || plan.purpose === "health") return "products-health-vitamins";
+  if (plan.purpose === "team") return "places-dining";
+  if (plan.purpose === "date") return "places-cafes";
+  return "";
 }
 
 function renderPlanView() {
@@ -513,14 +646,34 @@ function renderPlanView() {
   }
 
   const stage = plan.stage || (plan.result?.brands?.length ? "done" : "requested");
-  const linkedTask = (appState.snapshot?.tasks ?? []).find((t) => t.plan_id === plan.id && t.status !== "done");
+  const linkedTasks = (appState.snapshot?.tasks ?? []).filter((t) => t.plan_id === plan.id && t.status !== "done");
+  const linkedTask = linkedTasks[0] || null;
+  const hasRevision = linkedTasks.some((t) => t.status === "needs_revision");
   const canEdit = Boolean(appState.key);
-  const shareUrl = plan.result?.report_url || `${ORIGIN}/lint/${plan.id}`;
+  const shareUrl = plan.result?.report_url || `${ORIGIN}/lint/${plan.id}`; // 읽기 전용 — key 0건!
+  const displayTitle = cleanDisplayTitle(plan);
 
+  const decision = plan.decision || { total_candidates: 0, domain: "place", unit: "곳", top_picks: [], extra_passed: [], excluded: [] };
+  const topPicks = decision.top_picks || [];
+  const excluded = decision.excluded || [];
+  const planDomain = decision.domain || (plan.purpose === "gift" || plan.purpose === "health" ? "product" : "place");
+  const unit = decision.unit || unitForDomain(planDomain);
+
+  const isVerified = Boolean(appState.snapshot?.workspace?.agent_verified);
+  // 단일 공유 버튼 (중복 제거!) + 읽기 전용 URL 원문 미리보기
+  // 미연결 사용자가 예시 구경 후에는 자연스럽게 1단계(비서 연결)로 복귀!
   const topBar = el(
     "div",
     { class: "plan-topbar" },
-    el("button", { type: "button", class: "text-action muted-action", onclick: () => navigate("ask") }, "← 요청 목록"),
+    el(
+      "button",
+      {
+        type: "button",
+        class: "text-action muted-action touch-target",
+        onclick: () => navigate(isVerified ? "ask" : "connect"),
+      },
+      isVerified ? "← 요청 목록" : "← 비서 연결로 돌아가기"
+    ),
     el(
       "div",
       { class: "row" },
@@ -529,10 +682,14 @@ function renderPlanView() {
             "button",
             {
               type: "button",
-              class: "text-action",
-              onclick: (e) => copyText(shareUrl, "읽기 전용 공유 링크를 복사했어요.", e.currentTarget),
+              class: "text-action touch-target",
+              onclick: (e) => {
+                appState.sharePreviewPlanId = plan.id;
+                copyText(shareUrl, `읽기 전용 링크 복사됨 (키 미포함): ${shareUrl}`, e.currentTarget);
+                renderPlanView();
+              },
             },
-            "공유"
+            "결과 공유"
           )
         : null,
       canEdit
@@ -540,7 +697,7 @@ function renderPlanView() {
             "button",
             {
               type: "button",
-              class: "text-action danger-action",
+              class: "text-action danger-action touch-target",
               onclick: async () => {
                 await api(`/api/w/${appState.code}/plans/${plan.id}`, { method: "DELETE", auth: true });
                 toast("요청을 지웠어요.");
@@ -554,15 +711,28 @@ function renderPlanView() {
     )
   );
 
-  const stepper = buildStageStepper(stage);
+  const sharePreview =
+    appState.sharePreviewPlanId === plan.id
+      ? el(
+          "div",
+          { class: "share-preview-bar" },
+          el("span", { class: "status-inline pass" }, "읽기 전용 (비공개 키 미포함)"),
+          el("code", {}, shareUrl)
+        )
+      : null;
+
+  const stepper = buildStageStepper(stage, { topCount: topPicks.length, hasRevision, unit });
 
   // 진행 중 상태 (AI 비서 조사 대기 중!)
   if (stage !== "done") {
-    const waitingTitle = stage === "agent_working" ? `${linkedTask?.claimed_by || "내 AI 비서"}가 조사하고 있어요` : "AI 비서가 요청을 가져가길 기다리고 있어요";
+    const directPrompt = buildDirectRequestPrompt(plan, linkedTask);
+    const waitingTitle =
+      stage === "agent_working" ? `${linkedTask?.claimed_by || "내 AI 비서"}가 조사하고 있어요` : "AI 비서가 요청을 가져가길 기다리고 있어요";
     const waitingSub =
       stage === "agent_working"
-        ? "후보를 모아 올리면 핀셋이 자동으로 걸러 베스트 Top 3를 보여 드려요."
-        : "5분 주기 감시나 웹훅이 켜져 있으면 곧 시작돼요. 지금 바로 보내려면 아래 버튼을 눌러 주세요.";
+        ? "후보를 모아 올리면 핀셋이 자동으로 걸러 베스트 선택지를 보여 드려요."
+        : "5분 감시나 웹훅이 켜져 있으면 곧 시작돼요. 지금 바로 보내려면 아래 버튼을 눌러 주세요.";
+    const checkedWhen = appState.lastCheckedAt ? relativeTimeKo(appState.lastCheckedAt) : "방금 전";
 
     const waitCard = el(
       "div",
@@ -570,6 +740,7 @@ function renderPlanView() {
       el("div", { class: "beacon", "aria-hidden": "true" }),
       el("h2", {}, waitingTitle),
       el("p", { class: "small muted" }, waitingSub),
+      el("p", { class: "poll-pill", id: "waiting-poll-pill" }, `마지막 확인: ${checkedWhen} · 자동 새로고침 중`),
       plan.request_prompt ? el("div", { class: "waiting-quote" }, plan.request_prompt) : null,
       el(
         "div",
@@ -579,18 +750,27 @@ function renderPlanView() {
           {
             type: "button",
             class: "btn primary lg full",
-            onclick: (e) =>
-              copyText(buildDirectRequestPrompt(plan, linkedTask), "복사됨 · 피클·뮤즈 채팅창에 바로 붙여넣어 주세요", e.currentTarget),
+            onclick: (e) => copyText(directPrompt, "복사됨 · 비서 채팅창에 붙여넣어 주세요", e.currentTarget),
           },
           "지금 바로 AI에 보내기 (복사)"
         ),
-        el("a", { class: "text-action", href: urls().report, target: "_blank", rel: "noopener" }, "AI 보고 화면 직접 열기 ↗")
+        el(
+          "details",
+          { class: "subtle-fold left-align", "data-fold-key": "wait-copy-preview" },
+          el("summary", {}, "복사 내용 보기"),
+          el("div", { class: "prompt-box full-height" }, directPrompt)
+        ),
+        el("a", { class: "text-action touch-target", href: urls().report, target: "_blank", rel: "noopener" }, "AI 보고 화면 직접 열기 ↗")
       )
     );
 
     box.replaceChildren(
       topBar,
-      el("div", { class: "plan-head" }, el("h1", {}, plan.title)),
+      el(
+        "div",
+        { class: "plan-head" },
+        el("div", { class: "plan-title-row" }, plan.is_sample ? el("span", { class: "sample-tag" }, "예시") : null, el("h1", {}, displayTitle))
+      ),
       stepper,
       waitCard
     );
@@ -599,31 +779,51 @@ function renderPlanView() {
 
   // 완료 상태: 베스트 Top 3 + 별점 + 아주 짧은 한 줄 근거 + 제외된 후보 접힘!
   const r = plan.result || {};
-  const decision = plan.decision || { total_candidates: 0, top_picks: [], extra_passed: [], excluded: [] };
-  const topPicks = decision.top_picks || [];
-  const excluded = decision.excluded || [];
   const checksAll = r.checks ?? [];
 
-  const summaryLine =
-    topPicks.length > 0
-      ? `후보 ${decision.total_candidates}곳 중 ${excluded.length}곳 제외 · 베스트 ${topPicks.length === 3 ? "Top 3" : `${topPicks.length}곳`}`
-      : `후보 ${decision.total_candidates}곳 모두 추가 확인이 필요해 제외됐어요`;
+  const summaryLine = hasRevision
+    ? `후보 ${decision.total_candidates}${unit} 중 확인 필요 항목이 있어 AI 비서에게 1회 보완을 요청했어요`
+    : topPicks.length > 0
+      ? `후보 ${decision.total_candidates}${unit} 중 ${excluded.length}${unit} 제외 · 베스트 ${topPicks.length === 3 ? "Top 3" : `${topPicks.length}${unit}`}`
+      : `후보 ${decision.total_candidates}${unit} 모두 추가 확인이 필요해 제외됐어요`;
 
   const head = el(
     "div",
     { class: "plan-head" },
-    el("h1", {}, plan.title),
+    el("div", { class: "plan-title-row" }, plan.is_sample ? el("span", { class: "sample-tag" }, "예시") : null, el("h1", {}, displayTitle)),
     el("p", { class: "plan-summary-line" }, summaryLine)
   );
 
-  // Top 3 카드
+  // Top 3 카드 (또는 0건 시 대안 탐색 유도!)
   const picksUl = el("ul", { class: "picks-list" });
   if (!topPicks.length) {
+    const expCat = exploreCategoryForPlan(plan, planDomain);
+    const expQuery = expCat ? `cat=${encodeURIComponent(expCat)}&trend=UP` : "trend=UP";
     picksUl.append(
       el(
         "li",
-        { class: "pick-card" },
-        el("p", { class: "mt-0 mb-0 muted" }, "검증 기준을 통과한 후보가 아직 없어요. 아래 ‘제외됨’을 열어 이유를 보거나 AI 비서에게 다른 후보를 다시 요청해 보세요.")
+        { class: "pick-card empty-decision-card" },
+        el(
+          "p",
+          { class: "mt-0 mb-sm" },
+          hasRevision
+            ? "AI 비서가 보완 결과를 다시 올리면 베스트 추천이 자동으로 갱신돼요."
+            : "검증 기준을 깔끔하게 통과한 후보가 없었어요. 아래 제외 사유를 보거나 검증된 브랜드를 직접 둘러볼 수 있어요."
+        ),
+        el(
+          "div",
+          { class: "row" },
+          el(
+            "button",
+            {
+              type: "button",
+              class: "btn primary sm",
+              onclick: () => navigate("explore", { query: expQuery }),
+            },
+            planDomain === "product" ? "검증된 영양제·건강 브랜드 둘러보기 →" : "검증된 인기 브랜드 둘러보기 →"
+          ),
+          el("button", { type: "button", class: "btn ghost sm", onclick: () => navigate("ask") }, "다른 조건으로 다시 요청")
+        )
       )
     );
   } else {
@@ -632,6 +832,19 @@ function renderPlanView() {
       const domain = inferDomain(pick, plan.purpose);
       const maps = mapLinksForBrand(pick.name, { region: plan.region, domain });
       const practical = [pick.agent_meta?.price_hours, pick.agent_meta?.reservation_stock].filter(Boolean).join(" · ");
+
+      // 4축 미니 아이콘 요약 바
+      const miniBar =
+        pick.axes_mini?.length > 0
+          ? el(
+              "div",
+              { class: "axes-mini", "aria-label": "항목별 검증 요약" },
+              ...pick.axes_mini.map((ax) => {
+                const tone = ax.status === "PASS" ? "pass" : ax.status === "WARN" ? "warn" : "unv";
+                return el("span", { class: `axis-chip ${tone}` }, ax.label);
+              })
+            )
+          : null;
 
       const detailFold = el(
         "details",
@@ -643,39 +856,40 @@ function renderPlanView() {
           pick.agent_meta?.agent_report ? el("p", { class: "small mt-0 mb-sm" }, pick.agent_meta.agent_report) : null,
           el(
             "ul",
-            { class: "check-list" },
+            { class: "compact-check-list" },
             ...checks.map((c) => {
               const cSt = PLAIN_STATUS[c.status] || PLAIN_STATUS.UNVERIFIED;
+              const compact = compactCheckItem(c, { purpose: plan.purpose, region: plan.region, domain });
               return el(
                 "li",
-                { class: "check-row" },
-                el("span", { class: `status-inline ${cSt.tone}` }, cSt.short),
-                el(
-                  "div",
-                  {},
-                  el("p", { class: "check-q" }, PLAIN_AXIS[c.axis] || c.axis_label),
-                  el("p", { class: "check-a" }, plainCheckSentence(c, { purpose: plan.purpose, region: plan.region, domain }))
-                )
+                { class: `compact-check-row${compact.highlight ? " is-strong" : ""}` },
+                el("span", { class: `status-inline ${cSt.tone}` }, compact.label),
+                el("span", { class: "compact-check-val" }, compact.value)
               );
             })
           ),
           el(
             "div",
-            { class: "row-between mt-sm" },
+            { class: "detail-footer-split" },
             el(
               "div",
               { class: "row" },
-              ...maps.map((m) => el("a", { class: "inline-link", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`)),
-              pick.genrank_link ? el("a", { class: "inline-link", href: pick.genrank_link, target: "_blank", rel: "noopener" }, "GenRank ↗") : null
+              ...maps.map((m) => el("a", { class: "inline-link touch-target", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`)),
+              pick.genrank_link ? el("a", { class: "inline-link touch-target", href: pick.genrank_link, target: "_blank", rel: "noopener" }, "출처 보기 ↗") : null
             ),
             el(
               "button",
               {
                 type: "button",
-                class: "text-action",
+                class: "btn soft sm",
                 onclick: async (e) => {
                   const sug = buildQuickTaskForBrand(pick, checks, { purpose: plan.purpose, region: plan.region, tone: "concise" });
-                  const prompt = buildSingleTaskCopyPrompt({ brandName: pick.name, title: sug.title, instruction: sug.instruction, reportUrl: appState.key ? urls().report : "" });
+                  const prompt = buildSingleTaskCopyPrompt({
+                    brandName: pick.name,
+                    title: sug.title,
+                    instruction: sug.instruction,
+                    reportUrl: appState.key ? urls().report : "",
+                  });
                   copyText(prompt, "복사됨 · 비서 채팅창에 붙여넣어 확인하세요", e.currentTarget);
                 },
               },
@@ -702,19 +916,20 @@ function renderPlanView() {
           ),
           el("p", { class: "pick-reason" }, pick.short_reason),
           practical ? el("p", { class: "pick-practical" }, practical) : null,
+          miniBar,
           detailFold
         )
       );
     }
   }
 
-  // 필터링 제외됨 (기본 접힘!)
+  // 필터링 제외됨 (기본 접힘 + 구체적 보완 힌트 + 1-클릭 보완 요청 문구 복사!)
   let excludedFold = null;
   if (excluded.length) {
     excludedFold = el(
       "details",
       { class: "excluded-fold", "data-fold-key": "excluded" },
-      el("summary", {}, `필터링으로 ${excluded.length}곳 제외됨`),
+      el("summary", {}, `필터링으로 ${excluded.length}${unit} 제외됨`),
       el(
         "ul",
         { class: "excluded-list" },
@@ -731,6 +946,7 @@ function renderPlanView() {
               el("span", { class: "excluded-name" }, ex.name),
               el("span", { class: "excluded-reason" }, ex.exclude_reason)
             ),
+            ex.exclude_hint ? el("p", { class: "excluded-hint" }, ex.exclude_hint) : null,
             el(
               "details",
               { class: "pick-detail-fold", "data-fold-key": `ex-${ex.key}` },
@@ -740,44 +956,45 @@ function renderPlanView() {
                 { class: "pick-detail-body" },
                 el(
                   "ul",
-                  { class: "check-list" },
+                  { class: "compact-check-list" },
                   ...checks.map((c) => {
                     const cSt = PLAIN_STATUS[c.status] || PLAIN_STATUS.UNVERIFIED;
+                    const compact = compactCheckItem(c, { purpose: plan.purpose, region: plan.region, domain });
                     return el(
                       "li",
-                      { class: "check-row" },
-                      el("span", { class: `status-inline ${cSt.tone}` }, cSt.short),
-                      el(
-                        "div",
-                        {},
-                        el("p", { class: "check-q" }, PLAIN_AXIS[c.axis] || c.axis_label),
-                        el("p", { class: "check-a" }, plainCheckSentence(c, { purpose: plan.purpose, region: plan.region, domain }))
-                      )
+                      { class: "compact-check-row" },
+                      el("span", { class: `status-inline ${cSt.tone}` }, compact.label),
+                      el("span", { class: "compact-check-val" }, compact.value)
                     );
                   })
                 ),
                 el(
                   "div",
-                  { class: "row-between mt-sm" },
-                  el("div", { class: "row" }, ...maps.map((m) => el("a", { class: "inline-link", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`))),
+                  { class: "detail-footer-split" },
+                  el(
+                    "div",
+                    { class: "row" },
+                    ...maps.map((m) => el("a", { class: "inline-link touch-target", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`)),
+                    ex.genrank_link ? el("a", { class: "inline-link touch-target", href: ex.genrank_link, target: "_blank", rel: "noopener" }, "출처 보기 ↗") : null
+                  ),
                   el(
                     "button",
                     {
                       type: "button",
-                      class: "text-action",
-                      onclick: async (e) => {
-                        if (!appState.key) return toast("보기 전용에서는 요청할 수 없어요.");
-                        const sug = buildQuickTaskForBrand(ex, checks, { purpose: plan.purpose, region: plan.region, tone: "concise" });
-                        await api(`/api/w/${appState.code}/tasks`, {
-                          method: "POST",
-                          auth: true,
-                          body: { plan_id: plan.id, brand_name: ex.name, kind: sug.kind, title: sug.title, instruction: sug.instruction },
+                      class: "btn soft sm",
+                      onclick: (e) => {
+                        const prompt = buildExcludeReaskPrompt({
+                          brandName: ex.name,
+                          excludeReason: ex.exclude_reason,
+                          excludeHint: ex.exclude_hint,
+                          region: plan.region,
+                          domain,
+                          reportUrl: appState.key ? urls().report : "",
                         });
-                        toast(`‘${ex.name}’ 재확인을 AI 비서에게 보냈어요.`);
-                        await refreshWorkspace();
+                        copyText(prompt, "복사됨 · 비서에게 붙여넣어 보완 확인을 받아 보세요", e.currentTarget);
                       },
                     },
-                    "그래도 AI에게 재확인"
+                    "보완 요청 문구 복사"
                   )
                 )
               )
@@ -788,19 +1005,14 @@ function renderPlanView() {
     );
   }
 
-  // 하단 간단 액션 + 원문 숨김
+  // 하단 단일 주 CTA: 미연결 상태면 '비서 연결하고 시작하기 →', 연결 완료면 '새 요청하기'
   const foot = el(
     "div",
     { class: "decision-foot" },
-    el("button", { type: "button", class: "btn primary sm", onclick: () => navigate("ask") }, "새 요청하기"),
     el(
       "button",
-      {
-        type: "button",
-        class: "btn ghost sm",
-        onclick: (e) => copyText(shareUrl, "읽기 전용 결과 링크를 복사했어요.", e.currentTarget),
-      },
-      "결과 링크 공유"
+      { type: "button", class: "btn primary full", onclick: () => navigate(isVerified ? "ask" : "connect") },
+      isVerified ? "새 요청하기" : "내 AI 비서 연결하고 시작하기 →"
     )
   );
 
@@ -815,7 +1027,16 @@ function renderPlanView() {
     );
   }
 
-  box.replaceChildren(topBar, head, stepper, picksUl, ...(excludedFold ? [excludedFold] : []), foot, ...(moreFold ? [moreFold] : []));
+  box.replaceChildren(
+    topBar,
+    ...(sharePreview ? [sharePreview] : []),
+    head,
+    stepper,
+    picksUl,
+    ...(excludedFold ? [excludedFold] : []),
+    foot,
+    ...(moreFold ? [moreFold] : [])
+  );
 
   if (openKeys.size) {
     for (const d of box.querySelectorAll("details")) {
@@ -824,25 +1045,90 @@ function renderPlanView() {
   }
 }
 
-// ---- 브랜드 찾기 (#/explore) ----------------------------------------------
-async function initExplore() {
-  if (appState.exploreLoaded) return;
+// ---- 브랜드 찾기 (#/explore — 0건/미등록 패널 동기화 + 별점·기준 주 통일) --
+async function initExplore({ category = null, trend = null } = {}) {
+  const applyPreset = () => {
+    if (category !== null) {
+      appState.exploreCategory = category;
+      $("#explore-cat").value = category;
+    }
+    if (trend !== null) {
+      appState.exploreTrend = trend;
+      $("#explore-trend").value = trend;
+    }
+  };
+  if (appState.exploreLoaded) {
+    if (category !== null || trend !== null) {
+      applyPreset();
+      await loadBrands({ reset: true });
+    }
+    return;
+  }
   appState.exploreLoaded = true;
   try {
     const data = await api("/api/brands/categories");
     appState.categories = data.categories || [];
     const sel = $("#explore-cat");
     sel.replaceChildren(el("option", { value: "" }, "분야: 전체"), ...appState.categories.map((c) => el("option", { value: c.key }, c.label)));
+    applyPreset();
     await loadBrands({ reset: true });
   } catch (e) {
     $("#explore-list").replaceChildren(el("li", { class: "empty-state" }, e.message));
   }
 }
 
+function resetExploreDetail(message = "왼쪽에서 궁금한 브랜드를 눌러 보세요.", statusLabel = "골라 보세요") {
+  const box = $("#brand-detail");
+  const modePill = $("#detail-mode-pill");
+  if (modePill) {
+    modePill.className = "status-inline unv";
+    modePill.textContent = statusLabel;
+  }
+  if (box) box.replaceChildren(el("p", { class: "empty-state" }, message));
+}
+
+function renderUnlistedDetail(u) {
+  appState.selectedBrandId = "";
+  appState.selectedUnlistedName = u.name;
+  const box = $("#brand-detail");
+  const modePill = $("#detail-mode-pill");
+  modePill.className = "status-inline unv";
+  modePill.textContent = "미등록 · 직접 확인";
+  const maps = mapLinksForBrand(u.name, { domain: u.domain });
+  box.replaceChildren(
+    el(
+      "div",
+      { class: "row-between mb-sm" },
+      el("div", {}, el("h3", { class: "detail-brand-title" }, u.name), el("span", { class: "small muted" }, u.category_label)),
+      el("span", { class: "status-inline unv" }, "직접 확인")
+    ),
+    el("p", { class: "small muted mt-0 mb-md" }, u.reason),
+    el(
+      "div",
+      { class: "row mb-sm" },
+      ...maps.map((m) => el("a", { class: "inline-link touch-target", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`))
+    ),
+    el(
+      "button",
+      {
+        type: "button",
+        class: "btn primary sm",
+        onclick: () => {
+          $("#ask-prompt").value = `${u.name} 최신 인기 정보와 실제 후기 정리해 줘`;
+          navigate("ask");
+        },
+      },
+      "AI 비서에게 조사 요청하기"
+    )
+  );
+}
+
 async function loadBrands({ reset = false } = {}) {
   if (reset) {
     appState.exploreOffset = 0;
     appState.exploreItems = [];
+    appState.selectedBrandId = "";
+    appState.selectedUnlistedName = "";
   }
   const sp = new URLSearchParams();
   if (appState.exploreQuery) sp.set("q", appState.exploreQuery);
@@ -863,23 +1149,60 @@ function renderExploreList() {
   const ul = $("#explore-list");
   $("#explore-more-wrap").hidden = !appState.exploreHasMore;
 
+  // 미등록 유명 브랜드 (올리브영 등) — 클릭 시 우측 요약 패널 즉시 갱신!
   if (!appState.exploreItems.length && appState.exploreUnlisted.length) {
     ul.replaceChildren(
       ...appState.exploreUnlisted.map((u) =>
         el(
           "li",
-          { class: "sheet-body" },
-          el("div", { class: "row-between mb-sm" }, el("strong", {}, u.name), el("span", { class: "status-inline unv" }, "직접 확인")),
-          el("p", { class: "small muted mt-0 mb-sm" }, u.reason),
-          el("div", { class: "row" }, ...mapLinksForBrand(u.name, { domain: u.domain }).map((m) => el("a", { class: "inline-link", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`)))
+          {},
+          el(
+            "button",
+            {
+              type: "button",
+              class: `brand-explore-item${appState.selectedUnlistedName === u.name ? " is-selected" : ""}`,
+              onclick: () => {
+                renderUnlistedDetail(u);
+                renderExploreList();
+              },
+            },
+            el("div", {}, el("strong", {}, u.name), el("div", { class: "small muted" }, u.category_label)),
+            el("span", { class: "status-inline unv" }, "직접 확인")
+          )
         )
       )
     );
+    if (!appState.selectedUnlistedName) renderUnlistedDetail(appState.exploreUnlisted[0]);
     return;
   }
 
+  // 검색 결과 0건 — 좌·우 패널 상태 100% 동기화 + 검색어 지우기 버튼!
   if (!appState.exploreItems.length) {
-    ul.replaceChildren(el("li", { class: "empty-state" }, "맞는 브랜드가 없어요."));
+    ul.replaceChildren(
+      el(
+        "li",
+        { class: "empty-state" },
+        el("p", { class: "mt-0 mb-sm" }, "검색 조건에 맞는 브랜드가 없어요."),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "btn ghost sm",
+            onclick: () => {
+              appState.exploreQuery = "";
+              appState.exploreCategory = "";
+              appState.exploreTrend = "";
+              $("#explore-q").value = "";
+              $("#explore-cat").value = "";
+              $("#explore-trend").value = "";
+              loadBrands({ reset: true });
+            },
+          },
+          "검색어 지우기"
+        )
+      )
+    );
+    resetExploreDetail("검색 조건에 맞는 브랜드가 없어요. 검색어나 필터를 초기화해 보세요.", "결과 없음");
     return;
   }
 
@@ -905,9 +1228,11 @@ function renderExploreList() {
 
 async function inspectExploreBrand(id) {
   appState.selectedBrandId = id;
+  appState.selectedUnlistedName = "";
   renderExploreList();
   const box = $("#brand-detail");
   const modePill = $("#detail-mode-pill");
+  modePill.className = "status-inline info";
   modePill.textContent = "불러오는 중…";
   box.replaceChildren(el("div", { class: "skeleton" }), el("div", { class: "skeleton" }));
 
@@ -922,7 +1247,7 @@ async function inspectExploreBrand(id) {
       renderExploreList();
     }
     modePill.className = `status-inline ${b.data_mode === "live" ? "pass" : "unv"}`;
-    modePill.textContent = b.data_mode === "live" ? "실시간 확인" : "사전 기준";
+    modePill.textContent = `${b.data_mode === "live" ? "실시간 확인" : "사전 기준"}${b.week ? ` · 기준 주 ${b.week}` : ""}`;
 
     const s = b.summary;
     const maps = mapLinksForBrand(b.name, { domain: b.domain });
@@ -931,7 +1256,7 @@ async function inspectExploreBrand(id) {
         "div",
         { class: "row-between mb-sm" },
         el("div", {}, el("h3", { class: "detail-brand-title" }, b.name), el("span", { class: "small muted" }, b.category_label)),
-        el("span", { class: `status-inline ${s.trend_tone}` }, s.trend_short)
+        el("div", { class: "row" }, buildStarsSvg(b.stars || 3), el("span", { class: `status-inline ${s.trend_tone}` }, s.trend_short))
       ),
       el("div", { class: "detail-row" }, el("h4", {}, "여러 AI 추천"), el("p", {}, s.scope_text)),
       el("div", { class: "detail-row" }, el("h4", {}, "최근 흐름"), el("p", {}, s.trend_label)),
@@ -939,11 +1264,12 @@ async function inspectExploreBrand(id) {
       el(
         "div",
         { class: "row mt-sm" },
-        ...maps.map((m) => el("a", { class: "inline-link", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`)),
-        el("a", { class: "inline-link", href: b.genrank_link, target: "_blank", rel: "noopener" }, "GenRank ↗")
+        ...maps.map((m) => el("a", { class: "inline-link touch-target", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`)),
+        el("a", { class: "inline-link touch-target", href: b.genrank_link, target: "_blank", rel: "noopener" }, "출처 보기 ↗")
       )
     );
   } catch (e) {
+    modePill.className = "status-inline danger";
     modePill.textContent = "오류";
     box.replaceChildren(el("p", { class: "error" }, e.message));
   }
@@ -993,7 +1319,7 @@ function bindEvents() {
 
   window.addEventListener("hashchange", () => {
     const loc = parseLocation();
-    if (loc.route) applyRoute(loc.route, loc.planId);
+    if (loc.route) applyRoute(loc.route, loc.planId, loc.queryParams);
   });
 
   for (const btn of document.querySelectorAll(".nav-tab")) {
@@ -1007,16 +1333,21 @@ function bindEvents() {
     navigate(appState.snapshot?.workspace?.agent_verified ? "connect" : "test");
   });
 
-  // STEP 1: 비서 선택 & 복사 & 테스트 이동
+  // STEP 1: 비서 선택 & 복사(다음 버튼 강조!) & 테스트 이동
   for (const card of document.querySelectorAll("#agent-picker [data-agent-pick]")) {
     card.addEventListener("click", () => {
       appState.selectedAgent = card.dataset.agentPick;
       renderConnectView();
     });
   }
-  $("#btn-copy-setup-prompt").addEventListener("click", (e) =>
-    copyText(buildSetupMonitorPrompt(), `복사됨 · ${agentDisplayName()} 채팅창에 붙여넣어 감시를 켜 주세요`, e.currentTarget)
-  );
+  $("#btn-copy-setup-prompt").addEventListener("click", async (e) => {
+    const ok = await copyText(buildSetupMonitorPrompt(), `복사됨 · ${agentDisplayName()} 채팅창에 붙여넣어 감시를 켜 주세요`, e.currentTarget);
+    if (ok) {
+      const nextBtn = $("#btn-go-step-test");
+      nextBtn.classList.add("is-highlighted");
+      setTimeout(() => nextBtn.classList.remove("is-highlighted"), 2600);
+    }
+  });
   $("#btn-go-step-test").addEventListener("click", () => navigate("test"));
   $("#btn-go-step-test-wh").addEventListener("click", () => navigate("test"));
   $("#btn-open-adv").addEventListener("click", () => {
@@ -1026,12 +1357,18 @@ function bindEvents() {
   });
   $("#btn-peek-sample").addEventListener("click", () => openSample("sample-seongsu-date"));
 
-  // 웹훅 등록
+  // 웹훅 등록 (프론트 + 백엔드 양단 SSRF 차단!)
   $("#webhook-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const errEl = $("#wh-error");
     const submitBtn = $("#wh-submit");
     errEl.textContent = "";
+    const urlVal = $("#wh-url").value.trim();
+    const clientErr = clientValidateWebhookUrl(urlVal);
+    if (clientErr) {
+      errEl.textContent = clientErr;
+      return;
+    }
     if (!appState.key) {
       errEl.textContent = "보기 전용에서는 알림 주소를 등록할 수 없어요.";
       return;
@@ -1041,7 +1378,7 @@ function bindEvents() {
       const res = await api(`/api/w/${appState.code}/webhooks`, {
         method: "POST",
         auth: true,
-        body: { label: $("#wh-label").value.trim() || "내 알림", url: $("#wh-url").value.trim() },
+        body: { label: $("#wh-label").value.trim() || "내 알림", url: urlVal },
       });
       $("#webhook-form").reset();
       await refreshWorkspace();
@@ -1064,7 +1401,7 @@ function bindEvents() {
       appState.key = res.agent_key;
       saveWs(appState.code, appState.key);
       renderConnectView();
-      toast("기존 링크를 폐기하고 새 키를 발급했어요.");
+      toast("새 키를 발급했어요. 기존 비서 감시·커넥터 주소를 새 주소로 다시 등록해 주세요.");
     } catch (err) {
       toast(err.message);
     } finally {
@@ -1118,9 +1455,9 @@ function bindEvents() {
   $("#btn-adv-merge-copy").addEventListener("click", (e) => copyText($("#adv-merge-out").textContent, "합친 설정을 복사했어요.", e.currentTarget));
 
   // STEP 2: 연결 테스트 액션
-  $("#btn-copy-ping-prompt").addEventListener("click", (e) =>
-    copyText(buildPingTestPrompt(), "복사됨 · 비서 채팅창에 붙여넣으면 바로 연결이 확인돼요", e.currentTarget)
-  );
+  const copyPing = (e) => copyText(buildPingTestPrompt(), "복사됨 · 비서 채팅창에 붙여넣으면 바로 연결이 확인돼요", e.currentTarget);
+  $("#btn-copy-ping-prompt").addEventListener("click", copyPing);
+  $("#btn-retest-copy").addEventListener("click", copyPing);
   $("#btn-test-webhook").addEventListener("click", async (e) => {
     const first = appState.snapshot?.webhooks?.[0];
     if (!first) return;
@@ -1141,7 +1478,7 @@ function bindEvents() {
   $("#btn-back-connect").addEventListener("click", () => navigate("connect"));
   $("#btn-skip-test").addEventListener("click", () => navigate("ask"));
 
-  // STEP 3: 요청 작성 (전용 흐름!)
+  // STEP 3: 요청 작성
   for (const btn of document.querySelectorAll("#purpose-picker [data-purpose]")) {
     btn.addEventListener("click", () => {
       appState.selectedPurpose = btn.dataset.purpose;
@@ -1211,7 +1548,7 @@ function bindEvents() {
   });
   $("#btn-explore-more").addEventListener("click", () => loadBrands({ reset: false }));
 
-  // 스마트 폴링: 연결 테스트(3초), 진행 중 요청(5초), 그 외(10초)
+  // 스마트 폴링: 연결 테스트(3초), 진행 중 요청(6초), 그 외(9초)
   let tick = 0;
   setInterval(() => {
     if (document.visibilityState !== "visible" || !appState.code) return;

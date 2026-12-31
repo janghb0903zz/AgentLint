@@ -22,28 +22,17 @@ let toastTimer;
 export function toast(message) {
   let t = $(".toast");
   if (!t) {
-    t = el("div", { class: "toast", role: "status", "aria-live": "polite" });
+    t = el("div", { class: "toast", role: "status", "aria-live": "polite", "aria-atomic": "true" });
     document.body.append(t);
   }
   t.textContent = message;
   t.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("on"), 2600);
-}
-
-// 스크린리더용 알림(시각 토스트와 별개)
-let live;
-function announce(message) {
-  if (!live) {
-    live = el("div", { class: "sr-only", role: "status", "aria-live": "polite" });
-    document.body.append(live);
-  }
-  live.textContent = "";
-  setTimeout(() => (live.textContent = message), 30);
+  toastTimer = setTimeout(() => t.classList.remove("on"), 3000);
 }
 
 /** 버튼 자체에 '복사됨' 피드백을 잠시 보여 준다. */
-export function flashButton(button, label = "복사됨") {
+export function flashButton(button, label = "✓ 복사됨") {
   if (!button) return;
   if (!button.classList.contains("is-copied")) button.dataset.label = button.textContent;
   button.textContent = label;
@@ -55,7 +44,7 @@ export function flashButton(button, label = "복사됨") {
   }, 1800);
 }
 
-/** 클립보드 복사. button을 주면 버튼에 '복사됨'을 표시하고, 없으면 토스트를 띄운다. 성공 여부를 돌려준다. */
+/** 클립보드 복사. 단일 토스트 인스턴스만 갱신해 DOM 중복과 스크린리더 이중 발화를 막는다. */
 export async function copyText(text, done = "복사했습니다", button = null) {
   let ok = true;
   try {
@@ -76,10 +65,7 @@ export async function copyText(text, done = "복사했습니다", button = null)
     toast("복사하지 못했습니다. 내용을 직접 선택해 복사해 주세요.");
     return false;
   }
-  if (button) {
-    flashButton(button);
-    announce(done);
-  }
+  if (button) flashButton(button);
   toast(done);
   return true;
 }

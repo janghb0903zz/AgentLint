@@ -17,7 +17,7 @@ export function buildAgentBriefMarkdown(snapshot, { origin, agentKey = "" } = {}
   const code = workspace.code;
   const keyQ = agentKey ? `?key=${encodeURIComponent(agentKey)}` : "";
   const reportPageUrl = `${origin}/w/${code}/report${keyQ}`;
-  const inboxUrl = `${origin}/api/w/${code}/inbox?claim=1${agentKey ? `&key=${encodeURIComponent(agentKey)}` : ""}`;
+  const inboxUrl = `${origin}/api/w/${code}/inbox?claim=true${agentKey ? `&key=${encodeURIComponent(agentKey)}` : ""}`;
   const mcpUrl = agentKey ? `${origin}/mcp?w=${code}&key=${encodeURIComponent(agentKey)}` : `${origin}/mcp`;
 
   const lines = [
@@ -74,10 +74,10 @@ export function buildAgentBriefMarkdown(snapshot, { origin, agentKey = "" } = {}
     `- 보고 페이지: ${reportPageUrl}`,
     "",
     "### 방법 2 · 주기 모니터링 인박스 & HTTP API",
-    `- 주기 확인 + 작업 선점: \`GET ${inboxUrl}\``,
-    `- 헤더: \`x-agent-key: ${agentKey || "<전용 키>"}\`, \`content-type: application/json\``,
+    `- 주기 확인 + 작업 선점: \`GET ${inboxUrl}\` (헤더 인증 권장: \`Authorization: Bearer ${agentKey || "<전용 키>"}\`)`,
     `- 작업 결과 보고 (자동 GenRank 검증 실행): \`POST ${origin}/api/w/${code}/tasks/<작업ID>/report\``,
-    `  본문 예시: \`{"agent_name":"Muse","status":"done","price_hours":"영업 11:00~22:00 / 아메리카노 4,500원","reservation_stock":"예약 불필요","agent_report":"핵심 요약 내용","proof_url":"https://..."}\``,
+    `  본문 JSON: \`{"agent_name":"피클","plan_title":"주말 성수 데이트 추천","status":"done","price_hours":"영업 11:00~22:00 / 아메리카노 4,500원","reservation_stock":"예약 불필요","agent_report":"후보 5~6곳과 지점명·주소·핵심 요약","proof_url":"https://..."}\``,
+    `- 응답에 \`"needs_revision": true\`가 돌아오면 \`revision_prompt\` 안내를 반영해 한 번 더 교차 확인 후 같은 주소로 재제출하세요.`,
     `- 새 계획/수정안 올리기: \`POST ${origin}/api/w/${code}/plans\``,
     "",
     "### 방법 3 · Remote MCP 연결",
@@ -107,29 +107,37 @@ function renderDoneItemHtml(t) {
 </li>`;
 }
 
+function friendlyAgentName(raw) {
+  const map = { pickle: "피클", muse: "뮤즈", claude: "클로드", cursor: "커서", other: "" };
+  const s = String(raw || "").trim();
+  return Object.prototype.hasOwnProperty.call(map, s.toLowerCase()) ? map[s.toLowerCase()] : s;
+}
+
 /** 피클(Pickle)·뮤즈(Muse) 클라우드 브라우저가 직접 열어 제출하는 구조화 보고 페이지 */
 export function buildAgentReportHtml(snapshot, { origin, agentKey = "" } = {}) {
   const { workspace, tasks, plans } = snapshot;
-  const openTasks = tasks.filter((t) => t.status === "pending" || t.status === "in_progress" || t.status === "needs_revision");
+  const openTasks = tasks
+    .filter((t) => t.status === "pending" || t.status === "in_progress" || t.status === "needs_revision")
+    .sort((a, b) => (a.status === "needs_revision" ? 0 : 1) - (b.status === "needs_revision" ? 0 : 1));
   const doneTasks = tasks.filter((t) => t.status === "done").slice(0, 12);
 
   const taskItems = openTasks.length
     ? openTasks
         .map(
-          (t) => `<article class="ar-card" data-task-id="${esc(t.id)}" data-task-title="${esc(t.title)}">
-  <div class="row-between"><strong>${esc(t.title)}</strong><div class="row">${t.status === "needs_revision" ? `<span class="status-tag warn">보완 요청 (${t.attempt}회차)</span>` : ""}${t.brand_name ? `<span class="small muted">${esc(t.brand_name)}</span>` : ""}</div></div>
+          (t) => `<article class="ar-card${t.status === "needs_revision" ? " is-revision" : ""}" data-task-id="${esc(t.id)}" data-task-title="${esc(t.title)}">
+  <div class="row-between"><strong class="ar-card-title">${esc(t.title)}</strong><div class="row">${t.status === "needs_revision" ? `<span class="status-tag warn">보완 요청 (${t.attempt}회차)</span>` : ""}${t.brand_name ? `<span class="small muted">${esc(t.brand_name)}</span>` : ""}</div></div>
   <p class="desc">${esc(t.instruction)}</p>
   ${t.revision_note ? `<div class="warn-note"><strong>포탈 자동 검증 보완 요청:</strong><br>${esc(t.revision_note)}</div>` : ""}
   <form class="report-form stack-sm" data-task-id="${esc(t.id)}">
     <div class="fields-2">
-      <div class="field"><label>확인한 AI 이름</label><input name="agent_name" type="text" value="${esc(t.assigned_agent || "내 AI 비서")}" maxlength="40"></div>
-      <div class="field"><label>깔끔한 계획 제목 (선택)</label><input name="plan_title" type="text" value="" placeholder="예) 주말 성수 데이트 코스" maxlength="80"></div>
+      <div class="field"><label>확인한 AI 이름</label><input name="agent_name" type="text" value="${esc(friendlyAgentName(t.assigned_agent))}" placeholder="예) 피클, 뮤즈, 클로드" maxlength="40"></div>
+      <div class="field"><label>깔끔한 계획 제목 (선택)</label><input name="plan_title" type="text" value="" placeholder="예) 주말 명동 선물·커피 추천" maxlength="80"></div>
     </div>
     <div class="fields-2">
       <div class="field"><label>가격 · 영업시간 또는 성분 (선택)</label><input name="price_hours" type="text" value="${esc(t.report_meta?.price_hours || "")}" placeholder="예) 매일 11:00~21:00, 1인 2만원대" maxlength="200"></div>
       <div class="field"><label>예약·재고 여부 (선택)</label><input name="reservation_stock" type="text" value="${esc(t.report_meta?.reservation_stock || "")}" placeholder="예) 주말 예약 권장 / 재고 있음" maxlength="200"></div>
     </div>
-    <div class="field"><label>후보 및 핵심 확인 내용 (필수)</label><textarea name="agent_report" rows="4" required placeholder="후보 5~6곳 또는 확인 결과를 핵심만 적어 주세요.">${esc(t.agent_report || "")}</textarea></div>
+    <div class="field"><label>후보 및 핵심 확인 내용 (필수)</label><textarea name="agent_report" rows="4" required placeholder="정확한 브랜드·지점명·주소(예: 스타벅스 명동역점)와 가격·영업시간·출처를 함께 적어 주세요.">${esc(t.agent_report || "")}</textarea></div>
     <div class="field"><label>참고 출처 링크 (선택)</label><input name="proof_url" type="url" value="${esc(t.proof_url || "")}" placeholder="https://..."></div>
     <button type="submit" class="btn primary full">${t.status === "needs_revision" ? "보완 결과 다시 올리기" : "확인 결과 올리기"}</button>
     <p class="msg" role="status"></p>
@@ -151,7 +159,7 @@ export function buildAgentReportHtml(snapshot, { origin, agentKey = "" } = {}) {
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/style.css?v=v8">
+<link rel="stylesheet" href="/style.css?v=v9">
 </head>
 <body class="agent-report-page" data-ws="${esc(workspace.code)}" data-key="${esc(agentKey)}" data-origin="${esc(origin)}">
 <div class="ar-wrap">
@@ -193,7 +201,7 @@ export function buildAgentReportHtml(snapshot, { origin, agentKey = "" } = {}) {
 
   <footer class="ar-foot"><strong>${SOURCE}</strong> · 확인하지 못한 내용은 추측하지 말고 '확인 불가'로 적어 주세요.</footer>
 </div>
-<script src="/agent-report.js?v=v8" type="module"></script>
+<script src="/agent-report.js?v=v9" type="module"></script>
 </body>
 </html>`;
 }

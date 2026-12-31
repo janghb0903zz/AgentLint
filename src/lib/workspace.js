@@ -1,6 +1,9 @@
 // 영속 워크스페이스 저장소 ("핀셋 · Pincet — 요청 · AI 비서 작업함 · 감시 인박스 · 웹훅 · 브랜드 캐시").
 // env.DB(Cloudflare D1)가 있으면 D1을 쓰고, 로컬 테스트·개발 등 env.DB가 없으면 인메모리로 동일하게 동작한다.
-// 추후 로그인 연동 시 workspaces.user_id 컬럼으로 기존 익명 워크스페이스를 계정으로 그대로 귀속할 수 있다.
+// [로그인·스코프 확장 대비]
+// - 현재 workspaces.user_id로 계정 귀속 자리를 확보해 두었으며,
+// - 향후 로그인 도입 시 workspace_tokens(token_hash, ws_code, scope: 'read'|'mcp'|'webhook', client_label, revoked_at)
+//   테이블로 기기·클라이언트별 스코프 분리 및 개별 폐기(revoke)로 확장할 수 있도록 authorizeWorkspace 경계를 단일화한다.
 import { SAMPLES } from "../data/samples.js";
 import { PURPOSES, REGIONS } from "./constants.js";
 import { InputError } from "./guard.js";
@@ -391,7 +394,7 @@ export async function updateWorkspace(env, code, { title, preferred_agent, auto_
 function serializePlan(row, relatedReports = []) {
   const result = typeof row.result_json === "string" ? safeParse(row.result_json, {}) : row.result_json;
   const stage = PLAN_STAGES.has(row.stage) ? row.stage : result?.brands?.length ? "done" : "requested";
-  const decision = result?.brands?.length ? buildDecisionSummary(result, relatedReports) : null;
+  const decision = result?.brands?.length ? buildDecisionSummary(result, relatedReports, { purpose: row.purpose }) : null;
   return {
     id: row.id,
     ws_code: row.ws_code,
@@ -1276,14 +1279,33 @@ export async function getCachedBrandSignal(env, entityId, week) {
 
 export async function getCachedBrandSignalsBatch(env, entityIds, week) {
   const out = new Map();
-  const ids = [...new Set((entityIds ?? []).filter(Boolean))].slice(0, 60);
+  const ids = [...new Set((entityIds ?? []).filter(Boolean))];
   if (!ids.length) return out;
+  const idSet = new Set(ids);
   const now = Date.now();
   if (env?.DB) {
     try {
-      const qs = ids.map((_, i) => `?${i + 1}`).join(",");
-      const rows = (await env.DB.prepare(`SELECT entity_id, week, signal_json, fetched_at FROM brand_cache WHERE entity_id IN (${qs})`).bind(...ids).all()).results ?? [];
+      // 후보가 많을 때 60개 상한으로 잘려 목록-필터 불일치가 나지 않도록 해당 주차 캐시를 한 번에 조회한다.
+      const rows =
+        ids.length <= 50
+          ? (
+              await env.DB.prepare(
+                `SELECT entity_id, week, signal_json, fetched_at FROM brand_cache WHERE entity_id IN (${ids.map((_, i) => `?${i + 1}`).join(",")})`
+              )
+                .bind(...ids)
+                .all()
+            ).results ?? []
+          : (
+              await env.DB.prepare(
+                week
+                  ? "SELECT entity_id, week, signal_json, fetched_at FROM brand_cache WHERE week = ?1"
+                  : "SELECT entity_id, week, signal_json, fetched_at FROM brand_cache"
+              )
+                .bind(...(week ? [week] : []))
+                .all()
+            ).results ?? [];
       for (const r of rows) {
+        if (!idSet.has(r.entity_id)) continue;
         if (week && r.week !== week) continue;
         if (now - Date.parse(r.fetched_at) > CACHE_TTL_MS) continue;
         const sig = safeParse(r.signal_json, null);

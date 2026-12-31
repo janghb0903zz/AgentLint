@@ -1,5 +1,5 @@
-import { $, applyDataMode, copyText, el } from "/app.js?v=v8";
-import { PLAIN_AXIS, PLAIN_NEXT, PLAIN_STATUS, inferDomain, mapLinksForBrand, plainCheckSentence } from "/plain.js?v=v8";
+import { $, applyDataMode, copyText, el } from "/app.js?v=v9";
+import { PLAIN_NEXT, PLAIN_STATUS, compactCheckItem, inferDomain, mapLinksForBrand, unitForDomain } from "/plain.js?v=v9";
 
 const app = $("#app");
 const id = decodeURIComponent(location.pathname.split("/").filter(Boolean)[1] || "");
@@ -63,20 +63,25 @@ function render(r) {
   const checksAll = r.checks ?? [];
   const evaluated = brands.map((b) => {
     const mine = checksAll.filter((c) => c.brand_key === b.key);
+    const domain = inferDomain(b, inp.purpose);
     const passN = mine.filter((c) => c.status === "PASS").length;
     const warn = mine.filter((c) => c.status === "WARN");
     const unvN = mine.filter((c) => c.status === "UNVERIFIED").length;
+    const coreUnv = mine.find((c) => c.axis === "OBSERVATION_SCOPE")?.status === "UNVERIFIED" || unvN >= 2;
     const excluded = b.status === "WARN" || !b.matched;
     let stars = 3;
     if (!b.matched) stars = 2;
-    else if (warn.length === 0) stars = passN >= 3 && unvN === 0 ? 5 : passN >= 2 ? 4 : 3;
-    else stars = warn.length === 1 && passN >= 2 ? 3 : 2;
+    else if (warn.length === 0) stars = passN >= 3 && unvN === 0 ? 5 : passN >= 2 && !coreUnv ? 4 : 3;
+    else stars = warn.length === 1 && passN >= 2 && !coreUnv ? 3 : 2;
+    if (coreUnv && stars > 3) stars = 3;
     const shortReason = !excluded
       ? mine.filter((c) => c.status === "PASS").map((c) => PASS_SHORT[c.reason_code]).filter(Boolean).slice(0, 3).join(" · ") || "검증 기준 통과"
       : [...(!b.matched ? [EXCLUDE_SHORT.NOT_IN_DATA] : []), ...warn.map((c) => EXCLUDE_SHORT[c.reason_code]).filter(Boolean)].slice(0, 2).join(" · ") || "직접 확인 필요";
-    return { ...b, stars, excluded, shortReason, mine };
+    return { ...b, domain, stars, excluded, shortReason, mine };
   });
 
+  const planDomain = evaluated.filter((x) => x.domain === "product").length >= evaluated.length / 2 && evaluated.length > 0 ? "product" : inferDomain({}, inp.purpose);
+  const unit = unitForDomain(planDomain);
   const topPicks = evaluated.filter((x) => !x.excluded).sort((a, b) => b.stars - a.stars).slice(0, 3);
   const excluded = evaluated.filter((x) => x.excluded);
 
@@ -87,7 +92,7 @@ function render(r) {
     el(
       "p",
       { class: "plan-summary-line" },
-      topPicks.length ? `후보 ${brands.length}곳 중 ${excluded.length}곳 제외 · 베스트 ${topPicks.length}곳` : `후보 ${brands.length}곳 모두 추가 확인 필요`
+      topPicks.length ? `후보 ${brands.length}${unit} 중 ${excluded.length}${unit} 제외 · 베스트 ${topPicks.length}${unit}` : `후보 ${brands.length}${unit} 모두 추가 확인 필요`
     )
   );
 
@@ -121,22 +126,23 @@ function render(r) {
             { class: "pick-detail-body" },
             el(
               "ul",
-              { class: "check-list" },
+              { class: "compact-check-list" },
               ...pick.mine.map((c) => {
                 const cSt = PLAIN_STATUS[c.status] || PLAIN_STATUS.UNVERIFIED;
+                const compact = compactCheckItem(c, { purpose: inp.purpose, region: inp.region, domain });
                 return el(
                   "li",
-                  { class: "check-row" },
-                  el("span", { class: `status-inline ${cSt.tone}` }, cSt.short),
-                  el("div", {}, el("p", { class: "check-q" }, PLAIN_AXIS[c.axis] || c.axis_label), el("p", { class: "check-a" }, plainCheckSentence(c, { purpose: inp.purpose, region: inp.region, domain })))
+                  { class: `compact-check-row${compact.highlight ? " is-strong" : ""}` },
+                  el("span", { class: `status-inline ${cSt.tone}` }, compact.label),
+                  el("span", { class: "compact-check-val" }, compact.value)
                 );
               })
             ),
             el(
               "div",
               { class: "row mt-sm" },
-              ...maps.map((m) => el("a", { class: "inline-link", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`)),
-              el("a", { class: "inline-link", href: pick.genrank_link, target: "_blank", rel: "noopener" }, "GenRank ↗")
+              ...maps.map((m) => el("a", { class: "inline-link touch-target", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`)),
+              el("a", { class: "inline-link touch-target", href: pick.genrank_link, target: "_blank", rel: "noopener" }, "출처 보기 ↗")
             )
           )
         )
@@ -148,7 +154,7 @@ function render(r) {
     ? el(
         "details",
         { class: "excluded-fold" },
-        el("summary", {}, `필터링으로 ${excluded.length}곳 제외됨`),
+        el("summary", {}, `필터링으로 ${excluded.length}${unit} 제외됨`),
         el(
           "ul",
           { class: "excluded-list" },

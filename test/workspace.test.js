@@ -467,3 +467,50 @@ test("Pincet 3-step flow: ping verification, agent request stage progression, AI
   assert.ok(donePlan.decision.excluded.length >= 1, "weak/unverified candidates must be filtered into excluded");
   assert.ok(SAMPLES["sample-seongsu-date"]);
 });
+
+test("5-persona audit fixes: SSRF webhook block, zero-key share link, coffee noise/dupes, star cap, product units", async () => {
+  resetRateLimit();
+  resetWorkspacesMemory();
+
+  const created = await (await req("/api/workspaces", { method: "POST", body: { seed_demo: true } })).json();
+  const { code } = created.workspace;
+  const key = created.agent_key;
+
+  // 1. SSRF 및 비-HTTPS 웹훅 API 차단 검증
+  for (const badUrl of ["http://127.0.0.1/test", "http://example.com/hook", "https://localhost:8787/hook", "https://10.0.0.5/hook"]) {
+    const r = await req(`/api/w/${code}/webhooks`, { method: "POST", key, body: { label: "bad", url: badUrl } });
+    assert.equal(r.status, 400, `must reject ${badUrl}`);
+    const body = await r.json();
+    assert.ok(body.error?.message?.length > 4);
+  }
+
+  // 2. 읽기 전용 공유 링크(/lint/...)에는 key 파라미터 0건 + 예시 genrank_link에 ?q= 포함
+  const supPlan = created.plans.find((p) => p.sample_key === "sample-parents-supplement");
+  assert.ok(supPlan);
+  assert.ok(supPlan.result.report_url.includes("/lint/"));
+  assert.ok(!supPlan.result.report_url.includes("key="), "share link must never contain key=");
+  assert.equal(supPlan.decision.domain, "product");
+  assert.equal(supPlan.decision.unit, "개");
+  for (const b of supPlan.result.brands) {
+    assert.ok(b.genrank_link.includes("?q="), `sample genrank_link should include ?q=: ${b.genrank_link}`);
+  }
+
+  // 3. 강남 회식 포차 빌리지 별점 모순 방지 (2축 미확인 → 최대 3성 상한)
+  const gangRes = await req(`/api/w/${code}/plans`, { method: "POST", key, body: { sample: "sample-gangnam-dinner" } });
+  const { plan: gangPlan } = await gangRes.json();
+  const pocha = gangPlan.decision.top_picks.find((x) => x.name === "포차 빌리지");
+  assert.ok(pocha, "포차 빌리지 should be in picks");
+  assert.ok(pocha.stars <= 3, `포차 빌리지 with 2 unverified axes must cap at <=3 stars, got ${pocha.stars}`);
+
+  // 4. #/explore 커피 원두 산지 노이즈 제거 & 중복 브랜드 병합 & 상세 별점/주차 반환
+  const brazil = await (await req("/api/brands?q=%EB%B8%8C%EB%9D%BC%EC%A7%88")).json();
+  assert.ok(!brazil.items.some((x) => x.name === "브라질" || x.name === "브라질 산토스"), "coffee origin noise must be removed");
+  const mega = await (await req("/api/brands?q=%EB%A9%94%EA%B0%80")).json();
+  assert.ok(!mega.items.some((x) => x.name === "메가엠지씨커피"), "duplicate 메가엠지씨커피 must be merged");
+  const jkj = await (await req("/api/brands?q=%EC%A0%95%EA%B4%80%EC%9E%A5")).json();
+  assert.ok(jkj.items.some((x) => x.name === "정관장"), "canonical 정관장 present");
+  assert.ok(!jkj.items.some((x) => x.name.includes("KGC인삼공사 브랜드")), "duplicate 정관장 removed");
+  const inspect = await (await req(`/api/brands/${encodeURIComponent(jkj.items[0].id)}`)).json();
+  assert.ok(inspect.stars >= 1 && inspect.stars <= 5);
+  assert.ok(inspect.week);
+});

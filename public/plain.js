@@ -85,12 +85,85 @@ export function plainVerificationBadge(v) {
 }
 
 export function inferDomain(brand, purpose = "") {
-  if (brand?.domain) return brand.domain;
   const lbl = String(brand?.category_label || "");
   if (/영양제|비타민|의약품|화장품|신발|가구|건강식품|선물|제품/.test(lbl)) return "product";
   if (/청소|인테리어|리모델링|어학원|학원|온라인|배송/.test(lbl)) return "service";
-  if (!lbl && (purpose === "gift" || purpose === "health")) return "product";
+  if (brand?.domain === "product" || brand?.domain === "service") return brand.domain;
+  if (purpose === "gift" || purpose === "health") return "product";
   return "place";
+}
+
+export function unitForDomain(domain = "place") {
+  return domain === "product" ? "개" : "곳";
+}
+
+/** 결과 카드 상세 보기를 1줄 '라벨 · 핵심값' 형식으로 압축한다. */
+export function compactCheckItem(check, { purpose = "", region = "", domain = "place" } = {}) {
+  const pLabel = PURPOSES[purpose] || "선택 목적";
+  const rLabel = REGIONS[region] || "선택 동네";
+  const isProduct = domain === "product";
+
+  switch (check.reason_code) {
+    case "BROAD_OBSERVATION":
+      return { label: "AI 교차 추천", value: "높음 (여러 AI 공통)", highlight: true };
+    case "NARROW_OBSERVATION":
+      return { label: "AI 교차 추천", value: "일부 AI 편중 · 후기 교차 확인", highlight: false };
+    case "NARROW_INCLUDES_AUTHOR":
+      return { label: "AI 교차 추천", value: "작성 AI 편중 · 공식 정보 확인", highlight: false };
+    case "INTENT_OBSERVED":
+      return { label: "목적 적합", value: `${pLabel} 적합`, highlight: true };
+    case "OTHER_CONTEXT_ONLY":
+      return { label: "목적 적합", value: `${pLabel} 외 다른 용도 위주`, highlight: false };
+    case "PURPOSE_UNSPECIFIED":
+      return { label: "목적 적합", value: "목적 미선택", highlight: false };
+    case "NO_INTENT_QUESTIONS":
+    case "NOT_OBSERVED_IN_INTENT":
+      return { label: "목적 적합", value: "기록 없음", highlight: false };
+    case "WEEKLY_RISE":
+      return { label: "최근 추세", value: "상승 (지난주 대비)", highlight: true };
+    case "WEEKLY_STABLE":
+      return { label: "최근 추세", value: "꾸준함", highlight: false };
+    case "WEEKLY_DECLINE":
+      return {
+        label: "최근 추세",
+        value: isProduct ? "감소 · 판매 상태·성분·품절 확인" : "감소 · 최근 영업·가격 확인",
+        highlight: false,
+      };
+    case "NO_PREV_WEEK":
+      return { label: "최근 추세", value: "전주 기록 없음", highlight: false };
+    case "LOCAL_STORE_MATCHED":
+      return { label: "실제 매장", value: `${rLabel} 확인`, highlight: true };
+    case "NATIONAL_ONLY":
+      return { label: "실제 매장", value: `${rLabel} 지점 따로 확인`, highlight: false };
+    case "OUT_OF_REGION":
+      return { label: "실제 매장", value: `${rLabel} 미확인`, highlight: false };
+    case "NOT_IN_DATA":
+      return {
+        label: isProduct ? "추천 기록" : "등록 기록",
+        value: isProduct ? "미등록 · 공식 판매처·구매 후기 확인" : "미등록 · 지도·최근 후기 확인",
+        highlight: false,
+      };
+    default:
+      return { label: PLAIN_AXIS[check.axis] || "확인 항목", value: "기록 없음", highlight: false };
+  }
+}
+
+/** 제외된 후보의 지점명·출처 보완용 1-클릭 복사 문구 */
+export function buildExcludeReaskPrompt({ brandName, excludeReason = "", excludeHint = "", region = "", domain = "place", reportUrl = "" }) {
+  const rLabel = REGIONS[region] || "";
+  const askLine =
+    domain === "product"
+      ? `"${brandName}"의 최신 판매 상태, 가격·성분, 품절 여부, 실제 구매 후기와 공식 판매처 링크를 확인해 줘.`
+      : `"${brandName}"의 ${rLabel ? `${rLabel} ` : ""}정확한 지점명·주소, 최신 영업시간, 예약 필요 여부와 공식 출처 링크를 확인해 줘.`;
+  const lines = [
+    `[${brandName} 보완 확인 요청]`,
+    excludeReason ? `제외 사유: ${excludeReason}` : "",
+    askLine,
+    excludeHint ? `참고: ${excludeHint}` : "",
+    "확인할 수 없는 내용은 추측하지 말고 '확인 불가'라고 적어 줘.",
+  ].filter(Boolean);
+  if (reportUrl) lines.push("", `[결과 올리는 화면]`, reportUrl);
+  return lines.join("\n");
 }
 
 export function plainCheckSentence(check, { purpose = "", region = "", domain = "place" } = {}) {
@@ -209,12 +282,17 @@ export function buildSingleTaskCopyPrompt({ brandName, title, instruction, repor
 
 export function mapLinksForBrand(name, { region = "", domain = "place" } = {}) {
   const q = encodeURIComponent(region ? `${REGIONS[region] || region} ${name}` : name);
+  const plainQ = encodeURIComponent(name);
   if (domain === "product") {
-    return [{ label: "네이버 검색", href: `https://search.naver.com/search.naver?query=${encodeURIComponent(name)}` }];
+    return [
+      { label: "네이버 검색", href: `https://search.naver.com/search.naver?query=${plainQ}` },
+      { label: "네이버 쇼핑", href: `https://search.shopping.naver.com/search/all?query=${plainQ}` },
+    ];
   }
   return [
     { label: "네이버 지도", href: `https://map.naver.com/p/search/${q}` },
     { label: "카카오맵", href: `https://map.kakao.com/?q=${q}` },
+    { label: "네이버 검색", href: `https://search.naver.com/search.naver?query=${q}` },
   ];
 }
 

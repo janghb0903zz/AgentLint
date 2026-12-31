@@ -107,7 +107,7 @@ export async function runLint(input, { env = {}, origin = "", id, forceSample = 
       status,
       status_label: STATUS_LABEL[status],
       verdict_reason,
-      genrank_link: adapter.deepLink(sig ? b.name : ""),
+      genrank_link: adapter.deepLink(b.name),
     };
   });
 
