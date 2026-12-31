@@ -66,7 +66,9 @@ function visibleText(html) {
     .replace(/&[a-z#0-9]+;/gi, " ");
 }
 function metaContents(html) {
-  return [...html.matchAll(/<meta[^>]+content="([^"]*)"/gi)].map((m) => m[1]).filter((c) => !c.includes("__ORIGIN__") && !/width=device-width/.test(c));
+  return [...html.matchAll(/<meta[^>]+content="([^"]*)"/gi)]
+    .map((m) => m[1])
+    .filter((c) => !c.includes("__ORIGIN__") && !/width=device-width/.test(c) && !/^#[0-9a-f]{3,8}$/i.test(c));
 }
 
 test("static screens, OG meta, SKILL.md and cases: source shown, no source numbers, no grades", async () => {

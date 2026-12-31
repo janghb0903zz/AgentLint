@@ -107,7 +107,7 @@ test("Pickle & Muse bridge routes: /w/:code/brief.md, /w/:code/report, /w/:code 
 
   const spaRes = await req(`/w/${code}`);
   assert.equal(spaRes.status, 200);
-  assert.ok((await spaRes.text()).includes("내 계획 수첩"));
+  assert.ok((await spaRes.text()).includes("핀셋"));
 });
 
 test("brand explorer API: categories, search, inspect with zero source numbers", async () => {
@@ -401,4 +401,69 @@ test("closed-loop monitoring: inbox heartbeat, claim, auto GenRank verification 
   const noRev = await (await req(`/api/w/${code}/tasks/${t2.id}/report`, { method: "POST", key, body: { agent_name: "Meta Muse", agent_report: "스타벅스 확인 완료" } })).json();
   assert.equal(noRev.needs_revision, false);
   assert.equal(noRev.task.status, "done");
+});
+
+test("Pincet 3-step flow: ping verification, agent request stage progression, AI title polish & Top 3 filtering", async () => {
+  resetRateLimit();
+  resetWorkspacesMemory();
+  const { SAMPLES } = await import("../src/data/samples.js");
+
+  const created = await (await req("/api/workspaces", { method: "POST", body: { seed_demo: false } })).json();
+  const { code } = created.workspace;
+  const key = created.agent_key;
+  assert.equal(created.workspace.agent_verified, false);
+  assert.equal(created.workspace.has_user, false);
+
+  // STEP 2: 핑 연결 테스트 → agent_verified=true
+  const pingRes = await req(`/api/w/${code}/ping?agent=%ED%94%BC%ED%81%B4&key=${encodeURIComponent(key)}`);
+  assert.equal(pingRes.status, 200);
+  const pingBody = await pingRes.json();
+  assert.equal(pingBody.verified, true);
+  const snapAfterPing = await (await req(`/api/w/${code}`)).json();
+  assert.equal(snapAfterPing.workspace.agent_verified, true);
+
+  // STEP 3: 전용 요청 생성 → stage=requested + 임시 짧은 제목 + research task 생성
+  const reqRes = await req(`/api/w/${code}/requests`, {
+    method: "POST",
+    key,
+    body: { prompt: "이번 주말 성수 데이트 코스 추천해 줘", purpose: "date", region: "seongsu" },
+  });
+  assert.equal(reqRes.status, 201);
+  const { plan: pendingPlan, task: researchTask } = await reqRes.json();
+  assert.equal(pendingPlan.stage, "requested");
+  assert.equal(pendingPlan.title_auto, true);
+  assert.equal(researchTask.kind, "research");
+  assert.equal(researchTask.plan_id, pendingPlan.id);
+
+  // AI 비서가 인박스로 선점 → stage=agent_working 자동 진전!
+  const inb = await (await req(`/api/w/${code}/inbox?agent=%ED%94%BC%ED%81%B4&claim=1`, { key })).json();
+  assert.equal(inb.has_work, true);
+  const snapWorking = await (await req(`/api/w/${code}`)).json();
+  const workingPlan = snapWorking.plans.find((p) => p.id === pendingPlan.id);
+  assert.equal(workingPlan.stage, "agent_working");
+
+  // AI 비서가 실제 브랜드 후보 + 깔끔한 제목 제출 → stage=done, AI 제목 자동 덮어쓰기, Top 3 + 제외 필터 산출!
+  const submitRes = await req(`/api/w/${code}/plans`, {
+    method: "POST",
+    key,
+    body: {
+      id: pendingPlan.id,
+      title: "주말 성수 카페 추천",
+      agent_name: "피클",
+      text: "1. **투썸플레이스** — 디저트와 커피가 깔끔해요.\n2. **메가MGC커피** — 가성비가 좋아요.\n3. **스타벅스** — 무난한 프랜차이즈예요.\n4. **가상의작은카페** — 확인이 필요한 숨은 가게예요.",
+      purpose: "date",
+      region: "seongsu",
+    },
+  });
+  assert.equal(submitRes.status, 201);
+  const snapDone = await (await req(`/api/w/${code}`)).json();
+  const donePlan = snapDone.plans.find((p) => p.id === pendingPlan.id);
+  assert.equal(donePlan.stage, "done");
+  assert.equal(donePlan.title, "주말 성수 카페 추천", "AI title must overwrite temporary title");
+  assert.equal(donePlan.title_auto, false);
+  assert.ok(donePlan.decision, "decision summary must be present");
+  assert.ok(donePlan.decision.top_picks.length >= 1 && donePlan.decision.top_picks.length <= 3);
+  assert.ok(donePlan.decision.top_picks[0].stars >= 1 && donePlan.decision.top_picks[0].stars <= 5);
+  assert.ok(donePlan.decision.excluded.length >= 1, "weak/unverified candidates must be filtered into excluded");
+  assert.ok(SAMPLES["sample-seongsu-date"]);
 });

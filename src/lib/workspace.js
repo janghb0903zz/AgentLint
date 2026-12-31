@@ -1,17 +1,21 @@
-// 영속 워크스페이스 저장소 ("내 계획 수첩 · 브랜드 메모 · AI 비서 작업함 · 감시 인박스 · 웹훅 · 브랜드 캐시").
+// 영속 워크스페이스 저장소 ("핀셋 · Pincet — 요청 · AI 비서 작업함 · 감시 인박스 · 웹훅 · 브랜드 캐시").
 // env.DB(Cloudflare D1)가 있으면 D1을 쓰고, 로컬 테스트·개발 등 env.DB가 없으면 인메모리로 동일하게 동작한다.
+// 추후 로그인 연동 시 workspaces.user_id 컬럼으로 기존 익명 워크스페이스를 계정으로 그대로 귀속할 수 있다.
 import { SAMPLES } from "../data/samples.js";
+import { PURPOSES, REGIONS } from "./constants.js";
 import { InputError } from "./guard.js";
 import { runLint, toSharedSummary } from "./lint.js";
 import { plainTaskSuggestion } from "./plain.js";
+import { buildDecisionSummary } from "./ranking.js";
 import { newId, saveResult } from "./store.js";
 
 const CODE_RE = /^[a-z]{8,20}$/;
 const KEY_RE = /^[a-z0-9]{16,64}$/;
 const PLAN_STATUSES = new Set(["draft", "needs_review", "agent_working", "approved"]);
+const PLAN_STAGES = new Set(["requested", "agent_working", "verifying", "done"]);
 const PLAN_KINDS = new Set(["plan", "memo"]);
 const TASK_STATUSES = new Set(["pending", "in_progress", "needs_revision", "done", "dismissed"]);
-const TASK_KINDS = new Set(["check", "verify_open", "revise", "compare", "custom"]);
+const TASK_KINDS = new Set(["research", "check", "verify_open", "revise", "compare", "custom"]);
 const AGENTS = new Set(["pickle", "muse", "claude", "cursor", "other"]);
 const LEASE_MS = 10 * 60 * 1000; // 에이전트 선점 잠금 10분
 const MONITOR_ACTIVE_MS = 10 * 60 * 1000; // 최근 10분 내 폴링 시 '감시 중' 표시
@@ -92,13 +96,25 @@ function cleanUrl(v) {
   }
 }
 
-function derivePlanTitle(text, fallback = "새 계획") {
+function derivePlanTitle(text, fallback = "새 요청") {
   const line = String(text ?? "")
     .split(/\r?\n/)
     .map((l) => l.replace(/^[#*\-\d.)\s]+/, "").trim())
-    .find((l) => l.length >= 4);
+    .find((l) => l.length >= 2);
   if (!line) return fallback;
-  return line.slice(0, 38) + (line.length > 38 ? "…" : "");
+  return line.slice(0, 26) + (line.length > 26 ? "…" : "");
+}
+
+function deriveShortTempTitle(prompt, { purpose = "", region = "" } = {}) {
+  const r = REGIONS[region] ? REGIONS[region].replace(/^서울\s+|^부산\s+|^성남\s+/, "") : "";
+  const p = PURPOSES[purpose] || "";
+  if (r && p) return `${r} ${p} 요청`;
+  const clean = String(prompt ?? "")
+    .replace(/\s+/g, " ")
+    .replace(/추천해\s*줘.*$|골라\s*줘.*$|알려\s*줘.*$|짜\s*줘.*$/g, "")
+    .trim();
+  if (clean.length >= 3) return clean.slice(0, 20) + (clean.length > 20 ? "…" : "");
+  return derivePlanTitle(prompt, "새 요청");
 }
 
 function safeParse(str, fallback = null) {
@@ -126,9 +142,10 @@ export async function authorizeWorkspace(env, code, agentKey) {
   return ws;
 }
 
-export async function touchWorkspaceTelemetry(env, code, { toolsListed = false, read = false, poll = false, agentName = "" } = {}) {
+export async function touchWorkspaceTelemetry(env, code, { toolsListed = false, read = false, poll = false, verified = false, agentName = "" } = {}) {
   const at = nowIso();
   const safeName = cleanStr(agentName, 40);
+  const markVerified = verified || poll;
   if (env?.DB) {
     const sets = ["updated_at = ?1"];
     const binds = [at];
@@ -149,6 +166,10 @@ export async function touchWorkspaceTelemetry(env, code, { toolsListed = false, 
         binds.push(safeName);
       }
     }
+    if (markVerified) {
+      sets.push(`agent_verified_at = COALESCE(agent_verified_at, ?${idx++})`);
+      binds.push(at);
+    }
     if (safeName && !poll) {
       sets.push(`last_agent_name = ?${idx++}`, `last_agent_at = ?${idx++}`);
       binds.push(safeName, at);
@@ -166,11 +187,39 @@ export async function touchWorkspaceTelemetry(env, code, { toolsListed = false, 
     ws.last_poll_at = at;
     if (safeName) ws.last_poll_agent = safeName;
   }
+  if (markVerified && !ws.agent_verified_at) ws.agent_verified_at = at;
   if (safeName && !poll) {
     ws.last_agent_name = safeName;
     ws.last_agent_at = at;
   }
   return at;
+}
+
+export async function markAgentVerified(env, code, { agent_name = "내 AI 비서", summary = "연결 테스트를 통과했어요." } = {}) {
+  const ws = await getWorkspaceRow(env, code);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "워크스페이스를 찾을 수 없습니다.", 404);
+  const at = nowIso();
+  const safeName = cleanStr(agent_name, 40) || "내 AI 비서";
+  if (env?.DB) {
+    await env.DB.prepare(
+      "UPDATE workspaces SET agent_verified_at = ?1, last_agent_name = ?2, last_agent_at = ?1, last_poll_at = COALESCE(last_poll_at, ?1), last_poll_agent = COALESCE(last_poll_agent, ?2), updated_at = ?1 WHERE code = ?3"
+    )
+      .bind(at, safeName, code)
+      .run();
+  } else {
+    ws.agent_verified_at = at;
+    ws.last_agent_name = safeName;
+    ws.last_agent_at = at;
+    ws.last_poll_at = ws.last_poll_at || at;
+    ws.last_poll_agent = ws.last_poll_agent || safeName;
+    ws.updated_at = at;
+  }
+  await recordAgentEvent(env, code, {
+    agent_name: safeName,
+    event_type: "verified",
+    summary,
+  });
+  return { verified: true, agent_name: safeName, verified_at: at };
 }
 
 export async function recordAgentEvent(env, code, { agent_name = "내 AI 비서", event_type = "connected", summary = "", meta = {} } = {}) {
@@ -202,12 +251,12 @@ export async function recordAgentEvent(env, code, { agent_name = "내 AI 비서"
 }
 
 // ---- 워크스페이스 생성 · 조회 · 수정 · 키 재발급 --------------------------
-export async function createWorkspace(env, { title = "내 계획 수첩", preferred_agent = "pickle", seedDemo = true, origin = "" } = {}) {
+export async function createWorkspace(env, { title = "핀셋", preferred_agent = "pickle", seedDemo = true, origin = "" } = {}) {
   const code = makeWorkspaceCode();
   const agent_key = makeAgentKey();
   const agent_key_hash = await hashKey(agent_key);
   const at = nowIso();
-  const safeTitle = cleanStr(title, 60) || "내 계획 수첩";
+  const safeTitle = cleanStr(title, 60) || "핀셋";
   const safeAgent = AGENTS.has(preferred_agent) ? preferred_agent : "pickle";
 
   const ws = {
@@ -216,6 +265,8 @@ export async function createWorkspace(env, { title = "내 계획 수첩", prefer
     title: safeTitle,
     preferred_agent: safeAgent,
     auto_revise: 1,
+    user_id: null,
+    agent_verified_at: null,
     last_agent_name: null,
     last_agent_at: null,
     last_tools_list_at: null,
@@ -227,7 +278,7 @@ export async function createWorkspace(env, { title = "내 계획 수첩", prefer
   };
   if (env?.DB) {
     await env.DB.prepare(
-      "INSERT INTO workspaces (code, agent_key_hash, title, preferred_agent, auto_revise, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6)"
+      "INSERT INTO workspaces (code, agent_key_hash, title, preferred_agent, auto_revise, user_id, agent_verified_at, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 1, NULL, NULL, ?5, ?6)"
     )
       .bind(code, agent_key_hash, safeTitle, safeAgent, at, at)
       .run();
@@ -337,14 +388,20 @@ export async function updateWorkspace(env, code, { title, preferred_agent, auto_
   };
 }
 
-function serializePlan(row) {
+function serializePlan(row, relatedReports = []) {
   const result = typeof row.result_json === "string" ? safeParse(row.result_json, {}) : row.result_json;
+  const stage = PLAN_STAGES.has(row.stage) ? row.stage : result?.brands?.length ? "done" : "requested";
+  const decision = result?.brands?.length ? buildDecisionSummary(result, relatedReports) : null;
   return {
     id: row.id,
     ws_code: row.ws_code,
     title: row.title,
     kind: PLAN_KINDS.has(row.kind) ? row.kind : "plan",
     status: row.status,
+    stage,
+    request_prompt: row.request_prompt || "",
+    title_auto: Boolean(row.title_auto),
+    agent_summary: row.agent_summary || "",
     purpose: row.purpose,
     region: row.region,
     author_ai: row.author_ai,
@@ -353,6 +410,7 @@ function serializePlan(row) {
     is_sample: Boolean(row.is_sample),
     sample_key: result?.sample_key || "",
     result,
+    decision,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -430,8 +488,11 @@ export async function getWorkspaceSnapshot(env, code) {
     webhookRows = [...(mem.webhooks.get(code) ?? [])].slice(0, 10);
   }
 
-  const plans = planRows.map(serializePlan);
   const tasks = taskRows.map(serializeTask);
+  const plans = planRows.map((row) => {
+    const planReports = tasks.filter((t) => t.status === "done" && (t.plan_id === row.id || !t.plan_id));
+    return serializePlan(row, planReports);
+  });
   const events = eventRows.map((e) => ({
     id: e.id,
     agent_name: e.agent_name,
@@ -442,6 +503,7 @@ export async function getWorkspaceSnapshot(env, code) {
   }));
   const webhooks = webhookRows.map(serializeWebhookPublic);
   const monitoringActive = Boolean(ws.last_poll_at && Date.now() - Date.parse(ws.last_poll_at) <= MONITOR_ACTIVE_MS);
+  const agentVerified = Boolean(ws.agent_verified_at || ws.last_poll_at || ws.last_agent_at);
 
   return {
     workspace: {
@@ -449,6 +511,9 @@ export async function getWorkspaceSnapshot(env, code) {
       title: ws.title,
       preferred_agent: ws.preferred_agent,
       auto_revise: ws.auto_revise === undefined ? true : Boolean(ws.auto_revise),
+      has_user: Boolean(ws.user_id),
+      agent_verified_at: ws.agent_verified_at || ws.last_poll_at || ws.last_agent_at || null,
+      agent_verified: agentVerified,
       last_agent_name: ws.last_agent_name,
       last_agent_at: ws.last_agent_at,
       last_tools_list_at: ws.last_tools_list_at ?? null,
@@ -493,10 +558,76 @@ export async function findExistingSamplePlan(env, code, sampleKey) {
   );
 }
 
+export async function createAgentRequest(env, code, { prompt = "", purpose = "", region = "" } = {}) {
+  const ws = await getWorkspaceRow(env, code);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "워크스페이스를 찾을 수 없습니다.", 404);
+  const cleanPrompt = cleanStr(prompt, 1200);
+  if (cleanPrompt.length < 4) throw new InputError("PROMPT_REQUIRED", "AI 비서에게 알아봐 달라고 할 요청을 짧게라도 적어 주세요.");
+
+  const planId = newId();
+  const at = nowIso();
+  const tempTitle = deriveShortTempTitle(cleanPrompt, { purpose, region });
+  const row = {
+    id: planId,
+    ws_code: code,
+    title: tempTitle,
+    kind: "plan",
+    status: "agent_working",
+    stage: "requested",
+    request_prompt: cleanPrompt,
+    title_auto: 1,
+    agent_summary: "",
+    purpose: PURPOSES[purpose] ? purpose : "",
+    region: REGIONS[region] ? region : "",
+    author_ai: ws.preferred_agent || "unknown",
+    plan_text: "",
+    result_json: "{}",
+    revision: 1,
+    is_sample: 0,
+    created_at: at,
+    updated_at: at,
+  };
+
+  if (env?.DB) {
+    await env.DB.prepare(
+      `INSERT INTO plans
+       (id, ws_code, title, kind, status, stage, request_prompt, title_auto, agent_summary, purpose, region, author_ai, plan_text, result_json, revision, is_sample, created_at, updated_at)
+       VALUES (?1, ?2, ?3, 'plan', 'agent_working', 'requested', ?4, 1, '', ?5, ?6, ?7, '', '{}', 1, 0, ?8, ?9)`
+    )
+      .bind(row.id, row.ws_code, row.title, row.request_prompt, row.purpose, row.region, row.author_ai, row.created_at, row.updated_at)
+      .run();
+  } else {
+    const list = mem.plans.get(code) ?? [];
+    list.unshift(row);
+    mem.plans.set(code, list);
+  }
+
+  const condParts = [
+    row.purpose ? `목적: ${PURPOSES[row.purpose]}` : "",
+    row.region ? `동네: ${REGIONS[row.region]}` : "",
+  ].filter(Boolean);
+  const instruction = [
+    `사용자 요청: "${cleanPrompt}"${condParts.length ? ` (${condParts.join(" · ")})` : ""}`,
+    "1) 조건에 맞는 실제 후보 5~6곳(브랜드·가게·제품명)을 최신 정보 기준으로 조사해 주세요.",
+    "2) 이 요청에 어울리는 짧고 깔끔한 한국어 제목(title)도 함께 지어 주세요.",
+    `3) submit_plan(plan_id="${planId}") 또는 보고 화면에 후보 목록과 핵심 요약(가격·영업시간·예약/재고·출처 링크)을 올려 주세요. 포탈이 GenRank 4축 검증으로 걸러 베스트 Top 3를 사용자에게 보여 줍니다.`,
+  ].join("\n");
+
+  const task = await createTask(env, code, {
+    plan_id: planId,
+    kind: "research",
+    title: tempTitle,
+    instruction,
+    assigned_agent: ws.preferred_agent || "pickle",
+  });
+
+  return { plan: serializePlan(row, []), task };
+}
+
 export async function createOrUpdatePlan(
   env,
   code,
-  { id, title, kind = "plan", text = "", items, purpose = "", region = "", author_ai = "unknown", forceSample = false, isSample = false, sampleKey = "", agent_name = "" } = {},
+  { id, title, kind = "plan", text = "", items, purpose = "", region = "", author_ai = "unknown", forceSample = false, isSample = false, sampleKey = "", agent_name = "", agent_summary = "" } = {},
   { origin = "" } = {}
 ) {
   const ws = await getWorkspaceRow(env, code);
@@ -518,8 +649,10 @@ export async function createOrUpdatePlan(
   }
 
   const planId = existing?.id || newId();
+  const effectivePurpose = purpose || existing?.purpose || "";
+  const effectiveRegion = region || existing?.region || "";
   const result = await runLint(
-    { text: hasText ? text.trim() : "", items, purpose, author_ai, region },
+    { text: hasText ? text.trim() : "", items, purpose: effectivePurpose, author_ai, region: effectiveRegion },
     { env, origin, id: planId, forceSample, includeSegments: hasText }
   );
   if (sampleKey) result.sample_key = sampleKey;
@@ -528,10 +661,26 @@ export async function createOrUpdatePlan(
   const at = nowIso();
   const revision = existing ? Number(existing.revision || 1) + 1 : 1;
   const safeKind = PLAN_KINDS.has(kind) ? kind : existing?.kind || "plan";
-  const safeTitle = cleanStr(title, 80) || existing?.title || derivePlanTitle(text, result.brands[0]?.name ? `${result.brands[0].name} 확인` : "새 계획");
+  const providedTitle = cleanStr(title, 80);
+  let safeTitle;
+  let nextTitleAuto = existing?.title_auto ? 1 : 0;
+  if (providedTitle) {
+    safeTitle = providedTitle;
+    nextTitleAuto = 0;
+  } else if (existing?.title && !existing.title_auto) {
+    safeTitle = existing.title;
+  } else if (existing?.title && existing.title_auto) {
+    const firstBrand = result.brands[0]?.name;
+    safeTitle = firstBrand ? `${firstBrand}${result.brands.length > 1 ? ` 외 ${result.brands.length - 1}곳` : ""} 추천` : existing.title;
+  } else {
+    safeTitle = derivePlanTitle(text, result.brands[0]?.name ? `${result.brands[0].name} 추천` : "새 요청");
+    nextTitleAuto = 1;
+  }
+
   const status = result.next_action === "PROCEED" ? "approved" : "needs_review";
   const resultJson = JSON.stringify(result);
   const storedText = hasText ? text.trim().slice(0, 4000) : existing?.plan_text || "";
+  const safeSummary = cleanStr(agent_summary, 300) || existing?.agent_summary || "";
 
   const row = {
     id: planId,
@@ -539,6 +688,10 @@ export async function createOrUpdatePlan(
     title: safeTitle,
     kind: safeKind,
     status,
+    stage: "done",
+    request_prompt: existing?.request_prompt || "",
+    title_auto: nextTitleAuto,
+    agent_summary: safeSummary,
     purpose: result.input.purpose || "",
     region: result.input.region || "",
     author_ai: result.input.author_ai || "unknown",
@@ -553,8 +706,8 @@ export async function createOrUpdatePlan(
   if (env?.DB) {
     await env.DB.prepare(
       `INSERT OR REPLACE INTO plans
-       (id, ws_code, title, kind, status, purpose, region, author_ai, plan_text, result_json, revision, is_sample, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`
+       (id, ws_code, title, kind, status, stage, request_prompt, title_auto, agent_summary, purpose, region, author_ai, plan_text, result_json, revision, is_sample, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, 'done', ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)`
     )
       .bind(
         row.id,
@@ -562,6 +715,9 @@ export async function createOrUpdatePlan(
         row.title,
         row.kind,
         row.status,
+        row.request_prompt,
+        row.title_auto,
+        row.agent_summary,
         row.purpose,
         row.region,
         row.author_ai,
@@ -573,24 +729,41 @@ export async function createOrUpdatePlan(
         row.updated_at
       )
       .run();
+    if (agent_name && existing) {
+      await env.DB.prepare(
+        "UPDATE tasks SET status = 'done', assigned_agent = ?1, updated_at = ?2 WHERE plan_id = ?3 AND ws_code = ?4 AND kind = 'research' AND status IN ('pending','in_progress','needs_revision')"
+      )
+        .bind(cleanStr(agent_name, 40), at, planId, code)
+        .run();
+    }
   } else {
     const list = mem.plans.get(code) ?? [];
     const idx = list.findIndex((p) => p.id === planId);
     if (idx >= 0) list[idx] = row;
     else list.unshift(row);
     mem.plans.set(code, list);
+    if (agent_name && existing) {
+      for (const t of mem.tasks.get(code) ?? []) {
+        if (t.plan_id === planId && t.kind === "research" && t.status !== "done") {
+          t.status = "done";
+          t.assigned_agent = cleanStr(agent_name, 40);
+          t.updated_at = at;
+        }
+      }
+    }
   }
 
   if (agent_name) {
+    await touchWorkspaceTelemetry(env, code, { verified: true, agentName: agent_name });
     await recordAgentEvent(env, code, {
       agent_name,
       event_type: existing ? "plan_revised" : "plan_submitted",
-      summary: existing ? `'${safeTitle}' 수정본을 올려서 다시 확인했어요.` : `'${safeTitle}' 계획을 올려서 확인했어요.`,
+      summary: existing ? `'${safeTitle}' 결과를 올려 검증·필터링을 마쳤어요.` : `'${safeTitle}' 계획을 올려서 확인했어요.`,
       meta: { plan_id: planId, revision, next_action: result.next_action },
     });
   }
 
-  return serializePlan(row);
+  return serializePlan(row, []);
 }
 
 export async function appendBrandToPlan(env, code, planId, { brand_name }, { origin = "" } = {}) {
@@ -743,11 +916,21 @@ export async function claimTask(env, code, taskId, { agent_name = "내 AI 비서
   if (env?.DB) {
     const cur = await env.DB.prepare("SELECT * FROM tasks WHERE id = ?1 AND ws_code = ?2").bind(taskId, code).first();
     if (!cur) throw new InputError("TASK_NOT_FOUND", "부탁한 일을 찾을 수 없습니다.", 404);
-    await env.DB.prepare(
-      "UPDATE tasks SET status = 'in_progress', claimed_by = ?1, assigned_agent = ?1, lease_until = ?2, updated_at = ?3 WHERE id = ?4 AND ws_code = ?5"
-    )
-      .bind(agent, leaseUntil, at, taskId, code)
-      .run();
+    const stmts = [
+      env.DB.prepare(
+        "UPDATE tasks SET status = 'in_progress', claimed_by = ?1, assigned_agent = ?1, lease_until = ?2, updated_at = ?3 WHERE id = ?4 AND ws_code = ?5"
+      ).bind(agent, leaseUntil, at, taskId, code),
+    ];
+    if (cur.plan_id) {
+      stmts.push(
+        env.DB.prepare("UPDATE plans SET stage = 'agent_working', status = 'agent_working', updated_at = ?1 WHERE id = ?2 AND ws_code = ?3 AND stage = 'requested'").bind(
+          at,
+          cur.plan_id,
+          code
+        )
+      );
+    }
+    await env.DB.batch(stmts);
     row = await env.DB.prepare("SELECT * FROM tasks WHERE id = ?1 AND ws_code = ?2").bind(taskId, code).first();
   } else {
     row = (mem.tasks.get(code) ?? []).find((t) => t.id === taskId);
@@ -757,6 +940,14 @@ export async function claimTask(env, code, taskId, { agent_name = "내 AI 비서
     row.assigned_agent = agent;
     row.lease_until = leaseUntil;
     row.updated_at = at;
+    if (row.plan_id) {
+      const p = (mem.plans.get(code) ?? []).find((x) => x.id === row.plan_id);
+      if (p && p.stage === "requested") {
+        p.stage = "agent_working";
+        p.status = "agent_working";
+        p.updated_at = at;
+      }
+    }
   }
 
   await recordAgentEvent(env, code, {
@@ -813,7 +1004,7 @@ export async function completeTask(
   env,
   code,
   taskId,
-  { status = "done", agent_name = "내 AI 비서", agent_report = "", proof_url = "", price_hours = "", reservation_stock = "", skip_verify = false } = {},
+  { status = "done", agent_name = "내 AI 비서", agent_report = "", proof_url = "", price_hours = "", reservation_stock = "", plan_title = "", skip_verify = false } = {},
   { origin = "" } = {}
 ) {
   const ws = await getWorkspaceRow(env, code);
@@ -943,8 +1134,31 @@ export async function completeTask(
     });
   }
 
+  // 연결된 'research' 요청이 완료되면 에이전트 답변으로 Top 3 필터링·제목 갱신까지 자동 반영!
+  let updatedPlan = null;
+  if (safeAgent !== "직접 기록") {
+    await touchWorkspaceTelemetry(env, code, { verified: true, agentName: safeAgent });
+  }
+  if (row.kind === "research" && row.plan_id && safeReport && (finalStatus === "done" || finalStatus === "needs_revision")) {
+    try {
+      updatedPlan = await createOrUpdatePlan(
+        env,
+        code,
+        {
+          id: row.plan_id,
+          title: cleanStr(plan_title, 80) || undefined,
+          text: safeReport,
+          agent_name: safeAgent,
+          agent_summary: reportMeta.price_hours || "",
+        },
+        { origin }
+      );
+    } catch {}
+  }
+
   return {
     task: serializeTask(row),
+    plan: updatedPlan,
     verification,
     needs_revision: needsRevision,
     revision_prompt: revisionNote,

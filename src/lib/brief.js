@@ -21,17 +21,17 @@ export function buildAgentBriefMarkdown(snapshot, { origin, agentKey = "" } = {}
   const mcpUrl = agentKey ? `${origin}/mcp?w=${code}&key=${encodeURIComponent(agentKey)}` : `${origin}/mcp`;
 
   const lines = [
-    `# 내 계획 수첩 — AI 비서 작업 지시서 (${workspace.title})`,
+    `# 핀셋(Pincet) — AI 비서 작업 지시서 (${workspace.title})`,
     "",
     `> ${SOURCE}`,
     "",
     "## 당신의 역할",
-    "- 당신은 사용자의 개인 AI 비서입니다. 아래 대기 중인 부탁을 조사·확인하고 결과를 포탈에 올려 주세요.",
-    "- 핵심 결론(가격·영업시간 또는 성분·예약/재고 여부·출처 링크)을 빠짐없이 정리하되, 어려운 영어나 전문 용어 없이 누구나 편하게 읽게 적어 주세요.",
-    "- 확인하지 못한 내용은 추측하지 말고 '확인 불가'라고 정직하게 적어 주세요.",
-    "- GenRank 데이터에서 원천 순위·점수를 만들거나, 사용자가 원하지 않은 브랜드를 임의로 끼워 넣지 마세요.",
+    "- 당신은 사용자의 개인 AI 비서입니다. 아래 요청·부탁을 조사해 후보 5~6곳과 핵심 사실(가격·영업시간·예약/재고·출처 링크)을 올려 주세요.",
+    "- 요청에 어울리는 깔끔한 짧은 제목(title)도 함께 지어 올려 주면 포탈이 자동으로 제목을 갱신하고, GenRank 4축 검증으로 걸러 베스트 Top 3를 사용자에게 보여 줍니다.",
+    "- 확인하지 못한 내용은 추측하지 말고 '확인 불가'라고 적어 주세요.",
+    "- GenRank 원천 순위·점수를 만들거나, 조사하지 않은 브랜드를 임의로 끼워 넣지 마세요.",
     "",
-    "## 지금 처리해 줄 부탁 목록",
+    "## 지금 처리해 줄 요청 · 부탁 목록",
   ];
 
   if (!openTasks.length) {
@@ -123,10 +123,13 @@ export function buildAgentReportHtml(snapshot, { origin, agentKey = "" } = {}) {
   <form class="report-form stack-sm" data-task-id="${esc(t.id)}">
     <div class="fields-2">
       <div class="field"><label>확인한 AI 이름</label><input name="agent_name" type="text" value="${esc(t.assigned_agent || "내 AI 비서")}" maxlength="40"></div>
+      <div class="field"><label>깔끔한 계획 제목 (선택)</label><input name="plan_title" type="text" value="" placeholder="예) 주말 성수 데이트 코스" maxlength="80"></div>
+    </div>
+    <div class="fields-2">
+      <div class="field"><label>가격 · 영업시간 또는 성분 (선택)</label><input name="price_hours" type="text" value="${esc(t.report_meta?.price_hours || "")}" placeholder="예) 매일 11:00~21:00, 1인 2만원대" maxlength="200"></div>
       <div class="field"><label>예약·재고 여부 (선택)</label><input name="reservation_stock" type="text" value="${esc(t.report_meta?.reservation_stock || "")}" placeholder="예) 주말 예약 권장 / 재고 있음" maxlength="200"></div>
     </div>
-    <div class="field"><label>가격 · 영업시간 또는 성분 (선택)</label><input name="price_hours" type="text" value="${esc(t.report_meta?.price_hours || "")}" placeholder="예) 매일 11:00~21:00, 1인 2만원대" maxlength="200"></div>
-    <div class="field"><label>핵심 확인 내용 (필수)</label><textarea name="agent_report" rows="3" required placeholder="예) 정상 영업 중이며 주말 저녁은 미리 예약하는 것이 좋아요.">${esc(t.agent_report || "")}</textarea></div>
+    <div class="field"><label>후보 및 핵심 확인 내용 (필수)</label><textarea name="agent_report" rows="4" required placeholder="후보 5~6곳 또는 확인 결과를 핵심만 적어 주세요.">${esc(t.agent_report || "")}</textarea></div>
     <div class="field"><label>참고 출처 링크 (선택)</label><input name="proof_url" type="url" value="${esc(t.proof_url || "")}" placeholder="https://..."></div>
     <button type="submit" class="btn primary full">${t.status === "needs_revision" ? "보완 결과 다시 올리기" : "확인 결과 올리기"}</button>
     <p class="msg" role="status"></p>
@@ -143,20 +146,21 @@ export function buildAgentReportHtml(snapshot, { origin, agentKey = "" } = {}) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI 비서 결과 올리기 · ${esc(workspace.title)}</title>
+<title>핀셋 · AI 비서 결과 올리기</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/style.css?v=v5">
+<link rel="stylesheet" href="/style.css?v=v8">
 </head>
 <body class="agent-report-page" data-ws="${esc(workspace.code)}" data-key="${esc(agentKey)}" data-origin="${esc(origin)}">
 <div class="ar-wrap">
   <header class="ar-head">
     <div>
-      <h1>${esc(workspace.title)} · AI 비서 보고 화면</h1>
-      <p class="muted small">비공개 보고 전용 페이지입니다. 결과를 올리면 자동 검증을 거쳐 내 계획 수첩에 바로 반영됩니다.</p>
+      <h1>핀셋 · AI 비서 보고 화면</h1>
+      <p class="muted small">비공개 보고 전용 페이지입니다. 결과를 올리면 자동 검증·필터링을 거쳐 베스트 Top 3로 정리됩니다.</p>
     </div>
-    <a class="btn ghost sm" href="/w/${esc(workspace.code)}#/board">내 계획 수첩으로 돌아가기</a>
+    <a class="btn ghost sm" href="/w/${esc(workspace.code)}#/ask">핀셋으로 돌아가기</a>
   </header>
 
   <section id="open-section">
@@ -189,7 +193,7 @@ export function buildAgentReportHtml(snapshot, { origin, agentKey = "" } = {}) {
 
   <footer class="ar-foot"><strong>${SOURCE}</strong> · 확인하지 못한 내용은 추측하지 말고 '확인 불가'로 적어 주세요.</footer>
 </div>
-<script src="/agent-report.js?v=v5" type="module"></script>
+<script src="/agent-report.js?v=v8" type="module"></script>
 </body>
 </html>`;
 }

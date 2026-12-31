@@ -255,27 +255,29 @@ test("merge: unrecoverable JSON → MergeError with a line/column hint; bad shap
 });
 
 // ---- 홈 · /connect 화면 구성 --------------------------------------------------
-test("home: ultra-simple start screen, 2-col board, streamlined brand explorer, and unified drawer", async () => {
+test("home: Pincet mobile-first 3-step onboarding, test, ask, Top 3 plan view, and zero dev jargon", async () => {
   const home = await (await handleRequest(new Request(`${ORIGIN}/`), { ASSETS })).text();
   const at = (s) => {
     const i = home.indexOf(s);
     assert.ok(i >= 0, `home lacks ${s}`);
     return i;
   };
-  at('id="view-start"');
-  at('id="view-board"');
+  at('id="view-connect"');
+  at('id="view-test"');
+  at('id="view-ask"');
+  at('id="view-plan"');
   at('id="view-explore"');
-  at('id="agent-drawer"');
-  at('id="btn-fill-example"');
   at('id="explore-cat"');
   at('id="explore-trend"');
   at('id="btn-rotate-key"');
   at('id="dev-advanced"');
+  at('rel="manifest"');
+  at('rel="apple-touch-icon"');
   for (const id of Object.keys(SAMPLES)) at(`data-open-sample="${id}"`);
   assert.ok(!/linear-gradient|radial-gradient/.test(home));
   assert.ok(!/\bstyle="/.test(home), "no inline style attributes under strict CSP");
 
-  // 일반 사용자 영역(#view-start, #view-board, #view-explore)에 MCP/JSON/.md 노출 0건
+  // 일반 사용자 영역에 MCP/JSON/.md 노출 0건
   const beforeAdv = home.slice(0, home.indexOf('id="dev-advanced"'));
   assert.ok(!/\bMCP\b|\bJSON\b|brief\.md|claude mcp add/.test(beforeAdv), "no developer jargon in everyday UI");
 

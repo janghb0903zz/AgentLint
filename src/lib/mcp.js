@@ -180,7 +180,8 @@ export const COMPLETE_TASK_TOOL = {
       task_id: { type: "string", description: "list_tasks로 받은 작업 ID." },
       status: { type: "string", enum: ["done", "in_progress", "dismissed"], description: "기본값은 done." },
       agent_name: { type: "string", maxLength: 40, description: "작업한 AI 이름 (예: Muse, Pickle, Claude)." },
-      agent_report: { type: "string", maxLength: 2000, description: "핵심 확인 결과 요약." },
+      agent_report: { type: "string", maxLength: 2000, description: "핵심 확인 결과 요약(조사 요청일 경우 후보 5~6곳 포함)." },
+      plan_title: { type: "string", maxLength: 80, description: "요청에 어울리는 짧고 깔끔한 한국어 제목(선택, 자동 갱신)." },
       price_hours: { type: "string", maxLength: 200, description: "가격·영업시간 또는 성분 요약(선택)." },
       reservation_stock: { type: "string", maxLength: 200, description: "예약 필요 여부 또는 재고 상태(선택)." },
       proof_url: { type: "string", maxLength: 500, description: "참고한 공식 페이지나 지도/예약 링크(선택)." },
@@ -301,10 +302,11 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
       if (wsCtx?.code && wsCtx?.key) {
         try {
           await authorizeWorkspace(env, wsCtx.code, wsCtx.key);
+          await touchWorkspaceTelemetry(env, wsCtx.code, { verified: true, agentName: clientName });
           await recordAgentEvent(env, wsCtx.code, {
             agent_name: clientName,
             event_type: "connected",
-            summary: `${clientName}이(가) 내 수첩에 연결되었어요.`,
+            summary: `${clientName}이(가) 핀셋에 연결되었어요.`,
           });
         } catch {}
       }
@@ -437,6 +439,7 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
               status: args.status || "done",
               agent_name: args.agent_name || "연결된 AI 비서",
               agent_report: args.agent_report,
+              plan_title: args.plan_title,
               price_hours: args.price_hours,
               reservation_stock: args.reservation_stock,
               proof_url: args.proof_url,

@@ -96,6 +96,7 @@ for (const form of document.querySelectorAll(".report-form")) {
       const fd = new FormData(form);
       const data = await postJson(`/api/w/${encodeURIComponent(code)}/tasks/${encodeURIComponent(taskId)}/report`, {
         agent_name: String(fd.get("agent_name") || "내 AI 비서"),
+        plan_title: String(fd.get("plan_title") || ""),
         price_hours: String(fd.get("price_hours") || ""),
         reservation_stock: String(fd.get("reservation_stock") || ""),
         agent_report: String(fd.get("agent_report") || ""),

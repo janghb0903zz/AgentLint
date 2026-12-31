@@ -3,38 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>개발자용 MCP 레퍼런스 · AgentLint · 출처: GenRank.com</title>
-<meta name="description" content="AgentLint Remote MCP 개발자 레퍼런스: 공용 엔드포인트, 개인 수첩 연동 구분, JSON-RPC 인스펙터, Before/After 검수 비교. 출처: GenRank.com">
+<title>개발자용 MCP 레퍼런스 · 핀셋 · 출처: GenRank.com</title>
+<meta name="description" content="핀셋(AgentLint) Remote MCP 개발자 레퍼런스: 공용 엔드포인트, 개인 수첩 연동 구분, JSON-RPC 인스펙터, Before/After 검수 비교. 출처: GenRank.com">
 <link rel="canonical" href="__ORIGIN__/connect">
+<meta name="theme-color" content="#2563EB">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="AgentLint">
-<meta property="og:title" content="AgentLint MCP 레퍼런스">
-<meta property="og:description" content="에이전트가 실행 전에 스스로 계획을 검수하고 개인 수첩과 협업하도록 Remote MCP를 연결하세요. 출처: GenRank.com">
+<meta property="og:site_name" content="핀셋">
+<meta property="og:title" content="핀셋 MCP 레퍼런스">
+<meta property="og:description" content="에이전트가 실행 전에 스스로 계획을 검수하고 개인 워크스페이스와 협업하도록 Remote MCP를 연결하세요. 출처: GenRank.com">
 <meta property="og:url" content="__ORIGIN__/connect">
-<meta property="og:image" content="__ORIGIN__/og.png">
-<meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="__ORIGIN__/icon-512.png">
+<meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/style.css?v=v5">
+<link rel="stylesheet" href="/style.css?v=v8">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"TechArticle","headline":"AgentLint Remote MCP 레퍼런스","inLanguage":"ko","url":"__ORIGIN__/connect","about":"Model Context Protocol, Streamable HTTP","publisher":{"@type":"Organization","name":"AgentLint"},"isBasedOn":"https://www.genrank.com"}
+{"@context":"https://schema.org","@type":"TechArticle","headline":"핀셋 Remote MCP 레퍼런스","inLanguage":"ko","url":"__ORIGIN__/connect","about":"Model Context Protocol, Streamable HTTP","publisher":{"@type":"Organization","name":"핀셋"},"isBasedOn":"https://www.genrank.com"}
 </script>
-<script type="module" src="/connect.js?v=v5"></script>
+<script type="module" src="/connect.js?v=v8"></script>
 </head>
 <body>
 <header class="topbar">
   <div class="wrap wide topbar-inner">
     <a class="brand" href="/">
       <span class="brand-mark" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
+          <path d="M6.2 7.5C9.6 11 11.5 15 12 19.6C12.1 20.5 13.1 20.7 13.7 19.9C15.3 17.3 14.6 12.4 11 7.5Z" fill="currentColor"/>
+          <path d="M25.8 7.5C22.4 11 20.5 15 20 19.6C19.9 20.5 18.9 20.7 18.3 19.9C16.7 17.3 17.4 12.4 21 7.5Z" fill="currentColor"/>
+          <path d="M16 17.2L17.35 21.05L21.2 22.4L17.35 23.75L16 27.6L14.65 23.75L10.8 22.4L14.65 21.05Z" fill="currentColor"/>
+        </svg>
       </span>
-      <span class="brand-name-text">계획 수첩</span>
+      <span class="brand-name-text">핀셋</span>
     </a>
     <nav class="nav" aria-label="주 메뉴">
-      <a href="/#/start">시작하기</a>
-      <a href="/#/board">내 계획 수첩</a>
-      <a href="/cases">알아두면 좋은 사례</a>
+      <a href="/#/connect-agent">비서 연결</a>
+      <a href="/#/ask">요청·결과</a>
+      <a href="/cases">빈틈 사례</a>
       <a href="/connect" aria-current="page">개발자 안내</a>
     </nav>
   </div>
@@ -43,21 +50,21 @@
 <main class="workspace-stage"><div class="wrap wide">
   <section class="page-intro" aria-labelledby="dev-title">
     <h1 id="dev-title">개발자용 Remote MCP 레퍼런스</h1>
-    <p>AgentLint는 계획 검수(<code>verify_plan</code>)와 양방향 수첩 협업(<code>claim_next_task</code> · <code>get_workspace</code> · <code>list_tasks</code> · <code>submit_plan</code> · <code>complete_task</code>)을 제공하는 Remote MCP 서버입니다.</p>
+    <p>핀셋(AgentLint)은 계획 검수(<code>verify_plan</code>)와 양방향 워크스페이스 협업(<code>claim_next_task</code> · <code>get_workspace</code> · <code>list_tasks</code> · <code>submit_plan</code> · <code>complete_task</code>)을 제공하는 Remote MCP 서버입니다.</p>
   </section>
 
   <section class="sheet mb-md" aria-labelledby="term-bridge">
     <div class="sheet-head">
-      <h2 id="term-bridge">메인 화면 용어와 개발자 용어 매핑</h2>
-      <a class="btn primary sm" href="/#/board">내 계획 수첩 열기</a>
+      <h2 id="term-bridge">화면 용어와 API 매핑</h2>
+      <a class="btn primary sm" href="/#/connect-agent">비서 연결 화면 열기</a>
     </div>
     <div class="sheet-body">
       <ul class="spec">
-        <li><span class="spec-key">내 계획 수첩</span> <span><code>/w/&lt;code&gt;</code> · 개인 영속 워크스페이스</span></li>
-        <li><span class="spec-key">내 AI 비서 연결</span> <span><code>/mcp?w=&lt;code&gt;&amp;key=&lt;key&gt;</code> · 개인 수첩 읽기·쓰기 Remote MCP</span></li>
-        <li><span class="spec-key">주기 모니터링 인박스</span> <span><code>GET /api/w/&lt;code&gt;/inbox?claim=true&amp;key=&lt;key&gt;</code> · 하트비트 및 작업 선점</span></li>
+        <li><span class="spec-key">연결 테스트 핑</span> <span><code>GET /api/w/&lt;code&gt;/ping?key=&lt;key&gt;&amp;agent=&lt;name&gt;</code> · 즉시 연결 확인</span></li>
+        <li><span class="spec-key">주기 감시 인박스</span> <span><code>GET /api/w/&lt;code&gt;/inbox?claim=true&amp;key=&lt;key&gt;</code> · 하트비트 및 작업 선점</span></li>
+        <li><span class="spec-key">개인 자동 연동</span> <span><code>/mcp?w=&lt;code&gt;&amp;key=&lt;key&gt;</code> · 개인 수첩 읽기·쓰기 Remote MCP</span></li>
         <li><span class="spec-key">작업 지시서</span> <span><code>/w/&lt;code&gt;/brief.md?key=&lt;key&gt;</code> · 피클·뮤즈용 마크다운 브리프</span></li>
-        <li><span class="spec-key">보고 페이지</span> <span><code>/w/&lt;code&gt;/report?key=&lt;key&gt;</code> · 브라우저 에이전트용 구조화 제출 화면</span></li>
+        <li><span class="spec-key">보고 페이지</span> <span><code>/w/&lt;code&gt;/report?key=&lt;key&gt;</code> · 브라우저 에이전트용 제출 화면</span></li>
       </ul>
     </div>
   </section>
@@ -72,7 +79,7 @@
         <code id="endpoint">__ORIGIN__/mcp</code>
         <button class="btn ghost sm" type="button" data-copy-target="endpoint">복사</button>
       </div>
-      <p class="hint">위 공용 주소는 수첩 저장 없이 <code>verify_plan</code> 단발 검수만 호출할 때 씁니다. <strong>개인 수첩 읽기·쓰기(<code>claim_next_task</code> · <code>get_workspace</code> · <code>list_tasks</code> · <code>submit_plan</code> · <code>complete_task</code>)는 메인 앱 우측 상단 ‘내 AI 비서 → 비서 연결 → 개발자용 고급 설정’의 개인 연동 주소를 사용하세요.</strong></p>
+      <p class="hint">위 공용 주소는 단발 검수(<code>verify_plan</code>) 전용입니다. <strong>개인 수첩 읽기·쓰기(<code>claim_next_task</code> · <code>get_workspace</code> · <code>list_tasks</code> · <code>submit_plan</code> · <code>complete_task</code>)는 메인 앱 ‘비서 연결 → 개발자용 고급 설정’의 개인 연동 주소를 사용하세요.</strong></p>
     </div>
   </section>
 
@@ -101,7 +108,6 @@
       <button class="btn primary sm" type="button" id="run-diff">Before/After 검수 실행</button>
     </div>
     <div class="sheet-body">
-      <p class="small muted mt-0">에이전트가 Before 초안으로 <code>verify_plan</code>을 호출하고, 교정 패치에 따라 한 번 고친 After 수정안을 다시 검수한 시나리오입니다.</p>
       <div class="diff" id="diff" aria-label="초안 변경 비교"></div>
       <div class="compare" id="compare">
         <div><div class="pane-title"><span>Before 판정</span></div><dl id="cmp-before"><dt>상태</dt><dd class="muted">실행 전</dd></dl></div>
@@ -119,10 +125,10 @@
       <ul class="spec">
         <li><span class="spec-key">verify_plan</span> <span><code>plan_text</code> 또는 <code>items[]</code> 검수 → PASS/WARN/UNVERIFIED 및 재질문 패치</span></li>
         <li><span class="spec-key">claim_next_task</span> <span>주기 모니터링 하트비트 기록 + 대기·보완 요청 작업 자동 선점</span></li>
-        <li><span class="spec-key">get_workspace</span> <span>개인 수첩의 계획·이슈 요약·대기 작업 조회</span></li>
-        <li><span class="spec-key">list_tasks</span> <span>사용자가 AI 비서에게 부탁한 대기 작업 조회</span></li>
-        <li><span class="spec-key">submit_plan</span> <span>새 계획 또는 수정안을 수첩에 올리고 자동 검수</span></li>
-        <li><span class="spec-key">complete_task</span> <span>구조화 확인 결과 보고 + 자동 GenRank 검증 및 보완 판정</span></li>
+        <li><span class="spec-key">get_workspace</span> <span>개인 워크스페이스의 요청·진행 단계·Top 추천 요약 조회</span></li>
+        <li><span class="spec-key">list_tasks</span> <span>사용자가 요청한 대기 작업 조회</span></li>
+        <li><span class="spec-key">submit_plan</span> <span>후보 목록과 깔끔한 제목을 올려 자동 필터링 완료</span></li>
+        <li><span class="spec-key">complete_task</span> <span>확인 결과 보고 + 자동 검증·제목 갱신</span></li>
       </ul>
     </div>
   </section>
@@ -131,7 +137,7 @@
 <footer class="foot"><div class="wrap wide foot-inner">
   <div class="foot-copy">
     <p><strong>출처: GenRank.com</strong> · 기준 주 <span data-week>확인 중</span></p>
-    <p>AgentLint는 GenRank 원천 순위·점수를 표시하지 않으며 대체 브랜드를 제안하지 않습니다.</p>
+    <p>핀셋은 GenRank 원천 순위·점수를 표시하지 않으며 대체 브랜드를 제안하지 않습니다.</p>
   </div>
 </div></footer>
 </body>

@@ -16,6 +16,7 @@ import {
   authorizeWorkspace,
   claimTask,
   completeTask,
+  createAgentRequest,
   createOrUpdatePlan,
   createTask,
   createWebhook,
@@ -30,6 +31,7 @@ import {
   isValidWorkspaceCode,
   listTasks,
   listWebhooksPublic,
+  markAgentVerified,
   pollInbox,
   rotateWorkspaceKey,
   updatePlanStatus,
@@ -204,6 +206,46 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
     return json({ ...rotated, source: SOURCE }, 200, CORS);
   }
 
+  // GET / POST /api/w/:code/ping (2단계 연결 테스트 전용 초간단 핑!)
+  if (rest === "ping" && (request.method === "GET" || request.method === "POST")) {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    const sp = new URL(request.url).searchParams;
+    let body = {};
+    if (request.method === "POST") body = await readJson(request);
+    const agentName = sp.get("agent") || sp.get("agent_name") || body?.agent_name || "연결된 AI 비서";
+    const result = await markAgentVerified(env, code, {
+      agent_name: agentName,
+      summary: `${agentName} 연결 테스트를 완료했어요.`,
+    });
+    const accept = request.headers.get("accept") || "";
+    if (request.method === "GET" && accept.includes("text/html")) {
+      return new Response(
+        `<!doctype html><html lang="ko"><meta charset="utf-8"><title>핀셋 연결 성공</title><body style="font-family:sans-serif;max-width:480px;margin:48px auto;padding:0 20px;line-height:1.6"><h1>연결 확인 완료</h1><p><strong>${agentName.replace(/</g, "&lt;")}</strong>와 핀셋이 정상적으로 연결되었습니다.</p><p>이제 핀셋 앱으로 돌아가 요청을 시작할 수 있습니다.</p><p><a href="/w/${code}#/ask">핀셋으로 이동하기 →</a></p></body></html>`,
+        { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS } }
+      );
+    }
+    return json({ ...result, message: "연결 확인 완료! 핀셋으로 돌아가 요청을 시작할 수 있어요.", source: SOURCE }, 200, CORS);
+  }
+
+  // POST /api/w/:code/requests (3단계 전용 요청 생성 → AI 비서 조사 작업 큐 + 웹훅 깨우기)
+  if (rest === "requests" && request.method === "POST") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    const body = await readJson(request);
+    const created = await createAgentRequest(env, code, {
+      prompt: body?.prompt || body?.text || "",
+      purpose: body?.purpose || "",
+      region: body?.region || "",
+    });
+    const fire = dispatchWorkspaceWebhooks(env, code, "task.created", {
+      task: created.task,
+      portal_url: `${origin}/w/${code}#/plan/${created.plan.id}`,
+      inbox_url: `${origin}/api/w/${code}/inbox`,
+    });
+    if (ctx?.waitUntil) ctx.waitUntil(fire);
+    else await fire;
+    return json({ ...created, source: SOURCE }, 201, CORS);
+  }
+
   // POST /api/w/:code/plans
   if (rest === "plans" && request.method === "POST") {
     await authorizeWorkspace(env, code, extractAgentKey(request));
@@ -249,6 +291,46 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
       { origin }
     );
     return json({ plan, source: SOURCE }, 201, CORS);
+  }
+
+  // GET / POST /api/w/:code/ping (2단계 연결 테스트 전용 초간단 핑!)
+  if (rest === "ping" && (request.method === "GET" || request.method === "POST")) {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    const sp = new URL(request.url).searchParams;
+    let body = {};
+    if (request.method === "POST") body = await readJson(request);
+    const agentName = sp.get("agent") || sp.get("agent_name") || body?.agent_name || "연결된 AI 비서";
+    const result = await markAgentVerified(env, code, {
+      agent_name: agentName,
+      summary: `${agentName} 연결 테스트를 완료했어요.`,
+    });
+    const accept = request.headers.get("accept") || "";
+    if (request.method === "GET" && accept.includes("text/html")) {
+      return new Response(
+        `<!doctype html><html lang="ko"><meta charset="utf-8"><title>핀셋 연결 성공</title><body style="font-family:sans-serif;max-width:480px;margin:48px auto;padding:0 20px;line-height:1.6"><h1>연결 확인 완료</h1><p><strong>${agentName.replace(/</g, "&lt;")}</strong>와 핀셋이 정상적으로 연결되었습니다.</p><p>이제 핀셋 앱으로 돌아가 요청을 시작할 수 있습니다.</p><p><a href="/w/${code}#/ask">핀셋으로 이동하기 →</a></p></body></html>`,
+        { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS } }
+      );
+    }
+    return json({ ...result, message: "연결 확인 완료! 핀셋으로 돌아가 요청을 시작할 수 있어요.", source: SOURCE }, 200, CORS);
+  }
+
+  // POST /api/w/:code/requests (3단계 전용 요청 생성 → AI 비서 조사 작업 큐 + 웹훅 깨우기)
+  if (rest === "requests" && request.method === "POST") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    const body = await readJson(request);
+    const created = await createAgentRequest(env, code, {
+      prompt: body?.prompt || body?.text || "",
+      purpose: body?.purpose || "",
+      region: body?.region || "",
+    });
+    const fire = dispatchWorkspaceWebhooks(env, code, "task.created", {
+      task: created.task,
+      portal_url: `${origin}/w/${code}#/plan/${created.plan.id}`,
+      inbox_url: `${origin}/api/w/${code}/inbox`,
+    });
+    if (ctx?.waitUntil) ctx.waitUntil(fire);
+    else await fire;
+    return json({ ...created, source: SOURCE }, 201, CORS);
   }
 
   // POST /api/w/:code/plans/:planId/brands (기존 계획에 브랜드 1곳 편입)
@@ -316,6 +398,9 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
       inbox_url: `${origin}/api/w/${code}/inbox`,
     });
     await updateWebhookDelivery(env, code, hook.id, delivery);
+    if (delivery.ok) {
+      await markAgentVerified(env, code, { agent_name: hook.label || "웹훅 알림", summary: `'${hook.label}' 웹훅 연결 테스트를 완료했어요.` });
+    }
     return json({ delivery, source: SOURCE }, 200, CORS);
   }
 

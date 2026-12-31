@@ -26,21 +26,27 @@ function layout({ title, description, path, jsonld, body }) {
 <meta property="og:image" content="__ORIGIN__/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/style.css?v=v5">
+<link rel="stylesheet" href="/style.css?v=v8">
 <script type="application/ld+json">${ld(jsonld)}</script>
-<script type="module" src="/cases.js?v=v5"></script>
+<script type="module" src="/cases.js?v=v8"></script>
 </head>
 <body>
 <header class="topbar"><div class="wrap topbar-inner">
   <a class="brand" href="/">
     <span class="brand-mark" aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
+        <path d="M6.2 7.5C9.6 11 11.5 15 12 19.6C12.1 20.5 13.1 20.7 13.7 19.9C15.3 17.3 14.6 12.4 11 7.5Z" fill="currentColor"/>
+        <path d="M25.8 7.5C22.4 11 20.5 15 20 19.6C19.9 20.5 18.9 20.7 18.3 19.9C16.7 17.3 17.4 12.4 21 7.5Z" fill="currentColor"/>
+        <path d="M16 17.2L17.35 21.05L21.2 22.4L17.35 23.75L16 27.6L14.65 23.75L10.8 22.4L14.65 21.05Z" fill="currentColor"/>
+      </svg>
     </span>
-    <span class="brand-name-text">계획 수첩</span>
+    <span class="brand-name-text">핀셋</span>
   </a>
-  <nav class="nav" aria-label="주 메뉴"><a href="/#/start">시작하기</a><a href="/#/board">내 계획 수첩</a><a href="/cases" aria-current="page">알아두면 좋은 사례</a><a href="/connect">개발자 안내</a></nav>
+  <nav class="nav" aria-label="주 메뉴"><a href="/#/connect-agent">비서 연결</a><a href="/#/ask">요청·결과</a><a href="/cases" aria-current="page">빈틈 사례</a><a href="/connect">개발자 안내</a></nav>
 </div></header>
 <main class="workspace-stage"><div class="wrap">
 ${body}
