@@ -60,7 +60,7 @@ export function formatWebhookPayload(kind, event, data) {
   const titleLine = t ? `${headline}: ${t.title}` : headline;
 
   if (kind === "discord") {
-    const color = event === "task.revision_requested" ? 0x8a4b00 : 0x0b6b50;
+    const color = event === "task.revision_requested" ? 0x9a4500 : 0x1f4fd8;
     const descLines = [];
     if (t?.instruction) descLines.push(`**부탁 내용**\n${t.instruction}`);
     if (data.revision_note) descLines.push(`**다시 확인할 내용**\n${data.revision_note.slice(0, 500)}`);

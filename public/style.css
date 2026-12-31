@@ -172,7 +172,7 @@ html {
   text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   overflow-y: scroll; /* 스크롤 막대 자리를 늘 두어 화면을 옮겨도 좌우로 밀리지 않는다 */
-  scroll-padding-top: calc(var(--top) + 16px);
+  scroll-padding-block: calc(var(--top) + 16px) calc(var(--tabbar) + 16px + env(safe-area-inset-bottom, 0px)); /* 초점이 머리말이나 떠 있는 메뉴 뒤에 숨지 않게 한다 */
 }
 html:has(dialog[open]) {
   overflow: hidden;
@@ -412,6 +412,14 @@ h2 + .rows {
   border-color: var(--accent);
   background: var(--accent);
 }
+/* 지금 보고 있는 메뉴는 바탕이 파랗다. 점은 흰색으로 바꿔 묻히지 않게 한다. */
+.nav a:is([aria-current], [data-view="connect"] [data-nav="connect"]) .dot {
+  border-color: var(--on-accent);
+  background: none;
+}
+.nav a:is([aria-current], [data-view="connect"] [data-nav="connect"]) .dot.on {
+  background: var(--on-accent);
+}
 @media (max-width: 759px) {
   .nav {
     position: fixed;
@@ -443,7 +451,6 @@ h2 + .rows {
     position: absolute;
     top: 7px;
     left: calc(50% + 13px);
-    background: var(--surface);
   }
   body {
     padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom, 0px));
@@ -740,6 +747,14 @@ legend {
   resize: none;
   field-sizing: content;
   max-height: 320px;
+}
+/* 글에 맞춰 늘어나지 않는 브라우저에서는 처음부터 네 줄로 두고 직접 늘릴 수 있게 한다 */
+@supports not (field-sizing: content) {
+  .composer textarea,
+  #ask-prompt {
+    min-height: 118px;
+    resize: vertical;
+  }
 }
 .composer-status {
   display: flex;
@@ -1143,6 +1158,10 @@ legend {
   display: grid;
   gap: 14px;
 }
+/* 하나를 펼치면 그 카드만 길어진다. 옆 카드가 따라 늘어나 빈칸이 생기고 버튼이 밀리지 않게 한다. */
+.cands:has(.fold[open]) {
+  align-items: start;
+}
 .cand {
   position: relative;
   display: flex;
@@ -1316,7 +1335,12 @@ legend {
     overscroll-behavior-x: contain;
     scroll-padding-inline: var(--edge);
     scroll-snap-type: x mandatory;
-    scrollbar-width: none;
+  }
+  /* 손가락으로 넘기는 기기에서만 막대를 숨긴다. 마우스로는 막대가 있어야 넘길 수 있다. */
+  @media (pointer: coarse) {
+    .thread ol.cands {
+      scrollbar-width: none;
+    }
   }
   .thread ol.cands > .cand {
     scroll-snap-align: start;
@@ -1472,6 +1496,9 @@ legend {
   .composer .composer-status {
     min-height: 24px;
     padding-bottom: 0;
+  }
+  .composer .composer-status:has(.err:not(:empty)) {
+    padding-bottom: 8px;
   }
   .composer .composer-opts {
     padding-bottom: 14px;
@@ -1687,6 +1714,9 @@ legend {
   display: grid;
   align-content: start;
   gap: 10px;
+}
+#explore-list .note:not(.warn) {
+  background: var(--surface);
 }
 #explore-more {
   width: 100%;
@@ -1973,6 +2003,10 @@ dialog::backdrop {
 }
 .toast:popover-open {
   display: flex;
+}
+/* 확인 창이 열려 있으면 메뉴 자리까지 내려 창의 버튼을 가리지 않는다 */
+:root:has(dialog[open]) .toast {
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
 .toast.on {
   opacity: 1;

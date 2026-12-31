@@ -160,7 +160,7 @@ function renderAsk() {
   const lost = s.state === "missing";
   document.documentElement.toggleAttribute("data-only", viewOnly);
   if (s.keyRejected) $("#ask-only-text").textContent = "링크에 든 열쇠가 바뀌어서 보기 전용으로 열었어요. 새 전용 링크로 다시 열어 주세요.";
-  $("#ask-form").hidden = $("#ask-next").hidden = $("#ask-link").hidden = lost && Boolean(here.code);
+  $("#ask-form").hidden = $("#ask-next").hidden = $("#ask-link").hidden = $(".ideas").hidden = lost && Boolean(here.code);
 
   renderInto($("#ask-notice"), [lost, here.code], () => {
     if (lost && here.code) {
