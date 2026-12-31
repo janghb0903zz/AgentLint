@@ -255,34 +255,32 @@ test("merge: unrecoverable JSON → MergeError with a line/column hint; bad shap
 });
 
 // ---- 홈 · /connect 화면 구성 --------------------------------------------------
-test("home: BYOA workspace dashboard, brand explorer, and Pickle/Muse/MCP drawer", async () => {
+test("home: ultra-simple start screen, 2-col board, streamlined brand explorer, and unified drawer", async () => {
   const home = await (await handleRequest(new Request(`${ORIGIN}/`), { ASSETS })).text();
   const at = (s) => {
     const i = home.indexOf(s);
     assert.ok(i >= 0, `home lacks ${s}`);
     return i;
   };
-  at("내 계획 수첩");
+  at('id="view-start"');
   at('id="view-board"');
   at('id="view-explore"');
   at('id="agent-drawer"');
-  for (const s of [
-    'data-agent-tab="pickle"',
-    'data-agent-tab="muse"',
-    'data-agent-tab="mcp"',
-    'data-agent-tab="device"',
-    'id="btn-copy-pickle-prompt"',
-    'id="drawer-cursor-link"',
-    'id="btn-drawer-merge"',
-    'id="explore-q"',
-  ]) {
-    at(s);
-  }
-  for (const id of Object.keys(SAMPLES)) at(`data-add-sample="${id}"`);
+  at('id="btn-fill-example"');
+  at('id="explore-cat"');
+  at('id="explore-trend"');
+  at('id="btn-rotate-key"');
+  at('id="dev-advanced"');
+  for (const id of Object.keys(SAMPLES)) at(`data-open-sample="${id}"`);
   assert.ok(!/linear-gradient|radial-gradient/.test(home));
+  assert.ok(!/\bstyle="/.test(home), "no inline style attributes under strict CSP");
+
+  // 일반 사용자 영역(#view-start, #view-board, #view-explore)에 MCP/JSON/.md 노출 0건
+  const beforeAdv = home.slice(0, home.indexOf('id="dev-advanced"'));
+  assert.ok(!/\bMCP\b|\bJSON\b|brief\.md|claude mcp add/.test(beforeAdv), "no developer jargon in everyday UI");
 
   const connect = await (await handleRequest(new Request(`${ORIGIN}/connect`), { ASSETS })).text();
-  assert.ok(connect.includes('href="/"'));
+  assert.ok(connect.includes("개인 수첩 읽기·쓰기"));
   assert.ok(connect.includes("submit_plan"));
 
   const css = await (await handleRequest(new Request(`${ORIGIN}/style.css`), { ASSETS })).text();

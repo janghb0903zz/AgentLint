@@ -5,6 +5,7 @@
 // - Signal에는 열거형/불리언만 담는다. 원천 숫자(순위·점수·변동값·개수)는 여기서 끊는다.
 import { SAMPLE_SNAPSHOT } from "../data/sample-snapshot.js";
 import { SEED_SNAPSHOT } from "../data/seed-snapshot.js";
+import { curatedBrandById, curatedSeedBrands, displayCategoryOf, domainOfCategory } from "../data/curation.js";
 import { purposesFromQuestionTexts } from "../lib/intent.js";
 import { GENRANK_HOME } from "../lib/constants.js";
 import { tryConsume } from "../lib/guard.js";
@@ -64,12 +65,18 @@ export function signalFromOverview(overview) {
     }
   }
   const regionSlugs = (overview?.regions ?? []).map((r) => r.region_slug ?? r.slug).filter(Boolean);
+  const seed = entity.id ? curatedBrandById(entity.id) : null;
+  const rawCatKey = overview?.categories?.[0]?.key ?? null;
+  const rawCatLabel = overview?.categories?.[0]?.name_ko ?? null;
+  // 목록·상세·계획 검수의 카테고리 표기가 어긋나지 않도록 정제된 대표 카테고리를 우선한다.
+  const catInfo = seed ? displayCategoryOf(seed) : { key: rawCatKey, label: rawCatLabel, domain: domainOfCategory(rawCatKey, rawCatLabel) };
   return {
     id: entity.id ?? null,
     name: entity.name ?? null,
-    category: overview?.categories?.[0]?.key ?? null,
-    categoryLabel: overview?.categories?.[0]?.name_ko ?? null,
-    intentGroups: SEED_SNAPSHOT.categories[overview?.categories?.[0]?.key]?.intent_groups ?? null,
+    category: catInfo.key,
+    categoryLabel: catInfo.label,
+    domain: catInfo.domain,
+    intentGroups: SEED_SNAPSHOT.categories[catInfo.key]?.intent_groups ?? SEED_SNAPSHOT.categories[rawCatKey]?.intent_groups ?? null,
     intents: purposesFromQuestionTexts((overview?.questions ?? []).filter((q) => q.status !== "retired").map((q) => q.text)),
     scope: observed.size === 0 ? null : observed.size >= BROAD_MIN_AIS ? "BROAD" : "NARROW",
     observedAis: observed.size ? [...observed] : null,
@@ -160,14 +167,20 @@ function liveAdapter(env) {
     notice: LIVE_NOTICE,
     capabilities: { ...LIVE_CAPABILITIES },
     dictionary() {
-      return env.GENRANK_DICTIONARY ?? SEED_SNAPSHOT.brands;
+      return env.GENRANK_DICTIONARY ?? curatedSeedBrands();
     },
     async getSignals(ids) {
       const out = new Map();
       for (const id of ids) {
+        const seed = curatedBrandById(id);
         const cached = await getCachedBrandSignal(env, id, adapter.week);
         if (cached) {
-          out.set(id, cached);
+          if (seed) {
+            const catInfo = displayCategoryOf(seed);
+            out.set(id, { ...cached, category: catInfo.key, categoryLabel: catInfo.label, domain: catInfo.domain });
+          } else {
+            out.set(id, cached);
+          }
           continue;
         }
         const res = await adapter.fetchRaw(`/entities/${encodeURIComponent(id)}/overview?language=ko`);
@@ -197,14 +210,15 @@ function liveAdapter(env) {
 
 // 실데이터 시드 어댑터: 키 없이도 사전 추출과 주간 추세 판정이 된다.
 function seedAdapter() {
-  const byId = new Map(SEED_SNAPSHOT.brands.map((b) => [b.id, b]));
+  const list = curatedSeedBrands();
+  const byId = new Map(list.map((b) => [b.id, b]));
   return {
     mode: "seed",
     week: SEED_SNAPSHOT.week,
     notice: SEED_NOTICE,
     capabilities: { aiDistribution: false, intentQuestions: true, prevWeek: true, localStores: false },
     dictionary() {
-      return SEED_SNAPSHOT.brands;
+      return list;
     },
     async getSignals(ids) {
       const out = new Map();
@@ -215,7 +229,8 @@ function seedAdapter() {
           id: b.id,
           name: b.name,
           category: b.category,
-          categoryLabel: SEED_SNAPSHOT.categories[b.category]?.label ?? null,
+          categoryLabel: b.categoryLabel ?? SEED_SNAPSHOT.categories[b.category]?.label ?? null,
+          domain: b.domain ?? domainOfCategory(b.category, b.categoryLabel),
           intentGroups: SEED_SNAPSHOT.categories[b.category]?.intent_groups ?? null,
           intents: null, // 엔티티별 목적 관측은 실시간 overview가 필요하다
           scope: null,

@@ -12,6 +12,7 @@ import { runLint, toSharedSummary } from "./lib/lint.js";
 import { handleRpc } from "./lib/mcp.js";
 import { isValidId, loadResult, saveResult } from "./lib/store.js";
 import {
+  appendBrandToPlan,
   authorizeWorkspace,
   completeTask,
   createOrUpdatePlan,
@@ -19,10 +20,12 @@ import {
   createWorkspace,
   deletePlan,
   deleteTask,
+  findExistingSamplePlan,
   getWorkspaceSnapshot,
   isValidAgentKey,
   isValidWorkspaceCode,
   listTasks,
+  rotateWorkspaceKey,
   updatePlanStatus,
   updateWorkspace,
 } from "./lib/workspace.js";
@@ -186,20 +189,38 @@ async function handleWorkspaceApi(request, env, origin, path) {
     return json({ workspace: updated, source: SOURCE }, 200, CORS);
   }
 
+  // POST /api/w/:code/rotate-key (기존 비공개 주소 폐기 + 새 열쇠 발급)
+  if (rest === "rotate-key" && request.method === "POST") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    const rotated = await rotateWorkspaceKey(env, code);
+    return json({ ...rotated, source: SOURCE }, 200, CORS);
+  }
+
   // POST /api/w/:code/plans
   if (rest === "plans" && request.method === "POST") {
     await authorizeWorkspace(env, code, extractAgentKey(request));
     const body = await readJson(request);
     if (body?.sample) {
       if (!isSampleId(body.sample)) return errorJson("UNKNOWN_SAMPLE", "없는 샘플입니다.", 404, CORS);
+      const existing = await findExistingSamplePlan(env, code, body.sample);
+      if (existing) return json({ plan: existing, existed: true, source: SOURCE }, 200, CORS);
       const s = SAMPLES[body.sample];
       const plan = await createOrUpdatePlan(
         env,
         code,
-        { title: `예시 · ${s.title}`, text: s.text, purpose: s.purpose, region: s.region, author_ai: s.author_ai, forceSample: true, isSample: true },
+        {
+          title: `예시 · ${s.title}`,
+          text: s.text,
+          purpose: s.purpose,
+          region: s.region,
+          author_ai: s.author_ai,
+          forceSample: true,
+          isSample: true,
+          sampleKey: body.sample,
+        },
         { origin }
       );
-      return json({ plan, source: SOURCE }, 201, CORS);
+      return json({ plan, existed: false, source: SOURCE }, 201, CORS);
     }
     const hasItems = Array.isArray(body?.items) && body.items.length > 0;
     const text = hasItems ? (typeof body?.text === "string" ? body.text.trim() : "") : validatePlanText(body?.text);
@@ -209,6 +230,7 @@ async function handleWorkspaceApi(request, env, origin, path) {
       {
         id: body?.id,
         title: body?.title,
+        kind: body?.kind,
         text,
         items: body?.items,
         purpose: body?.purpose,
@@ -219,6 +241,15 @@ async function handleWorkspaceApi(request, env, origin, path) {
       { origin }
     );
     return json({ plan, source: SOURCE }, 201, CORS);
+  }
+
+  // POST /api/w/:code/plans/:planId/brands (기존 계획에 브랜드 1곳 편입)
+  const pbm = rest.match(/^plans\/([^/]+)\/brands$/);
+  if (pbm && request.method === "POST") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    const body = await readJson(request);
+    const res = await appendBrandToPlan(env, code, pbm[1], body, { origin });
+    return json({ ...res, source: SOURCE }, 200, CORS);
   }
 
   // PATCH / DELETE /api/w/:code/plans/:planId
@@ -283,7 +314,7 @@ async function handleBrandsApi(request, env, path) {
   }
   if (path === "/api/brands") {
     const sp = new URL(request.url).searchParams;
-    const data = searchBrands({
+    const data = await searchBrands(env, {
       query: sp.get("q") || "",
       category: sp.get("category") || "",
       trend: sp.get("trend") || "",

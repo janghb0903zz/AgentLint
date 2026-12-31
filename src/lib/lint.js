@@ -1,5 +1,6 @@
 // 검수 오케스트레이터: 추출 → 어댑터 신호 → 4축 판정 → 교정 패치 → 숫자 가드.
 import { createGenRankAdapter } from "../adapters/genrank.js";
+import { domainOfCategory } from "../data/curation.js";
 import {
   AUTHOR_AIS,
   NEXT_ACTION,
@@ -82,13 +83,30 @@ export async function runLint(input, { env = {}, origin = "", id, forceSample = 
   const brands = extraction.brands.map((b) => {
     const sig = b.id ? signals.get(b.id) : null;
     const status = brandStatus.get(b.key);
+    const catLabel = sig?.categoryLabel ?? b.categoryLabel ?? null;
+    const domain = sig?.domain ?? b.domain ?? domainOfCategory(sig?.category, catLabel, resolved.purpose);
+    const mine = checks.filter((c) => c.brand_key === b.key);
+    const hasPass = mine.some((c) => c.status === "PASS");
+    const hasWarn = mine.some((c) => c.status === "WARN");
+    const onlyUnvPurpose = !hasWarn && hasPass && mine.filter((c) => c.status === "UNVERIFIED").every((c) => c.axis === "INTENT_EVIDENCE");
+    const verdict_reason = !sig
+      ? "AI 추천 기록에 아직 등록되지 않은 이름이라 직접 확인이 필요해요."
+      : status === "PASS"
+        ? "확인된 항목이 모두 고르게 괜찮아요."
+        : hasWarn
+          ? "실행 전에 한 번 더 살펴볼 항목이 있어요."
+          : onlyUnvPurpose
+            ? "다른 항목은 괜찮지만, 고르신 목적 기록이 비어 있어 직접 확인으로 표시했어요."
+            : "일부 항목의 기록이 아직 부족해 직접 확인이 필요해요.";
     return {
       key: b.key,
       name: b.name,
       matched: Boolean(sig),
-      category_label: sig?.categoryLabel ?? null,
+      category_label: catLabel,
+      domain,
       status,
       status_label: STATUS_LABEL[status],
+      verdict_reason,
       genrank_link: adapter.deepLink(sig ? b.name : ""),
     };
   });

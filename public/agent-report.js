@@ -1,4 +1,5 @@
 // 피클(Pickle)·뮤즈(Muse) 클라우드 브라우저용 보고 페이지(/w/:code/report) 동작 스크립트.
+// 제출 완료된 카드는 즉시 남은 부탁 목록에서 빼고 하단 '완료한 일' 섹션으로 이동시킨다.
 const body = document.body;
 const code = body.dataset.ws || "";
 const key = body.dataset.key || "";
@@ -14,10 +15,78 @@ async function postJson(path, payload) {
   return data;
 }
 
+function updateCounts() {
+  const openList = document.getElementById("ar-open-list");
+  const openCount = openList ? openList.querySelectorAll(".ar-card").length : 0;
+  const openBadge = document.getElementById("ar-open-count");
+  const openEmpty = document.getElementById("ar-open-empty");
+  if (openBadge) openBadge.textContent = `${openCount}건`;
+  if (openEmpty) openEmpty.hidden = openCount > 0;
+
+  const doneList = document.getElementById("ar-done-list");
+  const doneCount = doneList ? doneList.querySelectorAll(".ar-done-item").length : 0;
+  const doneBadge = document.getElementById("ar-done-count");
+  const doneSec = document.getElementById("done-section");
+  if (doneBadge) doneBadge.textContent = `${doneCount}건`;
+  if (doneSec) doneSec.hidden = doneCount === 0;
+}
+
+function buildDoneNode(task) {
+  const li = document.createElement("li");
+  li.className = "ar-done-item";
+  li.dataset.taskId = task.id;
+
+  const top = document.createElement("div");
+  top.className = "row-between";
+  const strong = document.createElement("strong");
+  strong.textContent = task.title;
+  const pill = document.createElement("span");
+  pill.className = "pill pass";
+  pill.textContent = "완료됨";
+  top.append(strong, pill);
+  li.append(top);
+
+  const meta = task.report_meta || {};
+  if (meta.price_hours || meta.reservation_stock) {
+    const row = document.createElement("div");
+    row.className = "row mt-sm";
+    if (meta.price_hours) {
+      const p1 = document.createElement("span");
+      p1.className = "pill";
+      p1.textContent = `가격·시간: ${meta.price_hours}`;
+      row.append(p1);
+    }
+    if (meta.reservation_stock) {
+      const p2 = document.createElement("span");
+      p2.className = "pill";
+      p2.textContent = `예약·재고: ${meta.reservation_stock}`;
+      row.append(p2);
+    }
+    li.append(row);
+  }
+
+  const p = document.createElement("p");
+  p.className = "ar-done-report";
+  p.textContent = task.agent_report || "완료";
+  li.append(p);
+
+  if (task.proof_url) {
+    const a = document.createElement("a");
+    a.className = "small";
+    a.href = task.proof_url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = "참고 링크 열기";
+    li.append(a);
+  }
+  return li;
+}
+
 for (const form of document.querySelectorAll(".report-form")) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const taskId = form.dataset.taskId;
+    const card = form.closest(".ar-card");
     const msg = form.querySelector(".msg");
     const btn = form.querySelector("button[type=submit]");
     msg.textContent = "";
@@ -25,14 +94,19 @@ for (const form of document.querySelectorAll(".report-form")) {
     btn.disabled = true;
     try {
       const fd = new FormData(form);
-      await postJson(`/api/w/${encodeURIComponent(code)}/tasks/${encodeURIComponent(taskId)}/report`, {
+      const data = await postJson(`/api/w/${encodeURIComponent(code)}/tasks/${encodeURIComponent(taskId)}/report`, {
         agent_name: String(fd.get("agent_name") || "내 AI 비서"),
+        price_hours: String(fd.get("price_hours") || ""),
+        reservation_stock: String(fd.get("reservation_stock") || ""),
         agent_report: String(fd.get("agent_report") || ""),
         proof_url: String(fd.get("proof_url") || ""),
         status: "done",
       });
-      msg.textContent = "확인 결과를 수첩에 잘 올렸습니다.";
-      btn.textContent = "올리기 완료";
+      // 제출 즉시 완료한 일 섹션으로 이동
+      const doneList = document.getElementById("ar-done-list");
+      if (doneList && data.task) doneList.prepend(buildDoneNode(data.task));
+      if (card) card.remove();
+      updateCounts();
     } catch (err) {
       msg.textContent = err.message;
       msg.classList.add("err");

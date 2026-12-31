@@ -1,78 +1,113 @@
-// 가게·브랜드 미리 찾아보기 (GenRank 28개 카테고리 · 1,319개 실데이터 브랜드 인덱스 + 실시간 조회).
+// 가게·브랜드 미리 찾아보기 (정제된 실데이터 브랜드 인덱스 + 실시간 D1 캐시 동기화).
 // 원천 순위·점수 숫자는 절대 반환하지 않으며, 사전 별칭(aliases) 원본 배열도 클라이언트로 보내지 않는다.
 import { createGenRankAdapter } from "../adapters/genrank.js";
+import {
+  INTENT_DISPLAY_OVERRIDES,
+  curatedBrandById,
+  curatedSeedBrands,
+  findUnlistedKnown,
+} from "../data/curation.js";
 import { SEED_SNAPSHOT } from "../data/seed-snapshot.js";
 import { GENRANK_HOME, PURPOSES, SOURCE } from "./constants.js";
 import { PLAIN_TREND, plainBrandSummary } from "./plain.js";
-import { getCachedBrandSignal, setCachedBrandSignal } from "./workspace.js";
-
-const byId = new Map(SEED_SNAPSHOT.brands.map((b) => [b.id, b]));
-
-// 카테고리 메타 (이름순 정렬, 순위 없음)
-const CATEGORY_COUNTS = new Map();
-for (const b of SEED_SNAPSHOT.brands) {
-  CATEGORY_COUNTS.set(b.category, (CATEGORY_COUNTS.get(b.category) || 0) + 1);
-}
+import { getCachedBrandSignal, getCachedBrandSignalsBatch, setCachedBrandSignal } from "./workspace.js";
 
 export function listCategories() {
-  return Object.entries(SEED_SNAPSHOT.categories)
-    .map(([key, cat]) => ({
-      key,
-      label: cat.label,
-      intent_labels: (cat.intent_groups ?? []).map((p) => PURPOSES[p]).filter(Boolean),
-      has_brands: (CATEGORY_COUNTS.get(key) || 0) > 0,
-    }))
-    .filter((c) => c.has_brands)
-    .sort((a, b) => a.label.localeCompare(b.label, "ko"));
+  const byKey = new Map();
+  for (const b of curatedSeedBrands()) {
+    if (!byKey.has(b.category)) {
+      const cat = SEED_SNAPSHOT.categories[b.category];
+      byKey.set(b.category, {
+        key: b.category,
+        label: b.categoryLabel || cat?.label || b.category,
+        domain: b.domain,
+        intent_labels: (cat?.intent_groups ?? []).map((p) => PURPOSES[p]).filter(Boolean),
+      });
+    }
+  }
+  return [...byKey.values()].sort((a, b) => a.label.localeCompare(b.label, "ko"));
 }
 
-function toPublicItem(b) {
-  const cat = SEED_SNAPSHOT.categories[b.category];
-  const trendInfo = b.trend ? PLAIN_TREND[b.trend] : null;
+function toPublicItem(b, cachedSig = null) {
+  const effectiveTrend = cachedSig ? cachedSig.trend : b.trend;
+  const trendKey = effectiveTrend && PLAIN_TREND[effectiveTrend] ? effectiveTrend : "NONE";
+  const trendInfo = PLAIN_TREND[trendKey];
+  const rawIntents =
+    Object.prototype.hasOwnProperty.call(INTENT_DISPLAY_OVERRIDES, b.id)
+      ? INTENT_DISPLAY_OVERRIDES[b.id]
+      : SEED_SNAPSHOT.categories[b.category]?.intent_groups ?? [];
   return {
     id: b.id,
     name: b.name,
     category: b.category,
-    category_label: cat?.label || b.category,
-    trend: b.trend || null,
-    trend_label: trendInfo?.label || "기록 준비 중",
-    trend_short: trendInfo?.short || "기록 준비 중",
-    trend_tone: trendInfo?.tone || "unv",
-    intent_labels: (cat?.intent_groups ?? []).map((p) => PURPOSES[p]).filter(Boolean),
+    category_label: b.categoryLabel,
+    domain: b.domain,
+    trend: trendKey === "NONE" ? null : trendKey,
+    trend_key: trendKey,
+    trend_label: trendInfo.label,
+    trend_short: trendInfo.short,
+    trend_tone: trendInfo.tone,
+    live_synced: Boolean(cachedSig),
+    intent_labels: rawIntents.map((p) => PURPOSES[p]).filter(Boolean),
     genrank_link: `${GENRANK_HOME}/?q=${encodeURIComponent(b.name)}`,
   };
 }
 
-export function searchBrands({ query = "", category = "", trend = "", limit = 24, offset = 0 } = {}) {
+export async function searchBrands(env, { query = "", category = "", trend = "", limit = 24, offset = 0 } = {}) {
   const q = String(query ?? "").trim().toLowerCase();
   const cat = String(category ?? "").trim();
   const tr = String(trend ?? "").trim().toUpperCase();
   const lim = Math.min(Math.max(1, Number(limit) || 24), 60);
   const off = Math.max(0, Number(offset) || 0);
 
-  const hits = [];
-  for (const b of SEED_SNAPSHOT.brands) {
+  const all = curatedSeedBrands();
+  const candidates = [];
+  for (const b of all) {
     if (cat && b.category !== cat) continue;
-    if (tr && b.trend !== tr) continue;
     if (q) {
       const inName = b.name.toLowerCase().includes(q);
       const inAlias = !inName && (b.aliases ?? []).some((a) => String(a).toLowerCase().includes(q));
-      const inCat = !inName && !inAlias && (SEED_SNAPSHOT.categories[b.category]?.label || "").toLowerCase().includes(q);
+      const inCat = !inName && !inAlias && (b.categoryLabel || "").toLowerCase().includes(q);
       if (!inName && !inAlias && !inCat) continue;
     }
-    hits.push(b);
+    candidates.push(b);
   }
 
+  // 먼저 후보 슬라이스를 뽑기 전·후에 D1 캐시된 실시간 추세를 맞춰 목록-상세 불일치 방지
+  const sliceIds = candidates.slice(0, Math.min(candidates.length, 60)).map((b) => b.id);
+  const cachedMap = await getCachedBrandSignalsBatch(env, sliceIds, SEED_SNAPSHOT.week);
+
+  const filtered = tr
+    ? candidates.filter((b) => {
+        const sig = cachedMap.get(b.id);
+        const eff = sig ? sig.trend : b.trend;
+        const key = eff && PLAIN_TREND[eff] ? eff : "NONE";
+        return key === tr;
+      })
+    : candidates;
+
+  const items = filtered.slice(off, off + lim).map((b) => toPublicItem(b, cachedMap.get(b.id) ?? null));
+  const unlisted_matches =
+    q && items.length === 0
+      ? findUnlistedKnown(q).map((u) => ({
+          name: u.name,
+          category_label: u.categoryLabel,
+          domain: u.domain,
+          reason: "아직 GenRank 측정 분야에 등록되지 않은 브랜드예요. 내 AI 비서에게 바로 확인을 부탁할 수 있어요.",
+        }))
+      : [];
+
   return {
-    items: hits.slice(off, off + lim).map(toPublicItem),
-    has_more: off + lim < hits.length,
+    items,
+    unlisted_matches,
+    has_more: off + lim < filtered.length,
     week: SEED_SNAPSHOT.week,
     source: SOURCE,
   };
 }
 
 export async function inspectBrand(env, entityId) {
-  const seed = byId.get(entityId);
+  const seed = curatedBrandById(entityId);
   if (!seed) return null;
 
   const adapter = createGenRankAdapter(env);
@@ -95,15 +130,26 @@ export async function inspectBrand(env, entityId) {
     signal = map.get(entityId) ?? null;
   }
 
-  const publicBase = toPublicItem(seed);
-  // observedAis는 내부 판단 전용이므로 절대 외부 응답에 포함하지 않는다.
-  const summary = plainBrandSummary(signal, { week: adapter.week, dataMode: adapter.mode });
+  const publicBase = toPublicItem(seed, signal);
+  const intentOverride = Object.prototype.hasOwnProperty.call(INTENT_DISPLAY_OVERRIDES, entityId)
+    ? INTENT_DISPLAY_OVERRIDES[entityId]
+    : null;
+  const summary = plainBrandSummary(signal, {
+    week: adapter.week,
+    dataMode: adapter.mode,
+    domain: seed.domain,
+    intentOverride,
+  });
+
   return {
     ...publicBase,
     data_mode: adapter.mode,
     cached,
     scope: signal?.scope ?? null,
-    trend: signal?.trend ?? seed.trend ?? null,
+    trend: summary.trend_key === "NONE" ? null : summary.trend_key,
+    trend_key: summary.trend_key,
+    trend_short: summary.trend_short,
+    trend_tone: summary.trend_tone,
     national: signal?.national ?? null,
     has_local_stores: Array.isArray(signal?.localStores) && signal.localStores.length > 0,
     summary,

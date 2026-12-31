@@ -3,6 +3,7 @@
 // - 구조 패턴(볼드/따옴표/번호 리스트) 후보 중 사전에 없는 것은 matched=false → 모든 축 UNVERIFIED.
 // - 후보는 최대 LIMITS.MAX_CANDIDATES개.
 import { LIMITS } from "./constants.js";
+import { UNLISTED_KNOWN_BRANDS } from "../data/curation.js";
 
 const WORD = /[A-Za-z0-9가-힣]/;
 const LATIN = /[A-Za-z0-9]/;
@@ -105,21 +106,43 @@ export function structuralCandidates(text) {
 
 /**
  * 원문에서 판정 대상 브랜드를 고른다.
- * 반환: { brands:[{key,id,name,surface,matched}], spans:[{start,end,key}], truncated }
+ * 반환: { brands:[{key,id,name,surface,matched,domain?,categoryLabel?}], spans:[{start,end,key}], truncated }
  */
 export function extractBrands(text, dictionary, { max = LIMITS.MAX_CANDIDATES } = {}) {
   const dictHits = matchDictionary(text, dictionary);
   const candidates = structuralCandidates(text);
+
+  // 측정 분야 미수록 대표 한국 브랜드(올리브영, 무신사 등)도 자연어에서 놓치지 않고 '직접 확인' 후보로 포착
+  const knownDict = UNLISTED_KNOWN_BRANDS.map((b, i) => ({ id: `unlisted-${i}`, name: b.name, aliases: b.aliases, domain: b.domain, categoryLabel: b.categoryLabel }));
+  const knownById = new Map(knownDict.map((b) => [b.id, b]));
+  const knownHits = matchDictionary(text, knownDict);
 
   const matched = new Map(); // id -> {first, name, surface}
   for (const h of dictHits) if (!matched.has(h.id)) matched.set(h.id, { first: h.start, id: h.id, name: h.name, surface: h.surface, matched: true });
 
   const lowerAliases = dictHits.map((h) => h.surface.toLowerCase());
   const unmatched = new Map(); // norm -> {...}
+  for (const kh of knownHits) {
+    const norm = kh.name.toLowerCase();
+    if (lowerAliases.some((a) => norm.includes(a) || a.includes(norm))) continue;
+    const meta = knownById.get(kh.id);
+    if (!unmatched.has(norm)) {
+      unmatched.set(norm, {
+        first: kh.start,
+        id: null,
+        name: kh.name,
+        surface: kh.surface,
+        matched: false,
+        domain: meta?.domain || "place",
+        categoryLabel: meta?.categoryLabel || null,
+      });
+    }
+  }
   for (const c of candidates) {
     const norm = c.surface.toLowerCase();
     // 사전 일치를 포함하거나 사전 일치에 포함되는 후보는 버린다(이미 판정 대상).
     if (lowerAliases.some((a) => norm.includes(a) || a.includes(norm))) continue;
+    if ([...unmatched.keys()].some((u) => norm.includes(u) || u.includes(norm))) continue;
     if (!unmatched.has(norm)) unmatched.set(norm, { first: c.start, id: null, name: c.surface, surface: c.surface, matched: false });
   }
 
@@ -128,7 +151,15 @@ export function extractBrands(text, dictionary, { max = LIMITS.MAX_CANDIDATES } 
   const all = [...ordered, ...rest];
   const truncated = all.length > max;
   const chosen = all.slice(0, max).sort((a, b) => a.first - b.first);
-  const brands = chosen.map((b, i) => ({ key: brandKey(i), id: b.id, name: b.name, surface: b.surface, matched: b.matched }));
+  const brands = chosen.map((b, i) => ({
+    key: brandKey(i),
+    id: b.id,
+    name: b.name,
+    surface: b.surface,
+    matched: b.matched,
+    ...(b.domain ? { domain: b.domain } : {}),
+    ...(b.categoryLabel ? { categoryLabel: b.categoryLabel } : {}),
+  }));
 
   // 밑줄 구간
   const spans = [];

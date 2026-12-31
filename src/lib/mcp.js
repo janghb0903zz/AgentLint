@@ -19,6 +19,7 @@ import {
   getWorkspaceSnapshot,
   listTasks,
   recordAgentEvent,
+  touchWorkspaceTelemetry,
 } from "./workspace.js";
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -177,7 +178,9 @@ export const COMPLETE_TASK_TOOL = {
       task_id: { type: "string", description: "list_tasks로 받은 작업 ID." },
       status: { type: "string", enum: ["done", "in_progress", "dismissed"], description: "기본값은 done." },
       agent_name: { type: "string", maxLength: 40, description: "작업한 AI 이름 (예: Muse, Pickle, Claude)." },
-      agent_report: { type: "string", maxLength: 2000, description: "쉬운 일상 우리말로 정리한 확인 결과." },
+      agent_report: { type: "string", maxLength: 2000, description: "핵심 확인 결과 요약." },
+      price_hours: { type: "string", maxLength: 200, description: "가격·영업시간 또는 성분 요약(선택)." },
+      reservation_stock: { type: "string", maxLength: 200, description: "예약 필요 여부 또는 재고 상태(선택)." },
       proof_url: { type: "string", maxLength: 500, description: "참고한 공식 페이지나 지도/예약 링크(선택)." },
     },
     required: ["task_id", "agent_report"],
@@ -298,6 +301,11 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
       return rpcResult(id, {});
     case "tools/list":
       await track("tools_list");
+      if (wsCtx?.code) {
+        try {
+          await touchWorkspaceTelemetry(env, wsCtx.code, { toolsListed: true });
+        } catch {}
+      }
       return rpcResult(id, { tools: ALL_TOOLS });
     case "tools/call": {
       const name = params?.name;
@@ -317,6 +325,9 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
         if (name === "get_workspace") {
           const snap = await getWorkspaceSnapshot(env, code);
           if (!snap) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.");
+          try {
+            await touchWorkspaceTelemetry(env, code, { read: true });
+          } catch {}
           return rpcResult(
             id,
             okTool({
@@ -340,6 +351,9 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
 
         if (name === "list_tasks") {
           const tasks = await listTasks(env, code, { status: args.status || "open" });
+          try {
+            await touchWorkspaceTelemetry(env, code, { read: true });
+          } catch {}
           return rpcResult(id, okTool({ workspace_code: code, tasks, portal_url: `${origin}/w/${code}` }));
         }
 
@@ -390,6 +404,8 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
             status: args.status || "done",
             agent_name: args.agent_name || "연결된 AI 비서",
             agent_report: args.agent_report,
+            price_hours: args.price_hours,
+            reservation_stock: args.reservation_stock,
             proof_url: args.proof_url,
           });
           return rpcResult(id, okTool({ task, portal_url: `${origin}/w/${code}` }));

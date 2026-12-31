@@ -1,4 +1,4 @@
-// 영속 워크스페이스 저장소 ("내 수첩 · 계획 보드 · AI 비서 작업함 · 브랜드 캐시").
+// 영속 워크스페이스 저장소 ("내 계획 수첩 · 브랜드 메모 · AI 비서 작업함 · 브랜드 캐시").
 // env.DB(Cloudflare D1)가 있으면 D1을 쓰고, 로컬 테스트·개발 등 env.DB가 없으면 인메모리로 동일하게 동작한다.
 import { SAMPLES } from "../data/samples.js";
 import { InputError } from "./guard.js";
@@ -9,6 +9,7 @@ import { newId, saveResult } from "./store.js";
 const CODE_RE = /^[a-z]{8,20}$/;
 const KEY_RE = /^[a-z0-9]{16,64}$/;
 const PLAN_STATUSES = new Set(["draft", "needs_review", "agent_working", "approved"]);
+const PLAN_KINDS = new Set(["plan", "memo"]);
 const TASK_STATUSES = new Set(["pending", "in_progress", "done", "dismissed"]);
 const TASK_KINDS = new Set(["check", "verify_open", "revise", "compare", "custom"]);
 const AGENTS = new Set(["pickle", "muse", "claude", "cursor", "other"]);
@@ -104,7 +105,7 @@ function safeParse(str, fallback = null) {
   }
 }
 
-// ---- 내부 로우 접근 (D1 / 인메모리 공통) -----------------------------------
+// ---- 내부 로우 접근 -------------------------------------------------------
 async function getWorkspaceRow(env, code) {
   if (!isValidWorkspaceCode(code)) return null;
   if (env?.DB) {
@@ -115,10 +116,44 @@ async function getWorkspaceRow(env, code) {
 
 export async function authorizeWorkspace(env, code, agentKey) {
   const ws = await getWorkspaceRow(env, code);
-  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "수첩(워크스페이스)을 찾을 수 없습니다.", 404);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404);
   const ok = await verifyAgentKey(agentKey, ws.agent_key_hash);
-  if (!ok) throw new InputError("UNAUTHORIZED", "이 수첩을 수정할 수 있는 열쇠(키)가 맞지 않습니다.", 401);
+  if (!ok) throw new InputError("UNAUTHORIZED", "이 수첩을 수정할 수 있는 전용 키가 맞지 않습니다. 키가 재발급되었거나 잘못된 주소일 수 있어요.", 401);
   return ws;
+}
+
+export async function touchWorkspaceTelemetry(env, code, { toolsListed = false, read = false, agentName = "" } = {}) {
+  const at = nowIso();
+  const safeName = cleanStr(agentName, 40);
+  if (env?.DB) {
+    const sets = ["updated_at = ?1"];
+    const binds = [at];
+    let idx = 2;
+    if (toolsListed) {
+      sets.push(`last_tools_list_at = ?${idx++}`);
+      binds.push(at);
+    }
+    if (read) {
+      sets.push(`last_read_at = ?${idx++}`);
+      binds.push(at);
+    }
+    if (safeName) {
+      sets.push(`last_agent_name = ?${idx++}`, `last_agent_at = ?${idx++}`);
+      binds.push(safeName, at);
+    }
+    binds.push(code);
+    await env.DB.prepare(`UPDATE workspaces SET ${sets.join(", ")} WHERE code = ?${idx}`).bind(...binds).run();
+    return;
+  }
+  const ws = mem.workspaces.get(code);
+  if (!ws) return;
+  ws.updated_at = at;
+  if (toolsListed) ws.last_tools_list_at = at;
+  if (read) ws.last_read_at = at;
+  if (safeName) {
+    ws.last_agent_name = safeName;
+    ws.last_agent_at = at;
+  }
 }
 
 export async function recordAgentEvent(env, code, { agent_name = "내 AI 비서", event_type = "connected", summary = "", meta = {} } = {}) {
@@ -149,7 +184,7 @@ export async function recordAgentEvent(env, code, { agent_name = "내 AI 비서"
   return ev;
 }
 
-// ---- 워크스페이스 생성 · 조회 · 수정 ---------------------------------------
+// ---- 워크스페이스 생성 · 조회 · 수정 · 키 재발급 --------------------------
 export async function createWorkspace(env, { title = "내 계획 수첩", preferred_agent = "pickle", seedDemo = true, origin = "" } = {}) {
   const code = makeWorkspaceCode();
   const agent_key = makeAgentKey();
@@ -165,6 +200,8 @@ export async function createWorkspace(env, { title = "내 계획 수첩", prefer
     preferred_agent: safeAgent,
     last_agent_name: null,
     last_agent_at: null,
+    last_tools_list_at: null,
+    last_read_at: null,
     created_at: at,
     updated_at: at,
   };
@@ -187,13 +224,14 @@ export async function createWorkspace(env, { title = "내 계획 수첩", prefer
       env,
       code,
       {
-        title: "예시 · 이번 주말 성수 데이트 코스",
+        title: `예시 · ${sample1.title}`,
         text: sample1.text,
         purpose: sample1.purpose,
         region: sample1.region,
         author_ai: sample1.author_ai,
         forceSample: true,
         isSample: true,
+        sampleKey: "sample-seongsu-date",
       },
       { origin }
     );
@@ -202,43 +240,48 @@ export async function createWorkspace(env, { title = "내 계획 수첩", prefer
       env,
       code,
       {
-        title: "예시 · 부모님 선물 영양제 정리",
+        title: `예시 · ${sample2.title}`,
         text: sample2.text,
         purpose: sample2.purpose,
         region: sample2.region,
         author_ai: sample2.author_ai,
         forceSample: true,
         isSample: true,
+        sampleKey: "sample-parents-supplement",
       },
       { origin }
     );
-    // 첫 방문자가 바로 "내 AI 비서한테 부탁한 일" 흐름을 체감할 수 있는 예시 부탁 2건
     const warnBrand = p1.result.brands.find((b) => b.status === "WARN");
     const unvBrand = p1.result.brands.find((b) => b.status === "UNVERIFIED");
     if (warnBrand) {
       const sug = plainTaskSuggestion(warnBrand, p1.result.checks, { purpose: sample1.purpose, region: sample1.region });
-      await createTask(env, code, {
-        plan_id: p1.id,
-        brand_name: warnBrand.name,
-        kind: sug.kind,
-        title: sug.title,
-        instruction: sug.instruction,
-      });
+      await createTask(env, code, { plan_id: p1.id, brand_name: warnBrand.name, kind: sug.kind, title: sug.title, instruction: sug.instruction });
     }
     if (unvBrand) {
       const sug = plainTaskSuggestion(unvBrand, p1.result.checks, { purpose: sample1.purpose, region: sample1.region });
-      await createTask(env, code, {
-        plan_id: p1.id,
-        brand_name: unvBrand.name,
-        kind: sug.kind,
-        title: sug.title,
-        instruction: sug.instruction,
-      });
+      await createTask(env, code, { plan_id: p1.id, brand_name: unvBrand.name, kind: sug.kind, title: sug.title, instruction: sug.instruction });
     }
   }
 
   const snapshot = await getWorkspaceSnapshot(env, code);
   return { ...snapshot, agent_key };
+}
+
+export async function rotateWorkspaceKey(env, code) {
+  const ws = await getWorkspaceRow(env, code);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404);
+  const agent_key = makeAgentKey();
+  const agent_key_hash = await hashKey(agent_key);
+  const at = nowIso();
+  if (env?.DB) {
+    await env.DB.prepare("UPDATE workspaces SET agent_key_hash = ?1, updated_at = ?2 WHERE code = ?3")
+      .bind(agent_key_hash, at, code)
+      .run();
+  } else {
+    ws.agent_key_hash = agent_key_hash;
+    ws.updated_at = at;
+  }
+  return { agent_key, rotated_at: at };
 }
 
 export async function updateWorkspace(env, code, { title, preferred_agent } = {}) {
@@ -262,6 +305,8 @@ export async function updateWorkspace(env, code, { title, preferred_agent } = {}
     preferred_agent: nextAgent,
     last_agent_name: ws.last_agent_name,
     last_agent_at: ws.last_agent_at,
+    last_tools_list_at: ws.last_tools_list_at ?? null,
+    last_read_at: ws.last_read_at ?? null,
     updated_at: at,
   };
 }
@@ -272,6 +317,7 @@ function serializePlan(row) {
     id: row.id,
     ws_code: row.ws_code,
     title: row.title,
+    kind: PLAN_KINDS.has(row.kind) ? row.kind : "plan",
     status: row.status,
     purpose: row.purpose,
     region: row.region,
@@ -279,9 +325,30 @@ function serializePlan(row) {
     plan_text: row.plan_text,
     revision: Number(row.revision || 1),
     is_sample: Boolean(row.is_sample),
+    sample_key: result?.sample_key || "",
     result,
     created_at: row.created_at,
     updated_at: row.updated_at,
+  };
+}
+
+function serializeTask(t) {
+  const meta = typeof t.report_meta_json === "string" ? safeParse(t.report_meta_json, {}) : t.report_meta_json ?? {};
+  return {
+    id: t.id,
+    ws_code: t.ws_code,
+    plan_id: t.plan_id,
+    brand_name: t.brand_name,
+    kind: t.kind,
+    title: t.title,
+    instruction: t.instruction,
+    status: t.status,
+    assigned_agent: t.assigned_agent,
+    agent_report: t.agent_report,
+    proof_url: t.proof_url,
+    report_meta: meta && typeof meta === "object" ? meta : {},
+    created_at: t.created_at,
+    updated_at: t.updated_at,
   };
 }
 
@@ -295,7 +362,7 @@ export async function getWorkspaceSnapshot(env, code) {
 
   if (env?.DB) {
     const [p, t, e] = await env.DB.batch([
-      env.DB.prepare("SELECT * FROM plans WHERE ws_code = ?1 ORDER BY updated_at DESC LIMIT 30").bind(code),
+      env.DB.prepare("SELECT * FROM plans WHERE ws_code = ?1 ORDER BY updated_at DESC LIMIT 40").bind(code),
       env.DB.prepare("SELECT * FROM tasks WHERE ws_code = ?1 ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'pending' THEN 1 WHEN 'done' THEN 2 ELSE 3 END, updated_at DESC LIMIT 60").bind(code),
       env.DB.prepare("SELECT * FROM agent_events WHERE ws_code = ?1 ORDER BY created_at DESC LIMIT 20").bind(code),
     ]);
@@ -310,21 +377,7 @@ export async function getWorkspaceSnapshot(env, code) {
   }
 
   const plans = planRows.map(serializePlan);
-  const tasks = taskRows.map((t) => ({
-    id: t.id,
-    ws_code: t.ws_code,
-    plan_id: t.plan_id,
-    brand_name: t.brand_name,
-    kind: t.kind,
-    title: t.title,
-    instruction: t.instruction,
-    status: t.status,
-    assigned_agent: t.assigned_agent,
-    agent_report: t.agent_report,
-    proof_url: t.proof_url,
-    created_at: t.created_at,
-    updated_at: t.updated_at,
-  }));
+  const tasks = taskRows.map(serializeTask);
   const events = eventRows.map((e) => ({
     id: e.id,
     agent_name: e.agent_name,
@@ -341,6 +394,8 @@ export async function getWorkspaceSnapshot(env, code) {
       preferred_agent: ws.preferred_agent,
       last_agent_name: ws.last_agent_name,
       last_agent_at: ws.last_agent_at,
+      last_tools_list_at: ws.last_tools_list_at ?? null,
+      last_read_at: ws.last_read_at ?? null,
       created_at: ws.created_at,
       updated_at: ws.updated_at,
     },
@@ -348,7 +403,8 @@ export async function getWorkspaceSnapshot(env, code) {
     tasks,
     events,
     counts: {
-      plans: plans.length,
+      plans: plans.filter((p) => p.kind !== "memo").length,
+      memos: plans.filter((p) => p.kind === "memo").length,
       pending_tasks: tasks.filter((t) => t.status === "pending" || t.status === "in_progress").length,
       done_tasks: tasks.filter((t) => t.status === "done").length,
       needs_review: plans.filter((p) => p.status === "needs_review").length,
@@ -356,11 +412,29 @@ export async function getWorkspaceSnapshot(env, code) {
   };
 }
 
-// ---- 계획 생성 · 수정 · 상태 변경 · 삭제 ----------------------------------
+// ---- 계획 생성 · 수정 · 예시 중복 방지 · 브랜드 편입 ----------------------
+export async function findExistingSamplePlan(env, code, sampleKey) {
+  if (!sampleKey) return null;
+  const snap = await getWorkspaceSnapshot(env, code);
+  if (!snap) return null;
+  const sample = SAMPLES[sampleKey];
+  if (!sample) return null;
+  const sampleText = sample.text.trim();
+  const sampleWords = sample.title.split(/\s+/).filter(Boolean);
+  return (
+    snap.plans.find(
+      (p) =>
+        p.sample_key === sampleKey ||
+        (p.plan_text && p.plan_text.trim() === sampleText) ||
+        (p.is_sample && sampleWords.length > 0 && sampleWords.every((w) => p.title.includes(w)))
+    ) ?? null
+  );
+}
+
 export async function createOrUpdatePlan(
   env,
   code,
-  { id, title, text = "", items, purpose = "", region = "", author_ai = "unknown", forceSample = false, isSample = false, agent_name = "" } = {},
+  { id, title, kind = "plan", text = "", items, purpose = "", region = "", author_ai = "unknown", forceSample = false, isSample = false, sampleKey = "", agent_name = "" } = {},
   { origin = "" } = {}
 ) {
   const ws = await getWorkspaceRow(env, code);
@@ -369,7 +443,7 @@ export async function createOrUpdatePlan(
   const hasText = typeof text === "string" && text.trim().length > 0;
   const hasItems = Array.isArray(items) && items.length > 0;
   if (!hasText && !hasItems) {
-    throw new InputError("TEXT_REQUIRED", "검수할 계획 내용이나 브랜드 목록을 넣어 주세요.");
+    throw new InputError("TEXT_REQUIRED", "확인할 계획 글이나 브랜드 이름을 넣어 주세요.");
   }
 
   let existing = null;
@@ -386,11 +460,13 @@ export async function createOrUpdatePlan(
     { text: hasText ? text.trim() : "", items, purpose, author_ai, region },
     { env, origin, id: planId, forceSample, includeSegments: hasText }
   );
+  if (sampleKey) result.sample_key = sampleKey;
   await saveResult(env, result.id, toSharedSummary(result));
 
   const at = nowIso();
   const revision = existing ? Number(existing.revision || 1) + 1 : 1;
-  const safeTitle = cleanStr(title, 80) || existing?.title || derivePlanTitle(text, result.brands[0]?.name ? `${result.brands[0].name} 포함 계획` : "새 계획");
+  const safeKind = PLAN_KINDS.has(kind) ? kind : existing?.kind || "plan";
+  const safeTitle = cleanStr(title, 80) || existing?.title || derivePlanTitle(text, result.brands[0]?.name ? `${result.brands[0].name} 확인` : "새 계획");
   const status = result.next_action === "PROCEED" ? "approved" : "needs_review";
   const resultJson = JSON.stringify(result);
   const storedText = hasText ? text.trim().slice(0, 4000) : existing?.plan_text || "";
@@ -399,6 +475,7 @@ export async function createOrUpdatePlan(
     id: planId,
     ws_code: code,
     title: safeTitle,
+    kind: safeKind,
     status,
     purpose: result.input.purpose || "",
     region: result.input.region || "",
@@ -414,13 +491,14 @@ export async function createOrUpdatePlan(
   if (env?.DB) {
     await env.DB.prepare(
       `INSERT OR REPLACE INTO plans
-       (id, ws_code, title, status, purpose, region, author_ai, plan_text, result_json, revision, is_sample, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)`
+       (id, ws_code, title, kind, status, purpose, region, author_ai, plan_text, result_json, revision, is_sample, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`
     )
       .bind(
         row.id,
         row.ws_code,
         row.title,
+        row.kind,
         row.status,
         row.purpose,
         row.region,
@@ -453,6 +531,44 @@ export async function createOrUpdatePlan(
   return serializePlan(row);
 }
 
+/** 브랜드 탐색기에서 기존 계획에 브랜드 1곳 추가(비파괴 편입) */
+export async function appendBrandToPlan(env, code, planId, { brand_name }, { origin = "" } = {}) {
+  const safeBrand = cleanStr(brand_name, 50);
+  if (!safeBrand) throw new InputError("BRAND_REQUIRED", "추가할 브랜드 이름을 알려 주세요.");
+  let existing = null;
+  if (env?.DB) {
+    existing = await env.DB.prepare("SELECT * FROM plans WHERE id = ?1 AND ws_code = ?2").bind(planId, code).first();
+  } else {
+    existing = (mem.plans.get(code) ?? []).find((p) => p.id === planId) ?? null;
+  }
+  if (!existing) throw new InputError("NOT_FOUND", "계획을 찾을 수 없습니다.", 404);
+  const parsed = serializePlan(existing);
+  const curBrands = (parsed.result?.brands ?? []).map((b) => b.name);
+  if (curBrands.some((n) => n.toLowerCase() === safeBrand.toLowerCase())) {
+    return { plan: parsed, already_present: true };
+  }
+  const baseText = parsed.plan_text ? `${parsed.plan_text}\n- "${safeBrand}" 추가 검토` : "";
+  const items = baseText ? undefined : [...curBrands, safeBrand].map((brand) => ({ brand }));
+  const updated = await createOrUpdatePlan(
+    env,
+    code,
+    {
+      id: parsed.id,
+      title: parsed.title,
+      kind: parsed.kind,
+      text: baseText,
+      items,
+      purpose: parsed.purpose,
+      region: parsed.region,
+      author_ai: parsed.author_ai,
+      forceSample: false,
+      isSample: false,
+    },
+    { origin }
+  );
+  return { plan: updated, already_present: false };
+}
+
 export async function updatePlanStatus(env, code, planId, status) {
   if (!PLAN_STATUSES.has(status)) throw new InputError("INVALID_STATUS", "올바르지 않은 상태입니다.");
   const at = nowIso();
@@ -483,7 +599,7 @@ export async function deletePlan(env, code, planId) {
   return { ok: true };
 }
 
-// ---- AI 비서 작업 큐 (Tasks) ----------------------------------------------
+// ---- AI 비서 작업 큐 (Tasks + 구조화 보고 필드) ---------------------------
 export async function createTask(
   env,
   code,
@@ -512,6 +628,7 @@ export async function createTask(
     assigned_agent: safeAgent,
     agent_report: "",
     proof_url: "",
+    report_meta_json: "{}",
     created_at: at,
     updated_at: at,
   };
@@ -520,8 +637,8 @@ export async function createTask(
     const stmts = [
       env.DB.prepare(
         `INSERT INTO tasks
-         (id, ws_code, plan_id, brand_name, kind, title, instruction, status, assigned_agent, agent_report, proof_url, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)`
+         (id, ws_code, plan_id, brand_name, kind, title, instruction, status, assigned_agent, agent_report, proof_url, report_meta_json, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`
       ).bind(
         row.id,
         row.ws_code,
@@ -534,6 +651,7 @@ export async function createTask(
         row.assigned_agent,
         row.agent_report,
         row.proof_url,
+        row.report_meta_json,
         row.created_at,
         row.updated_at
       ),
@@ -554,7 +672,7 @@ export async function createTask(
       }
     }
   }
-  return row;
+  return serializeTask(row);
 }
 
 export async function listTasks(env, code, { status = "" } = {}) {
@@ -569,22 +687,28 @@ export async function completeTask(
   env,
   code,
   taskId,
-  { status = "done", agent_name = "내 AI 비서", agent_report = "", proof_url = "" } = {}
+  { status = "done", agent_name = "내 AI 비서", agent_report = "", proof_url = "", price_hours = "", reservation_stock = "" } = {}
 ) {
   const safeStatus = TASK_STATUSES.has(status) ? status : "done";
   const safeReport = cleanStr(agent_report, 2000);
   const safeProof = cleanUrl(proof_url);
   const safeAgent = cleanStr(agent_name, 40) || "내 AI 비서";
   const at = nowIso();
+  const reportMeta = {
+    price_hours: cleanStr(price_hours, 200),
+    reservation_stock: cleanStr(reservation_stock, 200),
+    checked_at: at,
+  };
+  const metaJson = JSON.stringify(reportMeta);
 
   let row;
   if (env?.DB) {
     const cur = await env.DB.prepare("SELECT * FROM tasks WHERE id = ?1 AND ws_code = ?2").bind(taskId, code).first();
     if (!cur) throw new InputError("TASK_NOT_FOUND", "부탁한 일을 찾을 수 없습니다.", 404);
     await env.DB.prepare(
-      "UPDATE tasks SET status = ?1, assigned_agent = ?2, agent_report = ?3, proof_url = ?4, updated_at = ?5 WHERE id = ?6 AND ws_code = ?7"
+      "UPDATE tasks SET status = ?1, assigned_agent = ?2, agent_report = ?3, proof_url = ?4, report_meta_json = ?5, updated_at = ?6 WHERE id = ?7 AND ws_code = ?8"
     )
-      .bind(safeStatus, safeAgent, safeReport || cur.agent_report, safeProof || cur.proof_url, at, taskId, code)
+      .bind(safeStatus, safeAgent, safeReport || cur.agent_report, safeProof || cur.proof_url, metaJson, at, taskId, code)
       .run();
     row = await env.DB.prepare("SELECT * FROM tasks WHERE id = ?1 AND ws_code = ?2").bind(taskId, code).first();
   } else {
@@ -595,6 +719,7 @@ export async function completeTask(
     row.assigned_agent = safeAgent;
     if (safeReport) row.agent_report = safeReport;
     if (safeProof) row.proof_url = safeProof;
+    row.report_meta_json = metaJson;
     row.updated_at = at;
   }
 
@@ -606,7 +731,7 @@ export async function completeTask(
       meta: { task_id: taskId, brand_name: row.brand_name },
     });
   }
-  return row;
+  return serializeTask(row);
 }
 
 export async function deleteTask(env, code, taskId) {
@@ -618,7 +743,7 @@ export async function deleteTask(env, code, taskId) {
   return { ok: true };
 }
 
-// ---- GenRank 브랜드 신호 D1 캐시 (쿼터 절약 + 빠른 탐색) -------------------
+// ---- GenRank 브랜드 신호 D1 캐시 (쿼터 절약 + 목록/상세 배지 동기화) -----
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export async function getCachedBrandSignal(env, entityId, week) {
@@ -640,17 +765,41 @@ export async function getCachedBrandSignal(env, entityId, week) {
   return hit.signal;
 }
 
+export async function getCachedBrandSignalsBatch(env, entityIds, week) {
+  const out = new Map();
+  const ids = [...new Set((entityIds ?? []).filter(Boolean))].slice(0, 60);
+  if (!ids.length) return out;
+  const now = Date.now();
+  if (env?.DB) {
+    try {
+      const qs = ids.map((_, i) => `?${i + 1}`).join(",");
+      const rows = (await env.DB.prepare(`SELECT entity_id, week, signal_json, fetched_at FROM brand_cache WHERE entity_id IN (${qs})`).bind(...ids).all()).results ?? [];
+      for (const r of rows) {
+        if (week && r.week !== week) continue;
+        if (now - Date.parse(r.fetched_at) > CACHE_TTL_MS) continue;
+        const sig = safeParse(r.signal_json, null);
+        if (sig) out.set(r.entity_id, sig);
+      }
+    } catch {}
+    return out;
+  }
+  for (const id of ids) {
+    const hit = mem.brandCache.get(id);
+    if (!hit || (week && hit.week !== week) || now - hit.at > CACHE_TTL_MS) continue;
+    out.set(id, hit.signal);
+  }
+  return out;
+}
+
 export async function setCachedBrandSignal(env, entityId, week, signal) {
   if (!entityId || !signal) return;
   const at = nowIso();
   if (env?.DB) {
     try {
-      await env.DB.prepare("INSERT OR REPLACE INTO brand_cache (entity_id, week, signal_json, fetched_at) VALUES (?1, ?2, ?3, ?4)")
-        .bind(entityId, week || "", JSON.stringify(signal), at)
+      await env.DB.prepare("INSERT OR REPLACE INTO brand_cache (entity_id, week, signal_json, fetched_at, category) VALUES (?1, ?2, ?3, ?4, ?5)")
+        .bind(entityId, week || "", JSON.stringify(signal), at, signal.category || "")
         .run();
-    } catch {
-      // 캐시 실패는 본 요청을 막지 않는다.
-    }
+    } catch {}
     return;
   }
   mem.brandCache.set(entityId, { week: week || "", signal, at: Date.now() });

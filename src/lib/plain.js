@@ -1,5 +1,5 @@
-// 50대 어른도 한눈에 이해하는 쉬운 우리말 변환 도우미.
-// 기술·업무 용어(OBSERVATION_SCOPE, REVISE, MCP, JSON 등) 대신 일상 표현만 쓴다.
+// 50대 어른도 한눈에 이해하는 쉬운 우리말 변환 도우미 (카테고리 도메인별 분기 지원).
+// place(매장·식당·카페) / product(영양제·상품·선물) / service(서비스)에 맞춰 어색한 표현을 제거한다.
 // 원천 순위·점수 숫자는 절대 넣지 않는다.
 import { PURPOSES, REGIONS, SOURCE } from "./constants.js";
 
@@ -12,17 +12,17 @@ export const PLAIN_STATUS = Object.freeze({
 export const PLAIN_NEXT_ACTION = Object.freeze({
   PROCEED: {
     headline: "이대로 진행해도 괜찮아 보여요",
-    sub: "출발 전에 영업시간과 예약 가능 여부만 가볍게 확인하세요.",
+    sub: "실행 전에 최신 가격·영업 정보만 가볍게 확인해 보세요.",
     tone: "pass",
   },
   REVISE: {
     headline: "가기 전에 몇 군데만 다시 확인해 보세요",
-    sub: "내 AI 비서에게 아래 확인 부탁을 보내면 대신 알아보고 정리해 줍니다.",
+    sub: "각 항목의 '단건 부탁 복사'나 'AI 비서에게 부탁'으로 바로 확인을 맡길 수 있어요.",
     tone: "warn",
   },
   ASK_USER: {
     headline: "기록이 적은 곳이 있어 직접 확인이 필요해요",
-    sub: "기록에 없다고 나쁜 곳은 아니니, 최근 후기나 전화로 한 번 더 확인해 보세요.",
+    sub: "기록에 없다고 나쁜 곳은 아니니, 최근 후기나 공식 안내를 한 번 더 살펴보세요.",
     tone: "unv",
   },
 });
@@ -48,36 +48,32 @@ export const PLAIN_TASK_STATUS = Object.freeze({
   dismissed: { label: "건너뜀", tone: "unv" },
 });
 
-export const PLAIN_TASK_KIND = Object.freeze({
-  check: "자세히 확인하기",
-  verify_open: "영업·예약 확인",
-  revise: "계획 다시 짜기",
-  compare: "비교해 보기",
-  custom: "직접 부탁하기",
-});
-
 export const PLAIN_TREND = Object.freeze({
-  UP: { label: "요즘 더 자주 추천돼요", short: "관심 올라가는 중", tone: "pass" },
-  FLAT: { label: "지난주와 비슷하게 꾸준해요", short: "꾸준히 추천됨", tone: "pass" },
+  UP: { label: "지난주보다 더 자주 추천되고 있어요", short: "관심 올라가는 중", tone: "pass" },
+  FLAT: { label: "지난주와 비슷하게 꾸준히 추천돼요", short: "꾸준히 추천됨", tone: "pass" },
   DOWN: { label: "지난주보다 추천이 조금 줄었어요", short: "추천 조금 줄어듦", tone: "warn" },
+  NONE: { label: "지난주와 비교할 기록이 아직 없어요", short: "기록 준비 중", tone: "unv" },
 });
 
-export function plainCheckText(check, { purpose = "", region = "" } = {}) {
+export function plainCheckText(check, { purpose = "", region = "", domain = "place" } = {}) {
   const pLabel = PURPOSES[purpose] || "고르신";
   const rLabel = REGIONS[region] || "고르신 동네";
+  const isProduct = domain === "product";
+  const isService = domain === "service";
+
   switch (check.reason_code) {
     case "BROAD_OBSERVATION":
-      return "여러 AI에서 골고루 추천하고 있는 곳이에요.";
+      return isProduct ? "여러 AI에서 골고루 추천하고 있는 제품·브랜드예요." : "여러 AI에서 골고루 추천하고 있는 곳이에요.";
     case "NARROW_OBSERVATION":
-      return "일부 AI에서만 주로 추천하고 있어요. 다른 후기도 함께 찾아보는 게 좋아요.";
+      return "일부 AI에서만 주로 추천하고 있어요. 실제 후기와 공식 안내도 함께 살펴보는 게 좋아요.";
     case "NARROW_INCLUDES_AUTHOR":
-      return "이 계획을 짜 준 AI 쪽에서만 유독 자주 추천해요. 다른 후기나 공식 정보로 꼭 교차 확인해 보세요.";
+      return "이 계획을 짜 준 AI 쪽에서만 유독 자주 추천해요. 다른 실제 후기나 공식 정보로 꼭 교차 확인해 보세요.";
     case "INTENT_OBSERVED":
-      return `'${pLabel}' 목적에 잘 맞는 곳으로 추천 기록이 확인됐어요.`;
+      return `'${pLabel}' 목적에 잘 맞는 추천으로 확인됐어요.`;
     case "OTHER_CONTEXT_ONLY":
-      return `좋은 곳일 수 있지만 '${pLabel}' 목적보다는 다른 용도로 주로 추천돼요.`;
+      return `좋은 선택일 수 있지만 '${pLabel}' 목적보다는 다른 용도로 주로 추천돼요.`;
     case "PURPOSE_UNSPECIFIED":
-      return "어떤 목적(데이트·회식·선물 등)인지 고르시면 목적에 맞는지까지 봐 드려요.";
+      return "목적(데이트·선물·회식 등)을 고르시면 용도에 맞는지까지 함께 확인해 드려요.";
     case "NO_INTENT_QUESTIONS":
       return `이 분야에는 '${pLabel}' 목적에 대한 추천 기록이 아직 따로 없어요.`;
     case "NOT_OBSERVED_IN_INTENT":
@@ -87,7 +83,9 @@ export function plainCheckText(check, { purpose = "", region = "" } = {}) {
     case "WEEKLY_STABLE":
       return "지난주와 비슷하게 꾸준히 추천되고 있어요.";
     case "WEEKLY_DECLINE":
-      return "지난주보다 추천이 조금 줄었어요. 최근 영업 상태나 메뉴·가격이 바뀌었는지 확인해 보세요.";
+      if (isProduct) return "지난주보다 추천이 조금 줄었어요. 최근 가격·성분 변경이나 품절, 실제 구매 후기를 확인해 보세요.";
+      if (isService) return "지난주보다 추천이 조금 줄었어요. 최근 요금이나 이용 조건, 실제 이용 후기를 확인해 보세요.";
+      return "지난주보다 추천이 조금 줄었어요. 최근 영업 상태나 가격·구성이 바뀌었는지 확인해 보세요.";
     case "NO_PREV_WEEK":
       return "지난주 기록이 아직 없어 최근 변화를 비교하기 어려워요.";
     case "LOCAL_STORE_MATCHED":
@@ -97,80 +95,102 @@ export function plainCheckText(check, { purpose = "", region = "" } = {}) {
     case "OUT_OF_REGION":
       return `${rLabel} 매장 목록에서는 확인되지 않았어요.`;
     case "NOT_IN_DATA":
-      return "AI 추천 데이터에는 아직 없는 이름이에요. 동네 숨은 맛집·가게일 수 있으니 직접 확인해 보세요.";
+      if (isProduct) return "AI 추천 기록에 아직 등록되지 않은 제품·브랜드예요. 공식 판매처와 최근 구매 후기를 직접 확인해 보세요.";
+      if (isService) return "AI 추천 기록에 아직 등록되지 않은 서비스예요. 공식 안내와 최근 이용 후기를 직접 확인해 보세요.";
+      return "AI 추천 기록에 아직 등록되지 않은 곳이에요. 동네 숨은 가게일 수 있으니 지도와 최근 후기로 직접 확인해 보세요.";
     case "FIELD_UNAVAILABLE":
     default:
-      return "아직 이 항목의 기록을 불러오지 못해 직접 확인이 필요해요.";
+      return "아직 이 항목의 기록이 부족해 직접 확인이 필요해요.";
   }
 }
 
-export function plainTaskSuggestion(brand, checks, { purpose = "", region = "" } = {}) {
-  const rLabel = REGIONS[region] || "해당 지역";
+export function plainTaskSuggestion(brand, checks, { purpose = "", region = "", tone = "concise" } = {}) {
+  const rLabel = REGIONS[region] || "방문할 동네";
   const pLabel = PURPOSES[purpose] || "내 목적";
+  const domain = brand.domain || "place";
+  const isProduct = domain === "product";
   const mine = (checks ?? []).filter((c) => c.brand === brand.name || c.brand_key === brand.key);
   const warns = mine.filter((c) => c.status === "WARN");
+  const suffix =
+    tone === "easy"
+      ? " 누구나 편하게 읽을 수 있게 쉬운 말로 정리하고 출처 링크를 함께 적어 줘."
+      : " 가격·영업시간(또는 성분·재고)·예약 필요 여부·출처 링크·확인 시각을 핵심만 간단히 정리해 줘.";
+
+  if (isProduct) {
+    if (warns.some((c) => c.reason_code === "OTHER_CONTEXT_ONLY")) {
+      return {
+        kind: "check",
+        title: `${brand.name} '${pLabel}' 용도·성분 확인`,
+        instruction: `"${brand.name}"이(가) '${pLabel}' 용도로 적합한지 성분·가격·최근 구매 후기와 공식 판매처를 확인해 줘.${suffix}`,
+      };
+    }
+    return {
+      kind: "check",
+      title: `${brand.name} 가격·성분·구매 후기 확인`,
+      instruction: `"${brand.name}"의 최근 가격, 성분·구성, 품절 여부, 실제 구매 후기와 공식 판매처를 확인해 줘.${suffix}`,
+    };
+  }
+
   if (warns.some((c) => c.reason_code === "WEEKLY_DECLINE")) {
     return {
       kind: "verify_open",
       title: `${brand.name} 최근 영업·후기 확인`,
-      instruction: `"${brand.name}"의 최근 영업 여부, 가격이나 메뉴 변동, 최근 손님 후기에 아쉬운 점이 없는지 확인해서 알기 쉽게 알려줘.`,
+      instruction: `"${brand.name}"의 최근 정상 영업 여부, 가격·구성 변동, 최근 방문 후기에 아쉬운 점이 없는지 확인해 줘.${suffix}`,
     };
   }
   if (warns.some((c) => c.reason_code === "NATIONAL_ONLY")) {
     return {
       kind: "verify_open",
       title: `${brand.name} ${rLabel} 매장 위치·영업시간 확인`,
-      instruction: `"${brand.name}" 매장이 ${rLabel}에 실제로 있는지 주소와 오늘 영업시간, 예약 필요 여부를 확인해 줘.`,
+      instruction: `"${brand.name}" 매장이 ${rLabel}에 실제로 있는지 주소, 영업시간, 예약 필요 여부를 확인해 줘.${suffix}`,
     };
   }
   if (warns.some((c) => c.reason_code === "OTHER_CONTEXT_ONLY")) {
     return {
       kind: "check",
-      title: `${brand.name} '${pLabel}' 목적에 맞는지 확인`,
-      instruction: `"${brand.name}"이(가) '${pLabel}' 용도로 가기에 분위기나 구성이 진짜 잘 맞는지 최근 후기로 확인해 줘. 안 맞으면 어떤 점을 보고 다른 곳을 고르면 좋을지 기준만 알려 줘.`,
-    };
-  }
-  if (warns.length > 0) {
-    return {
-      kind: "check",
-      title: `${brand.name} 실제 후기·공식 정보 교차 확인`,
-      instruction: `"${brand.name}"을(를) 공식 안내와 최근 실제 방문·구매 후기로 교차 확인해서 장단점을 쉽게 정리해 줘.`,
+      title: `${brand.name} '${pLabel}' 목적 적합 여부 확인`,
+      instruction: `"${brand.name}"이(가) '${pLabel}' 용도로 가기에 분위기나 구성이 잘 맞는지 최근 후기로 확인해 줘.${suffix}`,
     };
   }
   return {
     kind: "verify_open",
-    title: `${brand.name} 실제 영업·정보 직접 확인`,
-    instruction: `"${brand.name}"은(는) AI 추천 기록에 아직 없어서 직접 확인이 필요해. 실제로 운영하는 곳인지, 위치·가격·최근 후기를 찾아서 쉽게 알려 줘.`,
+    title: `${brand.name} 영업시간·예약·후기 확인`,
+    instruction: `"${brand.name}"의 위치, 영업시간, 가격대, 예약 필요 여부와 최근 후기를 확인해 줘.${suffix}`,
   };
 }
 
-export function plainBrandSummary(signal, { week = "", dataMode = "seed" } = {}) {
-  const trendInfo = signal?.trend ? PLAIN_TREND[signal.trend] : null;
+export function plainBrandSummary(signal, { week = "", dataMode = "seed", domain = "place", intentOverride = null } = {}) {
+  const trendKey = signal?.trend && PLAIN_TREND[signal.trend] ? signal.trend : "NONE";
+  const trendInfo = PLAIN_TREND[trendKey];
+  const isProduct = domain === "product";
   const scopeText =
     signal?.scope === "BROAD"
-      ? "여러 AI에서 골고루 추천하고 있어요."
+      ? isProduct
+        ? "여러 AI에서 골고루 추천하고 있는 제품·브랜드예요."
+        : "여러 AI에서 골고루 추천하고 있는 곳이에요."
       : signal?.scope === "NARROW"
-        ? "일부 AI에서만 주로 추천하고 있어 다른 후기도 함께 보는 게 좋아요."
+        ? "일부 AI에서만 주로 추천하고 있어 실제 후기도 함께 살펴보는 게 좋아요."
         : dataMode === "live"
           ? "AI별 추천 분포 기록이 아직 충분하지 않아요."
           : "실시간 연결 시 여러 AI 추천 분포까지 바로 확인할 수 있어요.";
 
-  const intentLabels = (signal?.intents?.length ? signal.intents : signal?.intentGroups ?? [])
-    .map((k) => PURPOSES[k])
-    .filter(Boolean);
+  const rawIntents = intentOverride !== null ? intentOverride : signal?.intents?.length ? signal.intents : signal?.intentGroups ?? [];
+  const intentLabels = rawIntents.map((k) => PURPOSES[k]).filter(Boolean);
 
-  const localText =
-    Array.isArray(signal?.localStores) && signal.localStores.length > 0
+  const localText = isProduct
+    ? "온라인 공식 판매처와 오프라인 취급 여부를 구매 전에 함께 확인해 보세요."
+    : Array.isArray(signal?.localStores) && signal.localStores.length > 0
       ? `확인된 지역: ${signal.localStores.map((r) => REGIONS[r] || r).join(", ")}`
       : signal?.national
-        ? "전국 단위로 알려진 브랜드예요. 방문할 동네 매장은 따로 확인해 주세요."
-        : "동네 매장 정보는 방문 전에 지도나 전화로 확인해 주세요.";
+        ? "전국 단위로 알려진 브랜드예요. 방문할 동네 매장은 지도나 전화로 확인해 주세요."
+        : "동네 매장 영업시간과 위치는 방문 전에 지도에서 확인해 주세요.";
 
   return {
     scope_text: scopeText,
-    trend_label: trendInfo?.label || "지난주와 비교할 기록이 아직 없어요",
-    trend_short: trendInfo?.short || "기록 준비 중",
-    trend_tone: trendInfo?.tone || "unv",
+    trend_key: trendKey,
+    trend_label: trendInfo.label,
+    trend_short: trendInfo.short,
+    trend_tone: trendInfo.tone,
     intent_labels: intentLabels,
     local_text: localText,
     week,

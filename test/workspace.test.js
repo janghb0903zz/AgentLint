@@ -195,3 +195,92 @@ test("bidirectional MCP: Muse/Claude reads tasks, submits revised plan, complete
   assert.equal(wsView.result.isError, false);
   assert.ok(wsView.result.structuredContent.plans.some((p) => p.title === "뮤즈가 짠 성수 카페 코스"));
 });
+
+test("v2 audit fixes: natural sentence, sample dedupe, key rotation, append brand, curation, supplement copy", async () => {
+  resetRateLimit();
+  resetWorkspacesMemory();
+  const { plainCheckText } = await import("../src/lib/plain.js");
+  const { SAMPLES } = await import("../src/data/samples.js");
+
+  const created = await (await req("/api/workspaces", { method: "POST", body: {} })).json();
+  const { code } = created.workspace;
+  const oldKey = created.agent_key;
+
+  // 1. 동일 예시 재클릭 시 중복 생성 방지
+  const beforeCount = created.plans.length;
+  const dupRes = await req(`/api/w/${code}/plans`, { method: "POST", key: oldKey, body: { sample: "sample-parents-supplement" } });
+  assert.equal(dupRes.status, 200);
+  const dupBody = await dupRes.json();
+  assert.equal(dupBody.existed, true);
+  const afterSnap = await (await req(`/api/w/${code}`)).json();
+  assert.equal(afterSnap.plans.length, beforeCount);
+
+  // 2. 자연어 문장 통과 + 정관장/스타벅스/올리브영 인식 + 명동 지역 매핑
+  const natRes = await req(`/api/w/${code}/plans`, {
+    method: "POST",
+    key: oldKey,
+    body: { text: "주말에 아내랑 명동 나가서 정관장에서 선물 사고 스타벅스 가서 커피 마신 뒤 올리브영 들러 핸드크림 살 예정" },
+  });
+  assert.equal(natRes.status, 201);
+  const { plan: natPlan } = await natRes.json();
+  assert.equal(natPlan.region, "myeongdong");
+  const names = natPlan.result.brands.map((b) => b.name);
+  assert.ok(names.some((n) => n.includes("정관장")), `정관장 missing: ${names}`);
+  assert.ok(names.includes("스타벅스"), `스타벅스 missing: ${names}`);
+  assert.ok(names.includes("올리브영"), `올리브영 missing: ${names}`);
+  assert.ok(!names.includes("명동"), "명동 must be region, not false brand");
+
+  // 3. 기존 계획에 브랜드 비파괴 편입
+  const appRes = await req(`/api/w/${code}/plans/${natPlan.id}/brands`, {
+    method: "POST",
+    key: oldKey,
+    body: { brand_name: "다이소" },
+  });
+  assert.equal(appRes.status, 200);
+  const appBody = await appRes.json();
+  assert.ok(appBody.plan.result.brands.some((b) => b.name === "다이소"));
+
+  // 4. 부모님 영양제 문구에 식당/매장 표현 0건
+  const supPlan = dupBody.plan;
+  for (const c of supPlan.result.checks) {
+    const b = supPlan.result.brands.find((x) => x.key === c.brand_key);
+    const txt = plainCheckText(c, { purpose: "gift", domain: b?.domain || "product" });
+    assert.ok(!/영업 상태|메뉴|동네 숨은 가게/.test(txt), `wrong domain copy: ${txt}`);
+  }
+
+  // 5. 노이즈 필터링(119, 11번가, 5번가) & 다이소 카테고리 교정 & trend=NONE 필터
+  const n119 = await (await req("/api/brands?q=119")).json();
+  assert.ok(!n119.items.some((x) => x.name === "119"));
+  const daiso = await (await req("/api/brands?q=%EB%8B%A4%EC%9D%B4%EC%86%8C")).json();
+  assert.equal(daiso.items[0]?.category_label, "생활용품·잡화");
+  const noneTrend = await (await req("/api/brands?trend=NONE")).json();
+  assert.ok(noneTrend.items.length > 0 && noneTrend.items.every((x) => x.trend_key === "NONE"));
+
+  // 6. 구조화 보고 필드 저장 확인
+  const t0 = created.tasks[0];
+  const repRes = await req(`/api/w/${code}/tasks/${t0.id}/report`, {
+    method: "POST",
+    key: oldKey,
+    body: {
+      agent_name: "피클",
+      price_hours: "11:00~22:00 / 아메리카노 5천원",
+      reservation_stock: "예약 불필요",
+      agent_report: "정상 영업 중이에요.",
+    },
+  });
+  assert.equal(repRes.status, 200);
+  const { task: repTask } = await repRes.json();
+  assert.equal(repTask.report_meta.price_hours, "11:00~22:00 / 아메리카노 5천원");
+  assert.equal(repTask.report_meta.reservation_stock, "예약 불필요");
+
+  // 7. 키 재발급(rotate) 시 기존 키 즉시 무효화 + 새 키 동작
+  const rotRes = await req(`/api/w/${code}/rotate-key`, { method: "POST", key: oldKey });
+  assert.equal(rotRes.status, 200);
+  const { agent_key: newKey } = await rotRes.json();
+  assert.notEqual(newKey, oldKey);
+  const failOld = await req(`/api/w/${code}/tasks`, { method: "POST", key: oldKey, body: { instruction: "테스트" } });
+  assert.equal(failOld.status, 401);
+  const okNew = await req(`/api/w/${code}/tasks`, { method: "POST", key: newKey, body: { instruction: "새 키로 부탁" } });
+  assert.equal(okNew.status, 201);
+  assert.ok(SAMPLES["sample-parents-supplement"]);
+});

@@ -3,52 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>개발자용 MCP 레퍼런스 — AgentLint verify_plan · 출처: GenRank.com</title>
-<meta name="description" content="AgentLint Remote MCP(verify_plan) 개발자 레퍼런스: 엔드포인트, JSON-RPC 요청/응답 인스펙터, Before/After 검수 비교. 연결 설정은 홈의 연동 시트에서 합니다. 출처: GenRank.com">
+<title>개발자용 MCP 레퍼런스 — AgentLint · 출처: GenRank.com</title>
+<meta name="description" content="AgentLint Remote MCP 개발자 레퍼런스: 공용 엔드포인트, 개인 수첩 연동 구분, JSON-RPC 인스펙터, Before/After 검수 비교. 출처: GenRank.com">
 <link rel="canonical" href="__ORIGIN__/connect">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AgentLint">
-<meta property="og:title" content="AgentLint MCP 레퍼런스 — verify_plan">
-<meta property="og:description" content="에이전트가 실행 전에 스스로 계획을 검수하도록 Remote MCP를 연결하세요. 출처: GenRank.com">
+<meta property="og:title" content="AgentLint MCP 레퍼런스">
+<meta property="og:description" content="에이전트가 실행 전에 스스로 계획을 검수하고 개인 수첩과 협업하도록 Remote MCP를 연결하세요. 출처: GenRank.com">
 <meta property="og:url" content="__ORIGIN__/connect">
 <meta property="og:image" content="__ORIGIN__/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=byoa">
+<link rel="stylesheet" href="/style.css?v=v2">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"TechArticle","headline":"AgentLint Remote MCP 레퍼런스 — verify_plan","inLanguage":"ko","url":"__ORIGIN__/connect","about":"Model Context Protocol, Streamable HTTP","publisher":{"@type":"Organization","name":"AgentLint"},"isBasedOn":"https://www.genrank.com"}
+{"@context":"https://schema.org","@type":"TechArticle","headline":"AgentLint Remote MCP 레퍼런스","inLanguage":"ko","url":"__ORIGIN__/connect","about":"Model Context Protocol, Streamable HTTP","publisher":{"@type":"Organization","name":"AgentLint"},"isBasedOn":"https://www.genrank.com"}
 </script>
-<script type="module" src="/connect.js?v=byoa"></script>
+<script type="module" src="/connect.js?v=v2"></script>
 </head>
 <body>
 <header class="topbar"><div class="wrap wide topbar-inner">
-  <a class="brand" href="/">AgentLint</a>
-  <nav class="nav" aria-label="주 메뉴"><a href="/">내 계획 보드</a><a href="/cases">알아두면 좋은 사례</a><a href="/connect" aria-current="page">개발자 안내</a></nav>
+  <a class="brand" href="/">계획 수첩</a>
+  <nav class="nav" aria-label="주 메뉴"><a href="/#/start">시작하기</a><a href="/#/board">내 계획 수첩</a><a href="/cases">알아두면 좋은 사례</a><a href="/connect" aria-current="page">개발자 안내</a></nav>
 </div></header>
-<div class="databar" data-databar><div class="wrap wide">샘플 데이터: GenRank API 키 연결 전이라 가상 브랜드로 만든 샘플 스냅샷으로 판정합니다. 실제 GenRank 측정값이 아닙니다.</div></div>
 
 <main><div class="wrap wide">
   <section class="hero" aria-labelledby="dev-title">
     <h1 id="dev-title">개발자용 Remote MCP 레퍼런스</h1>
-    <p class="lead">AgentLint는 계획 검수(<code>verify_plan</code>)와 양방향 수첩 협업(<code>get_workspace</code> · <code>list_tasks</code> · <code>submit_plan</code> · <code>complete_task</code>)을 제공하는 Remote MCP 서버입니다. 피클·뮤즈·클로드·커서 연결은 메인 화면의 ‘내 AI 비서 연결하기’에서 바로 할 수 있습니다.</p>
+    <p class="lead">AgentLint는 계획 검수(<code>verify_plan</code>)와 양방향 수첩 협업(<code>get_workspace</code> · <code>list_tasks</code> · <code>submit_plan</code> · <code>complete_task</code>)을 제공하는 Remote MCP 서버입니다.</p>
   </section>
 
-  <section class="cta" aria-labelledby="go-setup">
-    <h2 id="go-setup">내 계획 보드에서 피클·뮤즈·MCP 바로 연결하기</h2>
-    <p>복잡한 설정 없이 내 계획 수첩을 열고, 피클·뮤즈용 작업 지시서 복사부터 Cursor·Claude 연결까지 한 번에 진행할 수 있습니다.</p>
-    <a class="btn-block" href="/">내 계획 보드 열기</a>
+  <section class="cta" aria-labelledby="term-bridge">
+    <h2 id="term-bridge">메인 화면 용어 ↔ 개발자 용어 매핑</h2>
+    <ul class="spec">
+      <li><span class="label">내 계획 수첩</span> <code>/w/&lt;code&gt;</code> — 개인 영속 워크스페이스 (데이터베이스 저장)</li>
+      <li><span class="label">내 AI 비서 연결</span> <code>Remote MCP</code> — <code>/mcp?w=&lt;code&gt;&amp;key=&lt;key&gt;</code> (개인 수첩 읽기·쓰기)</li>
+      <li><span class="label">작업 지시서</span> <code>/w/&lt;code&gt;/brief.md?key=&lt;key&gt;</code> — 피클·뮤즈용 마크다운 브리프</li>
+      <li><span class="label">보고 페이지</span> <code>/w/&lt;code&gt;/report?key=&lt;key&gt;</code> — 브라우저 에이전트용 구조화 제출 화면</li>
+    </ul>
+    <a class="btn-block" href="/#/board">내 계획 수첩 열기</a>
   </section>
 
-  <h2>엔드포인트</h2>
+  <h2>공용 엔드포인트 vs 개인 수첩 연동 주소</h2>
   <div class="kv">
-    <span class="label">endpoint</span>
+    <span class="label">공용 검수 전용</span>
     <code id="endpoint">__ORIGIN__/mcp</code>
     <button class="btn ghost sm" type="button" data-copy-target="endpoint">복사</button>
   </div>
-  <p class="hint">POST 한 개로 동작하는 무상태 JSON-RPC 서버입니다. MCP 세션·SSE를 쓰지 않으며, 인증 없이 열려 있는 대신 IP별 요청 제한이 걸려 있습니다. 연동 시트가 주소에 붙이는 <code>?sid=</code>는 연결 확인용 선택 값이며 응답 내용은 바꾸지 않습니다.</p>
+  <p class="hint">위 공용 주소는 수첩 저장 없이 <code>verify_plan</code> 단발 검수만 호출할 때 씁니다. <strong>개인 수첩 읽기·쓰기(<code>get_workspace</code> · <code>list_tasks</code> · <code>submit_plan</code> · <code>complete_task</code>)는 메인 앱 우측 상단 ‘내 AI 비서 → 비서 연결 → 개발자용 고급 설정’의 개인 연동 주소를 사용하세요.</strong></p>
 
   <h2>JSON-RPC 인스펙터</h2>
-  <p class="small muted">미리 정해 둔 요청을 실제 <code>/mcp</code>로 보내고 요청과 응답을 그대로 보여 줍니다. 대화창이 아니라 요청/응답 뷰어입니다.</p>
+  <p class="small muted">미리 정해 둔 요청을 실제 <code>/mcp</code>로 보내고 요청과 응답을 그대로 보여 줍니다.</p>
   <section class="pane">
     <div class="actions" role="group" aria-label="요청 선택">
       <button class="btn ghost sm" type="button" data-rpc="initialize">initialize</button>
@@ -63,7 +67,7 @@
   </section>
 
   <h2>Before / After Diff</h2>
-  <p class="small muted">에이전트가 Before 초안으로 <code>verify_plan</code>을 호출하고, 교정 패치에 따라 한 번 고친 After 수정안을 다시 검수한 시나리오입니다. After 수정안은 시연용 예시 문안이며, 새 브랜드를 끼워 넣지 않고 확인할 조건만 남긴 형태입니다.</p>
+  <p class="small muted">에이전트가 Before 초안으로 <code>verify_plan</code>을 호출하고, 교정 패치에 따라 한 번 고친 After 수정안을 다시 검수한 시나리오입니다.</p>
   <section class="pane">
     <div class="pane-title"><span>plan.diff</span><button class="btn sm" type="button" id="run-diff">Before/After 검수 실행</button></div>
     <div class="diff" id="diff" aria-label="초안 변경 비교"></div>
@@ -73,15 +77,15 @@
     </div>
   </section>
 
-  <h2>verify_plan 요약</h2>
+  <h2>제공 도구 요약</h2>
   <ul class="spec">
-    <li><span class="label">input</span> <code>plan_text</code> 또는 <code>items[]</code>(브랜드 목록), 선택 <code>purpose</code>·<code>author_ai</code>·<code>region</code></li>
-    <li><span class="label">output</span> <code>next_action</code>(PROCEED · REVISE · ASK_USER), 항목별 <code>checks[]</code>(PASS · WARN · UNVERIFIED), <code>patch.reask_prompt</code>, <code>source</code></li>
-    <li><span class="label">numbers</span> 원천 순위·점수·변동값 필드는 스키마에 없습니다. 숫자 필드는 AgentLint가 센 이슈 건수뿐입니다.</li>
-    <li><span class="label">policy</span> 대체 브랜드를 제안하지 않습니다. 에이전트 지시는 '한 번 수정, 이후 사용자 확인'입니다.</li>
-    <li><span class="label">connect check</span> <code>GET /api/connect-status?sid=</code> — 그 sid로 들어온 연결 신호와 verify_plan 호출 영수증(결과 요약)을 짧게 보관해 돌려줍니다. 원문은 저장하지 않습니다.</li>
+    <li><span class="label">verify_plan</span> <code>plan_text</code> 또는 <code>items[]</code> 검수 → PASS/WARN/UNVERIFIED 및 재질문 패치</li>
+    <li><span class="label">get_workspace</span> 개인 수첩의 계획·이슈 요약·대기 작업 조회</li>
+    <li><span class="label">list_tasks</span> 사용자가 AI 비서에게 부탁한 대기 작업 조회</li>
+    <li><span class="label">submit_plan</span> 새 계획 또는 수정안을 수첩에 올리고 자동 검수</li>
+    <li><span class="label">complete_task</span> 구조화 확인 결과(가격·시간, 예약·재고, 요약, 링크)를 대시보드에 보고</li>
   </ul>
-  <p class="small"><a href="/SKILL.md" download="SKILL.md">범용 SKILL.md 다운로드</a> — 에이전트에게 언제 verify_plan을 부르고 결과를 어떻게 다룰지 알려 주는 지침서입니다.</p>
+  <p class="small"><a href="/SKILL.md" download="SKILL.md">범용 SKILL.md 다운로드</a></p>
 </div></main>
 
 <footer class="foot"><div class="wrap wide">

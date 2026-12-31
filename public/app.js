@@ -28,7 +28,7 @@ export function toast(message) {
   t.textContent = message;
   t.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("on"), 1600);
+  toastTimer = setTimeout(() => t.classList.remove("on"), 2600);
 }
 
 // 스크린리더용 알림(시각 토스트와 별개)
@@ -79,9 +79,8 @@ export async function copyText(text, done = "복사했습니다", button = null)
   if (button) {
     flashButton(button);
     announce(done);
-  } else {
-    toast(done);
   }
+  toast(done);
   return true;
 }
 

@@ -54,20 +54,22 @@ export class InputError extends Error {
   }
 }
 
-/** 붙여넣기 원문 검증. 브랜드 단독 입력은 안내로 되돌린다. */
+/** 붙여넣기 원문 검증. 브랜드 단독 입력은 쉬운 안내로 되돌린다. */
 export function validatePlanText(text) {
   if (typeof text !== "string" || !text.trim()) {
-    throw new InputError("TEXT_REQUIRED", "에이전트가 짜 준 계획(답변) 원문을 붙여넣어 주세요.");
+    throw new InputError("TEXT_REQUIRED", "확인할 계획 글을 넣어 주세요. 카카오톡·네이버·AI에서 받은 답변을 그대로 붙여넣으시면 됩니다.");
   }
   const t = text.trim();
   if (t.length > LIMITS.MAX_TEXT_CHARS) {
-    throw new InputError("TEXT_TOO_LONG", "원문이 너무 깁니다. 검수할 계획 부분만 붙여넣어 주세요.", 413);
+    throw new InputError("TEXT_TOO_LONG", "글이 너무 길어요. 확인할 계획 부분만 붙여넣어 주세요.", 413);
   }
-  const looksLikePlan = /[.!?。…\n]|요|다|세요|니다/.test(t);
+  const wordCount = t.split(/\s+/).filter(Boolean).length;
+  const looksLikePlan =
+    /[.!?。…\n]|요|다|세요|니다|예정|계획|코스|추천|갈|살|먹|들러|방문|선물|모임|회식|나들이/.test(t) || wordCount >= 4;
   if (t.length < LIMITS.MIN_TEXT_CHARS || !looksLikePlan) {
     throw new InputError(
       "PLAN_REQUIRED",
-      "AgentLint는 브랜드가 아니라 계획을 검수합니다. 브랜드 이름만 넣지 말고, 에이전트 답변 전체를 붙여넣어 주세요."
+      "가게 이름 하나만 적으면 계획을 확인하기 어려워요. 어디서 무엇을 할지 한 줄 이상 적어 주세요. (예: 주말에 명동 정관장에서 선물 사고 스타벅스에서 커피 마실 예정)"
     );
   }
   return t;
