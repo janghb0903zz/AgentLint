@@ -23,9 +23,9 @@ function layout({ title, description, path, jsonld, body }) {
 <title>${esc(title)} · 핀셋 패턴 도감 · 출처: GenRank.com</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="__ORIGIN__${path}">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f7f6">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121614">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e3ebfb">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#e3ebfb">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="핀셋">
 <meta property="og:title" content="${esc(title)}">
@@ -38,6 +38,7 @@ function layout({ title, description, path, jsonld, body }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jua@5.3.1/400.css">
 <link rel="stylesheet" href="/style.css">
 <script type="application/ld+json">${ld(jsonld)}</script>
 <script type="module" src="/cases.js"></script>
@@ -46,9 +47,9 @@ function layout({ title, description, path, jsonld, body }) {
 <a class="skip" href="#main">본문으로 건너뛰기</a>
 ${header}
 
-<main id="main" tabindex="-1"><div class="shell narrow prose">
+<main id="main" tabindex="-1"><div class="shell narrow"><div class="sheet-card prose">
 ${body}
-</div></main>
+</div></div></main>
 
 ${footer}
 </body>

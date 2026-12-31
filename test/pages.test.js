@@ -196,7 +196,8 @@ test("case pages are built from the current text and quote labels the result scr
 
 test("colours come from the shared tokens, and theme colours match them", async () => {
   const css = await read("style.css");
-  const token = (scheme) => (scheme === "dark" ? css.slice(css.indexOf("prefers-color-scheme: dark")) : css).match(/--bg: (#\w+)/)[1];
+  const token = () => css.match(/--bg: (#\w+)/)[1]; // 이 안은 밝기 설정과 관계없이 한 가지 색조만 쓴다
+  assert.ok(!css.includes("prefers-color-scheme"));
   for (const html of [...(await Promise.all(PAGES.map(read))), reportPage]) {
     for (const scheme of ["light", "dark"]) assert.ok(html.includes(`media="(prefers-color-scheme: ${scheme})" content="${token(scheme)}"`));
     assert.ok(!/user-scalable=no|maximum-scale/.test(html), "확대를 막지 않는다");

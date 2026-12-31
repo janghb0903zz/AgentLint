@@ -96,13 +96,14 @@ export function buildAgentBriefMarkdown(snapshot, { origin, agentKey = "" } = {}
 const HEAD_COMMON = `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f7f6">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121614">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e3ebfb">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#e3ebfb">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jua@5.3.1/400.css">
 <link rel="stylesheet" href="/style.css">`;
 
 /** AI 비서가 연결 확인 주소를 브라우저로 열었을 때 보여 주는 화면 */
