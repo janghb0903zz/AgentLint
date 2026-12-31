@@ -1,11 +1,12 @@
 {
   "name": "핀셋 (Pincet)",
   "short_name": "핀셋",
-  "description": "내 AI 비서가 찾아온 선택지를 필터링해 베스트 선택지만 콕 집어 주는 의사결정 앱",
+  "description": "AI가 추천한 곳을 추천 기록과 맞춰 보고, 고를 만한 곳과 더 확인할 곳을 나눠 드려요. 출처: GenRank.com",
+  "lang": "ko",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#2563eb",
+  "background_color": "#f6f7f6",
+  "theme_color": "#f6f7f6",
   "icons": [
     {
       "src": "/icon-192.png",

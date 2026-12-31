@@ -27,6 +27,12 @@ export async function saveResult(env, id, result) {
   while (mem.size > MAX_ITEMS) mem.delete(mem.keys().next().value);
 }
 
+/** 공유 링크로 열리던 결과를 지운다. 누구의 결과인지는 부르는 쪽에서 먼저 확인해야 한다. */
+export async function deleteResult(env, id) {
+  if (env?.DB) await env.DB.prepare("DELETE FROM report WHERE id = ?1").bind(id).run();
+  else mem.delete(id);
+}
+
 export async function loadResult(env, id) {
   if (env?.DB) {
     const row = await env.DB.prepare("SELECT result_json FROM report WHERE id = ?1").bind(id).first();

@@ -106,7 +106,7 @@ export function structuralCandidates(text) {
 
 /**
  * 원문에서 판정 대상 브랜드를 고른다.
- * 반환: { brands:[{key,id,name,surface,matched,domain?,categoryLabel?}], spans:[{start,end,key}], truncated }
+ * 반환: { brands:[{key,id,name,surface,matched,domain?,categoryLabel?}], spans:[{start,end,key}], truncated, skipped:[이름] }
  */
 export function extractBrands(text, dictionary, { max = LIMITS.MAX_CANDIDATES } = {}) {
   const dictHits = matchDictionary(text, dictionary);
@@ -176,15 +176,15 @@ export function extractBrands(text, dictionary, { max = LIMITS.MAX_CANDIDATES } 
     }
   }
   spans.sort((a, b) => a.start - b.start);
-  return { brands, spans, truncated };
+  return { brands, spans, truncated, skipped: all.slice(max).map((b) => b.name) };
 }
 
 /** MCP items[] 입력(브랜드 이름 목록) 해석. */
 export function resolveItems(items, dictionary, { max = LIMITS.MAX_CANDIDATES } = {}) {
-  const list = (Array.isArray(items) ? items : []).slice(0, max);
   const seen = new Set();
   const brands = [];
-  for (const item of list) {
+  const skipped = [];
+  for (const item of Array.isArray(items) ? items.slice(0, 50) : []) {
     const raw = typeof item === "string" ? item : item?.brand;
     if (typeof raw !== "string" || !raw.trim()) continue;
     const surface = raw.trim().slice(0, 40);
@@ -192,9 +192,13 @@ export function resolveItems(items, dictionary, { max = LIMITS.MAX_CANDIDATES } 
     const dedupe = hit ? hit.id : surface.toLowerCase();
     if (seen.has(dedupe)) continue;
     seen.add(dedupe);
+    if (brands.length >= max) {
+      skipped.push(hit?.name ?? surface);
+      continue;
+    }
     brands.push({ key: brandKey(brands.length), id: hit?.id ?? null, name: hit?.name ?? surface, surface, matched: Boolean(hit) });
   }
-  return { brands, spans: [], truncated: Array.isArray(items) && items.length > max };
+  return { brands, spans: [], truncated: skipped.length > 0, skipped };
 }
 
 /** 원문을 밑줄 구간 단위 조각으로 나눈다. 오프셋 숫자 대신 조각 배열로 전달한다. */

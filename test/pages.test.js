@@ -1,0 +1,153 @@
+// 화면끼리, 그리고 화면과 서버가 같은 말을 하는지. 한쪽만 고치면 사용자가 보는 내용이 어긋나는 것들을 모았다.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { readFile, readdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+import { CASES } from "../src/content/cases.js";
+import { LIMITS } from "../src/lib/constants.js";
+import { buildAgentReportHtml } from "../src/lib/brief.js";
+import { handleRequest } from "../src/worker.js";
+import { checkLabel, findingText, koCount, meterText } from "../public/plain.js";
+import { MAX_CANDIDATES, monitorPrompt, linksFor, requestPrompt } from "../public/prompts.js";
+
+const root = new URL("../public/", import.meta.url);
+const read = async (name) => (await readFile(new URL(name, root), "utf8")).replaceAll("\r\n", "\n");
+const PAGES = ["index.html", "lint.html", "connect.html", ...(await readdir(new URL("cases/", root))).map((f) => `cases/${f}`)];
+const SCRIPTS = (await readdir(root)).filter((f) => f.endsWith(".js"));
+const reportPage = buildAgentReportHtml(
+  { workspace: { code: "abcdefghij" }, plans: [], tasks: [{ id: "tka", plan_id: "pla", title: "t", instruction: "i", status: "pending", created_at: "" }] },
+  { agentKey: "k" }
+);
+
+test("every page has the same header, menu and footer", async () => {
+  const shell = async (name) => {
+    const html = await read(name);
+    return [/<header class="top">[\s\S]*?<\/header>/, /<footer class="foot">[\s\S]*?<\/footer>/].map((re) => html.match(re)?.[0]);
+  };
+  const home = await shell("index.html");
+  assert.ok(home.every(Boolean));
+  for (const p of PAGES) assert.deepEqual(await shell(p), home, `${p}: 홈의 머리말·꼬리말과 다르다. cases는 npm run build:cases로 다시 만든다`);
+});
+
+test("local files that pages point to exist, and none carries a version query", async () => {
+  for (const p of [...PAGES, "manifest.webmanifest"]) {
+    const body = await read(p);
+    for (const [, path] of body.matchAll(/(?:href|src)"?[=:]\s*"\/([\w./-]+\.\w+)"/g)) assert.ok(existsSync(new URL(path, root)), `${p} → /${path}`);
+  }
+  // 파일마다 버전이 다르면 같은 모듈이 두 번 실행된다. 새 파일을 받는 일은 ETag가 맡는다.
+  for (const f of [...PAGES, ...SCRIPTS]) assert.ok(!/\.(?:js|css)\?v=/.test(await read(f)), f);
+  assert.ok(!/\?v=/.test(reportPage));
+});
+
+test("scripts only look up elements that are on their page", async () => {
+  for (const [html, scripts] of [
+    [await read("index.html"), ["home.js", "explore.js"]],
+    [await read("lint.html"), ["lint.js"]],
+    [await read("connect.html"), ["connect.js"]],
+    [reportPage, ["agent-report.js"]],
+  ]) {
+    for (const s of scripts) {
+      const ids = new Set([...(await read(s)).matchAll(/\$\("#([\w-]+)"\)/g)].map((m) => m[1]));
+      assert.ok(ids.size > 0, s);
+      for (const id of ids) assert.ok(html.includes(`id="${id}"`), `${s} uses #${id}`);
+    }
+  }
+});
+
+test("before the first paint: the right view, room for the list, and no form on a view-only record", async () => {
+  const source = await read("boot.js");
+  const boot = (path, stored = {}) => {
+    const url = new URL(path, "https://x.example");
+    const dataset = {};
+    on = {};
+    vm.runInNewContext(source, {
+      location: { pathname: url.pathname, hash: url.hash },
+      localStorage: { getItem: (k) => (k in stored ? JSON.stringify(stored[k]) : null) },
+      document: { documentElement: { dataset } },
+      addEventListener: (type, fn) => (on[type] = fn),
+    });
+    return { ...dataset };
+  };
+  let on;
+  const mine = { "agentlint:workspace:v2": { code: "abcdefghij", key: "k", rows: 9 } };
+  assert.deepEqual(boot("/"), { view: "ask" });
+  assert.deepEqual(boot("/#/plan/x", mine), { view: "plan", rows: 6 });
+  assert.deepEqual(boot("/w/abcdefghij", mine), { view: "ask", rows: 6 });
+  assert.deepEqual(boot("/w/bbbbbbbbbb", mine), { view: "ask", rows: 3, only: "" });
+  assert.deepEqual(boot("/w/bbbbbbbbbb#k=secret", mine), { view: "ask", rows: 3 });
+  assert.deepEqual(boot("/w/bbbbbbbbbb#/explore?q=a&k=secret"), { view: "explore", rows: 3 });
+  assert.deepEqual(boot("/w/bbbbbbbbbb", { "agentlint:workspace:previous": [{ code: "bbbbbbbbbb", key: "k" }] }), { view: "ask", rows: 3 });
+  assert.deepEqual(boot("/connect", mine), {}, "홈이 아닌 화면의 메뉴 표시는 건드리지 않는다");
+
+  // 나머지 스크립트를 받기 전에 누르면 페이지가 새로 열려 적은 글이 사라진다. 확인 창(method=dialog)은 막지 않는다.
+  const submit = (target, defaultPrevented = false) => {
+    let stopped = false;
+    on.submit({ target, defaultPrevented, preventDefault: () => (stopped = true) });
+    return stopped;
+  };
+  assert.equal(submit({ id: "ask-form", method: "get" }), true);
+  assert.equal(submit({ id: "", method: "dialog" }), false, "막으면 확인 창의 버튼이 듣지 않는다");
+  for (const p of ["index.html", "lint.html", "connect.html"]) assert.ok((await read(p)).includes('<script src="/boot.js"></script>'), p);
+  assert.ok(reportPage.includes('<script src="/boot.js"></script>'));
+});
+
+test("limits on screen match the server", async () => {
+  const home = await read("home.js");
+  assert.equal(Number(home.match(/MAX_REQUEST = (\d+)/)[1]), LIMITS.MAX_REQUEST_CHARS);
+  assert.equal(Number(home.match(/MAX_ANSWER = (\d+)/)[1]), LIMITS.MAX_TEXT_CHARS);
+  assert.equal(MAX_CANDIDATES, LIMITS.MAX_CANDIDATES);
+  assert.equal(koCount(MAX_CANDIDATES, "곳"), "다섯 곳");
+  const links = linksFor({ origin: "https://x.example", code: "abcdefghij", key: "k" });
+  for (const text of [monitorPrompt(links), requestPrompt({ plan: { id: "pla", title: "t", request_prompt: "p" }, links })]) assert.ok(text.includes(`${LIMITS.MAX_CANDIDATES}곳까지`), text);
+});
+
+test("the example on the first screen is the real result of that sample", async () => {
+  const box = (await read("index.html")).match(/<section class="example[\s\S]*?<\/section>/)[0];
+  const res = await handleRequest(new Request("https://x.example/api/lint/sample-gangnam-dinner"), {});
+  const { decision, checks, input } = await res.json();
+  const of = (key) => checks.filter((c) => c.brand_key === key);
+  const texts = (re) => [...box.matchAll(re)].map((m) => m[1]);
+
+  assert.equal(texts(/<p class="result">([^<]+)</g)[0], findingText(decision));
+  const picks = [...decision.top_picks, ...decision.extra_passed];
+  assert.deepEqual(texts(/<h3>([^<]+)<\/h3><p class="meter">/g), picks.map((b) => b.name));
+  assert.deepEqual(texts(/<\/span>([^<]+)<\/p><\/div><\/li>/g), picks.map((b) => meterText(of(b.key))));
+  const why = [...box.matchAll(/<li><span>([^<]+)<\/span><span class="muted">([^<]+)<\/span><\/li>/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(why.map(([name]) => name), decision.excluded.map((b) => b.name));
+  for (const [i, [, label]] of why.entries()) {
+    const b = decision.excluded[i];
+    const shown = b.matched ? of(b.key).filter((c) => c.status === "WARN").map((c) => checkLabel(c, input)) : ["추천 기록 없음"];
+    assert.ok(shown.includes(label), `${b.name}: ${label}`);
+  }
+});
+
+test("case pages are built from the current text and quote labels the result screen really shows", async () => {
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const result = await read("result.js");
+  const reasons = ["BROAD_OBSERVATION", "NARROW_OBSERVATION", "INTENT_OBSERVED", "OTHER_CONTEXT_ONLY", "WEEKLY_RISE", "WEEKLY_STABLE", "WEEKLY_DECLINE", "LOCAL_STORE_MATCHED", "NATIONAL_ONLY", "OUT_OF_REGION"];
+  const labels = new Set([...reasons.map((reason_code) => checkLabel({ reason_code }, { purpose: "date", region: "seongsu" })), "추천 기록 없음", "확인이 더 필요한 곳", "확인 못 함"]);
+  assert.ok(result.includes("추천 기록 없음") && result.includes("확인이 더 필요한"));
+  for (const c of CASES) {
+    const html = await read(`cases/${c.slug}.html`);
+    for (const k of ["title", "summary", "example", "signal", "why", "reask", "limit"]) assert.ok(html.includes(esc(c[k])), `${c.slug}.${k}: npm run build:cases를 다시 실행해야 한다`);
+    for (const [, quoted] of c.signal.matchAll(/‘([^’]+)’/g)) assert.ok(labels.has(quoted), `${c.slug}: 화면에 없는 표현 ‘${quoted}’`);
+  }
+});
+
+test("colours come from the shared tokens, and theme colours match them", async () => {
+  const css = await read("style.css");
+  const token = (scheme) => (scheme === "dark" ? css.slice(css.indexOf("prefers-color-scheme: dark")) : css).match(/--bg: (#\w+)/)[1];
+  for (const html of [...(await Promise.all(PAGES.map(read))), reportPage]) {
+    for (const scheme of ["light", "dark"]) assert.ok(html.includes(`media="(prefers-color-scheme: ${scheme})" content="${token(scheme)}"`));
+    assert.ok(!/user-scalable=no|maximum-scale/.test(html), "확대를 막지 않는다");
+  }
+  const manifest = JSON.parse(await read("manifest.webmanifest"));
+  assert.equal(manifest.theme_color, token("light"));
+  assert.equal(manifest.background_color, token("light"));
+  // 직접 적은 색은 토큰 구역과 배경 그림 안에만 있어야 한다. 그래야 어두운 화면에서도 맞는다.
+  const rules = css.slice(css.indexOf("/* ---- 바탕")).replace(/url\([^)]*\)/g, "");
+  assert.deepEqual(rules.match(/#[0-9a-f]{3,8}\b(?=[;\s])/gi) ?? [], []);
+  assert.ok(existsSync(fileURLToPath(new URL("og.png", root))));
+});

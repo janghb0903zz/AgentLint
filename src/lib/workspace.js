@@ -5,12 +5,12 @@
 // - 향후 로그인 도입 시 workspace_tokens(token_hash, ws_code, scope: 'read'|'mcp'|'webhook', client_label, revoked_at)
 //   테이블로 기기·클라이언트별 스코프 분리 및 개별 폐기(revoke)로 확장할 수 있도록 authorizeWorkspace 경계를 단일화한다.
 import { SAMPLES } from "../data/samples.js";
-import { PURPOSES, REGIONS } from "./constants.js";
+import { LIMITS, PURPOSES, REGIONS } from "./constants.js";
 import { InputError } from "./guard.js";
 import { runLint, toSharedSummary } from "./lint.js";
 import { plainTaskSuggestion } from "./plain.js";
 import { buildDecisionSummary } from "./ranking.js";
-import { newId, saveResult } from "./store.js";
+import { deleteResult, newId, saveResult } from "./store.js";
 
 const CODE_RE = /^[a-z]{8,20}$/;
 const KEY_RE = /^[a-z0-9]{16,64}$/;
@@ -20,6 +20,7 @@ const PLAN_KINDS = new Set(["plan", "memo"]);
 const TASK_STATUSES = new Set(["pending", "in_progress", "needs_revision", "done", "dismissed"]);
 const TASK_KINDS = new Set(["research", "check", "verify_open", "revise", "compare", "custom"]);
 const AGENTS = new Set(["pickle", "muse", "claude", "cursor", "other"]);
+const MANUAL_AGENT = "직접 기록"; // 사용자가 직접 붙여넣은 결과. AI 비서가 연결됐다는 뜻으로 쓰지 않는다.
 const LEASE_MS = 10 * 60 * 1000; // 에이전트 선점 잠금 10분
 const MONITOR_ACTIVE_MS = 10 * 60 * 1000; // 최근 10분 내 폴링 시 '감시 중' 표시
 
@@ -57,6 +58,11 @@ export function makeWorkspaceCode() {
 
 export function makeAgentKey() {
   return randFrom(ALNUM, 24);
+}
+
+/** 알림과 비서에게 주는 핀셋 주소. 어느 요청의 소식인지 알면 그 요청을 바로 연다. */
+export function portalUrl(origin, code, planId = "") {
+  return `${origin}/w/${code}#/${planId ? `plan/${planId}` : "ask"}`;
 }
 
 export function isValidWorkspaceCode(code) {
@@ -139,9 +145,9 @@ async function getWorkspaceRow(env, code) {
 
 export async function authorizeWorkspace(env, code, agentKey) {
   const ws = await getWorkspaceRow(env, code);
-  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", 404);
   const ok = await verifyAgentKey(agentKey, ws.agent_key_hash);
-  if (!ok) throw new InputError("UNAUTHORIZED", "이 수첩을 수정할 수 있는 전용 키가 맞지 않습니다. 키가 재발급되었거나 잘못된 주소일 수 있어요.", 401);
+  if (!ok) throw new InputError("UNAUTHORIZED", "열쇠가 맞지 않아 바꿀 수 없어요. 열쇠를 새로 만들었다면 새 전용 링크로 열어 주세요.", 401);
   return ws;
 }
 
@@ -198,14 +204,15 @@ export async function touchWorkspaceTelemetry(env, code, { toolsListed = false, 
   return at;
 }
 
+/** 비서가 핀셋에 한 번 들어왔다는 기록. 정해진 시간마다 확인한다는 뜻(last_poll_at)은 요청함을 확인할 때만 남긴다. */
 export async function markAgentVerified(env, code, { agent_name = "내 AI 비서", summary = "연결 테스트를 통과했어요." } = {}) {
   const ws = await getWorkspaceRow(env, code);
-  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "워크스페이스를 찾을 수 없습니다.", 404);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", 404);
   const at = nowIso();
   const safeName = cleanStr(agent_name, 40) || "내 AI 비서";
   if (env?.DB) {
     await env.DB.prepare(
-      "UPDATE workspaces SET agent_verified_at = ?1, last_agent_name = ?2, last_agent_at = ?1, last_poll_at = COALESCE(last_poll_at, ?1), last_poll_agent = COALESCE(last_poll_agent, ?2), updated_at = ?1 WHERE code = ?3"
+      "UPDATE workspaces SET agent_verified_at = ?1, last_agent_name = ?2, last_agent_at = ?1, updated_at = ?1 WHERE code = ?3"
     )
       .bind(at, safeName, code)
       .run();
@@ -213,8 +220,6 @@ export async function markAgentVerified(env, code, { agent_name = "내 AI 비서
     ws.agent_verified_at = at;
     ws.last_agent_name = safeName;
     ws.last_agent_at = at;
-    ws.last_poll_at = ws.last_poll_at || at;
-    ws.last_poll_agent = ws.last_poll_agent || safeName;
     ws.updated_at = at;
   }
   await recordAgentEvent(env, code, {
@@ -225,19 +230,22 @@ export async function markAgentVerified(env, code, { agent_name = "내 AI 비서
   return { verified: true, agent_name: safeName, verified_at: at };
 }
 
-export async function recordAgentEvent(env, code, { agent_name = "내 AI 비서", event_type = "connected", summary = "", meta = {} } = {}) {
+export async function recordAgentEvent(env, code, { agent_name = "내 AI 비서", event_type = "connected", summary = "", meta = {}, touchAgent = true } = {}) {
   const id = newId();
   const at = nowIso();
   const name = cleanStr(agent_name, 40) || "내 AI 비서";
   const text = cleanStr(summary, 200);
   const metaJson = JSON.stringify(meta ?? {});
   if (env?.DB) {
-    await env.DB.batch([
+    const stmts = [
       env.DB.prepare(
         "INSERT INTO agent_events (id, ws_code, agent_name, event_type, summary, meta_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"
       ).bind(id, code, name, cleanStr(event_type, 30), text, metaJson, at),
-      env.DB.prepare("UPDATE workspaces SET last_agent_name = ?1, last_agent_at = ?2, updated_at = ?2 WHERE code = ?3").bind(name, at, code),
-    ]);
+    ];
+    if (touchAgent) {
+      stmts.push(env.DB.prepare("UPDATE workspaces SET last_agent_name = ?1, last_agent_at = ?2, updated_at = ?2 WHERE code = ?3").bind(name, at, code));
+    }
+    await env.DB.batch(stmts);
     return { id, ws_code: code, agent_name: name, event_type, summary: text, created_at: at };
   }
   const ev = { id, ws_code: code, agent_name: name, event_type, summary: text, meta_json: metaJson, created_at: at };
@@ -245,7 +253,7 @@ export async function recordAgentEvent(env, code, { agent_name = "내 AI 비서"
   list.unshift(ev);
   mem.events.set(code, list.slice(0, 30));
   const ws = mem.workspaces.get(code);
-  if (ws) {
+  if (ws && touchAgent) {
     ws.last_agent_name = name;
     ws.last_agent_at = at;
     ws.updated_at = at;
@@ -344,7 +352,7 @@ export async function createWorkspace(env, { title = "핀셋", preferred_agent =
 
 export async function rotateWorkspaceKey(env, code) {
   const ws = await getWorkspaceRow(env, code);
-  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", 404);
   const agent_key = makeAgentKey();
   const agent_key_hash = await hashKey(agent_key);
   const at = nowIso();
@@ -361,7 +369,7 @@ export async function rotateWorkspaceKey(env, code) {
 
 export async function updateWorkspace(env, code, { title, preferred_agent, auto_revise } = {}) {
   const ws = await getWorkspaceRow(env, code);
-  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", 404);
   const nextTitle = title !== undefined ? cleanStr(title, 60) || ws.title : ws.title;
   const nextAgent = preferred_agent && AGENTS.has(preferred_agent) ? preferred_agent : ws.preferred_agent;
   const nextAutoRevise = auto_revise !== undefined ? (auto_revise ? 1 : 0) : ws.auto_revise ?? 1;
@@ -446,6 +454,18 @@ function serializeTask(t) {
   };
 }
 
+/**
+ * 알림 주소는 그것만 알면 누구나 글을 보낼 수 있는 비밀값이다.
+ * 열쇠 없이도 읽히는 스냅샷에는 어느 사이트인지까지만 싣는다.
+ */
+function serializeWebhookMasked(h) {
+  let site = "";
+  try {
+    site = `https://${new URL(h.url).host}/…`;
+  } catch {}
+  return { ...serializeWebhookPublic(h), url: site, secret_hint: "" };
+}
+
 function serializeWebhookPublic(h) {
   return {
     id: h.id,
@@ -504,7 +524,7 @@ export async function getWorkspaceSnapshot(env, code) {
     meta: safeParse(e.meta_json, {}),
     created_at: e.created_at,
   }));
-  const webhooks = webhookRows.map(serializeWebhookPublic);
+  const webhooks = webhookRows.map(serializeWebhookMasked);
   const monitoringActive = Boolean(ws.last_poll_at && Date.now() - Date.parse(ws.last_poll_at) <= MONITOR_ACTIVE_MS);
   const agentVerified = Boolean(ws.agent_verified_at || ws.last_poll_at || ws.last_agent_at);
 
@@ -563,9 +583,13 @@ export async function findExistingSamplePlan(env, code, sampleKey) {
 
 export async function createAgentRequest(env, code, { prompt = "", purpose = "", region = "" } = {}) {
   const ws = await getWorkspaceRow(env, code);
-  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "워크스페이스를 찾을 수 없습니다.", 404);
-  const cleanPrompt = cleanStr(prompt, 1200);
-  if (cleanPrompt.length < 4) throw new InputError("PROMPT_REQUIRED", "AI 비서에게 알아봐 달라고 할 요청을 짧게라도 적어 주세요.");
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", 404);
+  const cleanPrompt = typeof prompt === "string" ? prompt.trim() : "";
+  if (cleanPrompt.length < 4) throw new InputError("PROMPT_REQUIRED", "무엇을 골라 드릴지 조금만 더 적어 주세요. (예: 강남역 근처 회식 장소)");
+  // 뒷부분을 말없이 자르면 AI 비서가 조건 일부를 못 본 채 조사하게 된다. 자르지 않고 알린다.
+  if (cleanPrompt.length > LIMITS.MAX_REQUEST_CHARS) {
+    throw new InputError("PROMPT_TOO_LONG", `요청은 ${LIMITS.MAX_REQUEST_CHARS.toLocaleString("ko-KR")}자까지 보낼 수 있어요. 꼭 필요한 조건만 남겨 주세요.`, 413);
+  }
 
   const planId = newId();
   const at = nowIso();
@@ -611,9 +635,9 @@ export async function createAgentRequest(env, code, { prompt = "", purpose = "",
   ].filter(Boolean);
   const instruction = [
     `사용자 요청: "${cleanPrompt}"${condParts.length ? ` (${condParts.join(" · ")})` : ""}`,
-    "1) 조건에 맞는 실제 후보 5~6곳(브랜드·가게·제품명)을 최신 정보 기준으로 조사해 주세요.",
+    `1) 조건에 맞는 실제 후보(브랜드·가게·제품명)를 ${LIMITS.MAX_CANDIDATES}곳까지 최신 정보 기준으로 조사해 주세요. 그보다 많으면 나머지는 확인하지 못합니다.`,
     "2) 이 요청에 어울리는 짧고 깔끔한 한국어 제목(title)도 함께 지어 주세요.",
-    `3) submit_plan(plan_id="${planId}") 또는 보고 화면에 후보 목록과 핵심 요약(가격·영업시간·예약/재고·출처 링크)을 올려 주세요. 포탈이 GenRank 4축 검증으로 걸러 베스트 Top 3를 사용자에게 보여 줍니다.`,
+    `3) submit_plan(plan_id="${planId}") 또는 보고 화면에 후보 목록과 핵심 요약(가격·영업시간·예약/재고·출처 링크)을 올려 주세요. 핀셋이 GenRank 기록으로 하나씩 확인해 사용자에게 순서대로 보여 줍니다.`,
   ].join("\n");
 
   const task = await createTask(env, code, {
@@ -630,11 +654,11 @@ export async function createAgentRequest(env, code, { prompt = "", purpose = "",
 export async function createOrUpdatePlan(
   env,
   code,
-  { id, title, kind = "plan", text = "", items, purpose = "", region = "", author_ai = "unknown", forceSample = false, isSample = false, sampleKey = "", agent_name = "", agent_summary = "" } = {},
+  { id, title, kind = "plan", text = "", items, purpose = "", region = "", author_ai = "unknown", forceSample = false, isSample = false, sampleKey = "", agent_name = "", agent_summary = "", manual = false, closeTasks = true } = {},
   { origin = "" } = {}
 ) {
   const ws = await getWorkspaceRow(env, code);
-  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", 404);
 
   const hasText = typeof text === "string" && text.trim().length > 0;
   const hasItems = Array.isArray(items) && items.length > 0;
@@ -655,7 +679,7 @@ export async function createOrUpdatePlan(
   const effectivePurpose = purpose || existing?.purpose || "";
   const effectiveRegion = region || existing?.region || "";
   const result = await runLint(
-    { text: hasText ? text.trim() : "", items, purpose: effectivePurpose, author_ai, region: effectiveRegion },
+    { text: hasText ? text.trim() : "", items, hint: existing?.request_prompt || "", purpose: effectivePurpose, author_ai, region: effectiveRegion },
     { env, origin, id: planId, forceSample, includeSegments: hasText }
   );
   if (sampleKey) result.sample_key = sampleKey;
@@ -670,11 +694,10 @@ export async function createOrUpdatePlan(
   if (providedTitle) {
     safeTitle = providedTitle;
     nextTitleAuto = 0;
-  } else if (existing?.title && !existing.title_auto) {
+  } else if (existing?.title) {
+    // 새 제목이 없으면 요청에서 만든 제목을 그대로 둔다. 첫 후보 이름으로 "OO 추천"이라 붙이면
+    // 확인 결과 그 후보가 빠졌을 때 제목과 결과가 어긋난다.
     safeTitle = existing.title;
-  } else if (existing?.title && existing.title_auto) {
-    const firstBrand = result.brands[0]?.name;
-    safeTitle = firstBrand ? `${firstBrand}${result.brands.length > 1 ? ` 외 ${result.brands.length - 1}곳` : ""} 추천` : existing.title;
   } else {
     safeTitle = derivePlanTitle(text, result.brands[0]?.name ? `${result.brands[0].name} 추천` : "새 요청");
     nextTitleAuto = 1;
@@ -684,6 +707,10 @@ export async function createOrUpdatePlan(
   const resultJson = JSON.stringify(result);
   const storedText = hasText ? text.trim().slice(0, 4000) : existing?.plan_text || "";
   const safeSummary = cleanStr(agent_summary, 300) || existing?.agent_summary || "";
+  // 답이 도착했으니 남아 있는 조사 작업을 닫는다. 직접 붙여넣은 경우에도 닫지 않으면 AI 비서가 같은 일을 또 한다.
+  // closeTasks가 거짓이면(한 번 더 확인을 부탁한 때) 닫지 않는다. 닫으면 그 부탁이 화면과 요청함에서 사라진다.
+  const isManual = manual || agent_name === MANUAL_AGENT;
+  const closedBy = !closeTasks ? "" : isManual ? MANUAL_AGENT : cleanStr(agent_name, 40);
 
   const row = {
     id: planId,
@@ -732,11 +759,11 @@ export async function createOrUpdatePlan(
         row.updated_at
       )
       .run();
-    if (agent_name && existing) {
+    if (closedBy && existing) {
       await env.DB.prepare(
         "UPDATE tasks SET status = 'done', assigned_agent = ?1, updated_at = ?2 WHERE plan_id = ?3 AND ws_code = ?4 AND kind = 'research' AND status IN ('pending','in_progress','needs_revision')"
       )
-        .bind(cleanStr(agent_name, 40), at, planId, code)
+        .bind(closedBy, at, planId, code)
         .run();
     }
   } else {
@@ -745,23 +772,23 @@ export async function createOrUpdatePlan(
     if (idx >= 0) list[idx] = row;
     else list.unshift(row);
     mem.plans.set(code, list);
-    if (agent_name && existing) {
+    if (closedBy && existing) {
       for (const t of mem.tasks.get(code) ?? []) {
         if (t.plan_id === planId && t.kind === "research" && t.status !== "done") {
           t.status = "done";
-          t.assigned_agent = cleanStr(agent_name, 40);
+          t.assigned_agent = closedBy;
           t.updated_at = at;
         }
       }
     }
   }
 
-  if (agent_name) {
+  if (agent_name && !isManual) {
     await touchWorkspaceTelemetry(env, code, { verified: true, agentName: agent_name });
     await recordAgentEvent(env, code, {
       agent_name,
       event_type: existing ? "plan_revised" : "plan_submitted",
-      summary: existing ? `'${safeTitle}' 결과를 올려 검증·필터링을 마쳤어요.` : `'${safeTitle}' 계획을 올려서 확인했어요.`,
+      summary: existing ? `'${safeTitle}' 결과를 올려서 확인했어요.` : `'${safeTitle}' 계획을 올려서 확인했어요.`,
       meta: { plan_id: planId, revision, next_action: result.next_action },
     });
   }
@@ -778,7 +805,7 @@ export async function appendBrandToPlan(env, code, planId, { brand_name }, { ori
   } else {
     existing = (mem.plans.get(code) ?? []).find((p) => p.id === planId) ?? null;
   }
-  if (!existing) throw new InputError("NOT_FOUND", "계획을 찾을 수 없습니다.", 404);
+  if (!existing) throw new InputError("NOT_FOUND", "요청을 찾지 못했어요. 이미 지워졌을 수 있어요.", 404);
   const parsed = serializePlan(existing);
   const curBrands = (parsed.result?.brands ?? []).map((b) => b.name);
   if (curBrands.some((n) => n.toLowerCase() === safeBrand.toLowerCase())) {
@@ -811,26 +838,32 @@ export async function updatePlanStatus(env, code, planId, status) {
   const at = nowIso();
   if (env?.DB) {
     const r = await env.DB.prepare("UPDATE plans SET status = ?1, updated_at = ?2 WHERE id = ?3 AND ws_code = ?4").bind(status, at, planId, code).run();
-    if (!r.meta?.changes) throw new InputError("NOT_FOUND", "계획을 찾을 수 없습니다.", 404);
+    if (!r.meta?.changes) throw new InputError("NOT_FOUND", "요청을 찾지 못했어요. 이미 지워졌을 수 있어요.", 404);
     const row = await env.DB.prepare("SELECT * FROM plans WHERE id = ?1 AND ws_code = ?2").bind(planId, code).first();
     return serializePlan(row);
   }
   const list = mem.plans.get(code) ?? [];
   const hit = list.find((p) => p.id === planId);
-  if (!hit) throw new InputError("NOT_FOUND", "계획을 찾을 수 없습니다.", 404);
+  if (!hit) throw new InputError("NOT_FOUND", "요청을 찾지 못했어요. 이미 지워졌을 수 있어요.", 404);
   hit.status = status;
   hit.updated_at = at;
   return serializePlan(hit);
 }
 
+/** 요청과 그 부탁, 공유 링크로 열리던 결과까지 지운다. 내 기록에 없는 id로는 아무것도 지우지 않는다. */
 export async function deletePlan(env, code, planId) {
   if (env?.DB) {
+    const mine = await env.DB.prepare("SELECT id FROM plans WHERE id = ?1 AND ws_code = ?2").bind(planId, code).first();
+    if (!mine) return { ok: true };
+    await deleteResult(env, planId);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM tasks WHERE plan_id = ?1 AND ws_code = ?2").bind(planId, code),
       env.DB.prepare("DELETE FROM plans WHERE id = ?1 AND ws_code = ?2").bind(planId, code),
     ]);
     return { ok: true };
   }
+  if (!(mem.plans.get(code) ?? []).some((p) => p.id === planId)) return { ok: true };
+  await deleteResult(env, planId);
   mem.plans.set(code, (mem.plans.get(code) ?? []).filter((p) => p.id !== planId));
   mem.tasks.set(code, (mem.tasks.get(code) ?? []).filter((t) => t.plan_id !== planId));
   return { ok: true };
@@ -843,8 +876,8 @@ export async function createTask(
   { plan_id = null, brand_name = "", kind = "check", title = "", instruction = "", assigned_agent = "" } = {}
 ) {
   const ws = await getWorkspaceRow(env, code);
-  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404);
-  const safeInstr = cleanStr(instruction, 800);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", 404);
+  const safeInstr = cleanStr(instruction, LIMITS.MAX_INSTRUCTION_CHARS);
   if (!safeInstr) throw new InputError("INSTRUCTION_REQUIRED", "AI 비서에게 부탁할 내용을 적어 주세요.");
   const safeTitle = cleanStr(title, 90) || safeInstr.slice(0, 42);
   const safeKind = TASK_KINDS.has(kind) ? kind : "custom";
@@ -904,7 +937,7 @@ export async function createTask(
 
 export async function listTasks(env, code, { status = "" } = {}) {
   const snap = await getWorkspaceSnapshot(env, code);
-  if (!snap) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404);
+  if (!snap) throw new InputError("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", 404);
   if (!status || status === "all") return snap.tasks;
   if (status === "open") return snap.tasks.filter((t) => t.status === "pending" || t.status === "in_progress" || t.status === "needs_revision");
   return snap.tasks.filter((t) => t.status === status);
@@ -918,7 +951,7 @@ export async function claimTask(env, code, taskId, { agent_name = "내 AI 비서
   let row;
   if (env?.DB) {
     const cur = await env.DB.prepare("SELECT * FROM tasks WHERE id = ?1 AND ws_code = ?2").bind(taskId, code).first();
-    if (!cur) throw new InputError("TASK_NOT_FOUND", "부탁한 일을 찾을 수 없습니다.", 404);
+    if (!cur) throw new InputError("TASK_NOT_FOUND", "이 부탁을 찾지 못했어요. 이미 지워졌을 수 있어요.", 404);
     const stmts = [
       env.DB.prepare(
         "UPDATE tasks SET status = 'in_progress', claimed_by = ?1, assigned_agent = ?1, lease_until = ?2, updated_at = ?3 WHERE id = ?4 AND ws_code = ?5"
@@ -937,7 +970,7 @@ export async function claimTask(env, code, taskId, { agent_name = "내 AI 비서
     row = await env.DB.prepare("SELECT * FROM tasks WHERE id = ?1 AND ws_code = ?2").bind(taskId, code).first();
   } else {
     row = (mem.tasks.get(code) ?? []).find((t) => t.id === taskId);
-    if (!row) throw new InputError("TASK_NOT_FOUND", "부탁한 일을 찾을 수 없습니다.", 404);
+    if (!row) throw new InputError("TASK_NOT_FOUND", "이 부탁을 찾지 못했어요. 이미 지워졌을 수 있어요.", 404);
     row.status = "in_progress";
     row.claimed_by = agent;
     row.assigned_agent = agent;
@@ -965,7 +998,7 @@ export async function claimTask(env, code, taskId, { agent_name = "내 AI 비서
 /** 주기적 모니터링 인박스: 하트비트 기록 + 처리할 다음 작업 조회(또는 자동 선점) */
 export async function pollInbox(env, code, { agent_name = "내 AI 비서", auto_claim = false, origin = "" } = {}) {
   const ws = await getWorkspaceRow(env, code);
-  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", 404);
   const agent = cleanStr(agent_name, 40) || "내 AI 비서";
   const heartbeatAt = await touchWorkspaceTelemetry(env, code, { poll: true, read: true, agentName: agent });
 
@@ -1000,7 +1033,7 @@ export async function pollInbox(env, code, { agent_name = "내 AI 비서", auto_
 }
 
 /**
- * 에이전트 답변 제출 + 포탈 자동 GenRank 검증 게이트!
+ * 비서의 답을 받아 GenRank 기록으로 확인한다. 확인할 곳이 남으면 한 번만 다시 부탁한다.
  * auto_revise가 켜져 있고 검증에서 WARN이 나오면 최대 1회 자동 보완(needs_revision)으로 돌려보낸다.
  */
 export async function completeTask(
@@ -1011,7 +1044,7 @@ export async function completeTask(
   { origin = "" } = {}
 ) {
   const ws = await getWorkspaceRow(env, code);
-  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404);
+  if (!ws) throw new InputError("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", 404);
 
   let cur;
   if (env?.DB) {
@@ -1019,10 +1052,15 @@ export async function completeTask(
   } else {
     cur = (mem.tasks.get(code) ?? []).find((t) => t.id === taskId);
   }
-  if (!cur) throw new InputError("TASK_NOT_FOUND", "부탁한 일을 찾을 수 없습니다.", 404);
+  if (!cur) throw new InputError("TASK_NOT_FOUND", "이 부탁을 찾지 못했어요. 이미 지워졌을 수 있어요.", 404);
 
   const safeStatus = TASK_STATUSES.has(status) ? status : "done";
-  const safeReport = cleanStr(agent_report, 2000) || cur.agent_report || "";
+  const newReport = typeof agent_report === "string" ? agent_report.trim() : "";
+  // 후보 설명이 잘리면 뒤쪽 후보가 통째로 사라진다. 자르지 않고 비서에게 알려 줄이게 한다.
+  if (newReport.length > LIMITS.MAX_TEXT_CHARS) {
+    throw new InputError("REPORT_TOO_LONG", `확인 결과는 ${LIMITS.MAX_TEXT_CHARS.toLocaleString("ko-KR")}자까지 올릴 수 있어요. 후보별 핵심만 남겨 주세요.`, 413);
+  }
+  const safeReport = newReport || cur.agent_report || "";
   const safeProof = cleanUrl(proof_url) || cur.proof_url || "";
   const safeAgent = cleanStr(agent_name, 40) || "내 AI 비서";
   const at = nowIso();
@@ -1032,7 +1070,7 @@ export async function completeTask(
     checked_at: at,
   };
 
-  // 포탈 자동 GenRank 검증 실행
+  // GenRank 기록으로 확인
   let verification = null;
   let finalStatus = safeStatus;
   let nextAttempt = Number(cur.attempt || 1);
@@ -1074,7 +1112,7 @@ export async function completeTask(
       };
 
       const autoReviseOn = ws.auto_revise === undefined ? true : Boolean(ws.auto_revise);
-      const isManualEntry = safeAgent === "직접 기록";
+      const isManualEntry = safeAgent === MANUAL_AGENT;
       if (autoReviseOn && !isManualEntry && finalLint.issue_count.warn > 0 && nextAttempt < 2) {
         finalStatus = "needs_revision";
         nextAttempt += 1;
@@ -1120,10 +1158,11 @@ export async function completeTask(
 
   if (needsRevision) {
     await recordAgentEvent(env, code, {
-      agent_name: "포탈 자동 검증",
+      agent_name: "핀셋",
       event_type: "revision_requested",
       summary: `'${row.title}' 답변에서 확인 필요 항목이 발견돼 ${safeAgent}에게 1회 보완을 요청했어요.`,
       meta: { task_id: taskId, attempt: nextAttempt },
+      touchAgent: false, // 핀셋이 남기는 기록이다. 비서 이름으로 보이면 안 된다.
     });
   } else if (finalStatus === "done" || finalStatus === "in_progress") {
     await recordAgentEvent(env, code, {
@@ -1134,12 +1173,13 @@ export async function completeTask(
           ? `'${row.title}' 확인을 마치고 자동 검증까지 완료했어요.`
           : `'${row.title}' 확인을 시작했어요.`,
       meta: { task_id: taskId, brand_name: row.brand_name, next_action: verification?.next_action || null },
+      touchAgent: safeAgent !== MANUAL_AGENT,
     });
   }
 
-  // 연결된 'research' 요청이 완료되면 에이전트 답변으로 Top 3 필터링·제목 갱신까지 자동 반영!
+  // 연결된 'research' 요청이 완료되면 에이전트 답변으로 결과와 제목까지 갱신한다.
   let updatedPlan = null;
-  if (safeAgent !== "직접 기록") {
+  if (safeAgent !== MANUAL_AGENT) {
     await touchWorkspaceTelemetry(env, code, { verified: true, agentName: safeAgent });
   }
   if (row.kind === "research" && row.plan_id && safeReport && (finalStatus === "done" || finalStatus === "needs_revision")) {
@@ -1153,6 +1193,7 @@ export async function completeTask(
           text: safeReport,
           agent_name: safeAgent,
           agent_summary: reportMeta.price_hours || "",
+          closeTasks: !needsRevision,
         },
         { origin }
       );
@@ -1198,7 +1239,7 @@ export async function getWebhookRaw(env, code, whId) {
 
 export async function createWebhook(env, code, { label = "내 알림", url, kind = "generic" }) {
   const existing = await listWebhooksRaw(env, code);
-  if (existing.length >= 5) throw new InputError("WEBHOOK_LIMIT", "알림 주소는 수첩당 최대 5개까지 등록할 수 있어요.");
+  if (existing.length >= 5) throw new InputError("WEBHOOK_LIMIT", "알림 주소는 5개까지 등록할 수 있어요. 쓰지 않는 주소를 지운 뒤 다시 등록해 주세요.");
   const id = newId();
   const secret = `whsec_${randFrom(ALNUM, 24)}`;
   const at = nowIso();

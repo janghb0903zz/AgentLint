@@ -2,146 +2,145 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>개발자용 MCP 레퍼런스 · 핀셋 · 출처: GenRank.com</title>
-<meta name="description" content="핀셋(AgentLint) Remote MCP 개발자 레퍼런스: 공용 엔드포인트, 개인 수첩 연동 구분, JSON-RPC 인스펙터, Before/After 검수 비교. 출처: GenRank.com">
-<link rel="canonical" href="__ORIGIN__/connect">
-<meta name="theme-color" content="#2563EB">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>개발자 안내 · MCP와 HTTP 연결 · 핀셋 · 출처: GenRank.com</title>
+<meta name="description" content="핀셋을 MCP 서버나 HTTP로 연결할 때 쓰는 주소, 도구별 설정, 웹훅, 실제 요청과 응답을 볼 수 있습니다. 출처: GenRank.com">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f7f6">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121614">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="핀셋">
-<meta property="og:title" content="핀셋 MCP 레퍼런스">
-<meta property="og:description" content="에이전트가 실행 전에 스스로 계획을 검수하고 개인 워크스페이스와 협업하도록 Remote MCP를 연결하세요. 출처: GenRank.com">
+<meta property="og:title" content="핀셋 개발자 안내">
+<meta property="og:description" content="MCP 서버와 HTTP 주소, 도구별 설정, 실제 요청과 응답을 볼 수 있습니다. 출처: GenRank.com">
 <meta property="og:url" content="__ORIGIN__/connect">
-<meta property="og:image" content="__ORIGIN__/icon-512.png">
-<meta name="twitter:card" content="summary">
+<meta property="og:site_name" content="핀셋">
+<meta property="og:image" content="__ORIGIN__/og.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/style.css?v=v9">
+<link rel="stylesheet" href="/style.css">
+<script src="/boot.js"></script>
+<link rel="canonical" href="__ORIGIN__/connect">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"TechArticle","headline":"핀셋 Remote MCP 레퍼런스","inLanguage":"ko","url":"__ORIGIN__/connect","about":"Model Context Protocol, Streamable HTTP","publisher":{"@type":"Organization","name":"핀셋"},"isBasedOn":"https://www.genrank.com"}
+{"@context":"https://schema.org","@type":"TechArticle","headline":"핀셋 개발자 안내","inLanguage":"ko","url":"__ORIGIN__/connect","about":"Model Context Protocol, Streamable HTTP","publisher":{"@type":"Organization","name":"핀셋"},"isBasedOn":"https://www.genrank.com"}
 </script>
-<script type="module" src="/connect.js?v=v9"></script>
+<script type="module" src="/connect.js"></script>
 </head>
 <body>
-<header class="topbar">
-  <div class="wrap wide topbar-inner">
-    <a class="brand" href="/">
-      <span class="brand-mark" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
-          <path d="M6.2 7.5C9.6 11 11.5 15 12 19.6C12.1 20.5 13.1 20.7 13.7 19.9C15.3 17.3 14.6 12.4 11 7.5Z" fill="currentColor"/>
-          <path d="M25.8 7.5C22.4 11 20.5 15 20 19.6C19.9 20.5 18.9 20.7 18.3 19.9C16.7 17.3 17.4 12.4 21 7.5Z" fill="currentColor"/>
-          <path d="M16 17.2L17.35 21.05L21.2 22.4L17.35 23.75L16 27.6L14.65 23.75L10.8 22.4L14.65 21.05Z" fill="currentColor"/>
-        </svg>
-      </span>
-      <span class="brand-name-text">핀셋</span>
-    </a>
-    <nav class="nav" aria-label="주 메뉴">
-      <a href="/#/connect-agent">비서 연결</a>
-      <a href="/#/ask">요청·결과</a>
-      <a href="/cases">빈틈 사례</a>
-      <a href="/connect" aria-current="page">개발자 안내</a>
-    </nav>
-  </div>
-</header>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="top"><div class="shell top-in">
+  <a class="brand" href="/#/ask"><svg width="24" height="24" viewBox="4 5 24 24" fill="currentColor" stroke="currentColor" stroke-width=".6" stroke-linejoin="round" aria-hidden="true"><path d="M6.7 8.3C10.1 11.6 12.2 14.7 12.2 17.2C12.2 18.2 12.5 18.9 12.9 19.5C14.2 18.2 14.7 17 14.7 15.9C14.7 13.8 13.2 11 11.3 8.3Z"/><path d="M25.3 8.3C21.9 11.6 19.8 14.7 19.8 17.2C19.8 18.2 19.5 18.9 19.1 19.5C17.8 18.2 17.3 17 17.3 15.9C17.3 13.8 18.8 11 20.7 8.3Z"/><path d="M16 18.6C16.5 21 17.3 21.8 19.7 22.3C17.3 22.8 16.5 23.6 16 26C15.5 23.6 14.7 22.8 12.3 22.3C14.7 21.8 15.5 21 16 18.6Z"/></svg>핀셋</a>
+  <nav class="nav" aria-label="주 메뉴">
+    <a href="/#/ask" data-nav="ask"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7h12M8 12h12M8 17h7"/><path d="M4 7h.01M4 12h.01M4 17h.01"/></svg>요청·결과</a>
+    <a href="/#/explore" data-nav="explore"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/></svg>브랜드 찾기</a>
+    <a href="/#/connect-agent" data-nav="connect"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7L12 6.3"/><path d="M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1.1-1.1"/></svg>비서 연결<span class="dot" data-dot></span><span class="sr-only" data-dot-text></span></a>
+  </nav>
+</div></header>
 
-<main class="workspace-stage"><div class="wrap wide">
-  <section class="page-intro" aria-labelledby="dev-title">
-    <h1 id="dev-title">개발자용 Remote MCP 레퍼런스</h1>
-    <p>핀셋(AgentLint)은 계획 검수(<code>verify_plan</code>)와 양방향 워크스페이스 협업(<code>claim_next_task</code> · <code>get_workspace</code> · <code>list_tasks</code> · <code>submit_plan</code> · <code>complete_task</code>)을 제공하는 Remote MCP 서버입니다.</p>
+<main id="main" tabindex="-1"><div class="shell dev">
+  <section aria-labelledby="dev-title">
+    <h1 id="dev-title">개발자 안내</h1>
+    <p class="lead">핀셋을 MCP 서버나 HTTP로 연결할 때 쓰는 주소와 설정이에요. 채팅으로 쓰는 비서라면 <a href="/#/connect-agent">비서&nbsp;연결</a>에서 문장을 복사하는 쪽이 더 쉬워요.</p>
   </section>
 
-  <section class="sheet mb-md" aria-labelledby="term-bridge">
-    <div class="sheet-head">
-      <h2 id="term-bridge">화면 용어와 API 매핑</h2>
-      <a class="btn primary sm" href="/#/connect-agent">비서 연결 화면 열기</a>
-    </div>
-    <div class="sheet-body">
-      <ul class="spec">
-        <li><span class="spec-key">연결 테스트 핑</span> <span><code>GET /api/w/&lt;code&gt;/ping?key=&lt;key&gt;&amp;agent=&lt;name&gt;</code> · 즉시 연결 확인</span></li>
-        <li><span class="spec-key">주기 감시 인박스</span> <span><code>GET /api/w/&lt;code&gt;/inbox?claim=true&amp;key=&lt;key&gt;</code> · 하트비트 및 작업 선점 (헤더 인증 권장: <code>Authorization: Bearer &lt;key&gt;</code>)</span></li>
-        <li><span class="spec-key">결과 제출 · 자동 검증</span> <span><code>POST /api/w/&lt;code&gt;/tasks/&lt;task_id&gt;/report</code> · <code>needs_revision</code> 판별 포함</span></li>
-        <li><span class="spec-key">개인 자동 연동</span> <span><code>/mcp?w=&lt;code&gt;&amp;key=&lt;key&gt;</code> · 개인 수첩 읽기·쓰기 Remote MCP (또는 <code>x-agent-key</code> 헤더)</span></li>
-        <li><span class="spec-key">작업 지시서</span> <span><code>/w/&lt;code&gt;/brief.md?key=&lt;key&gt;</code> · 피클·뮤즈용 마크다운 브리프</span></li>
-        <li><span class="spec-key">보고 페이지</span> <span><code>/w/&lt;code&gt;/report?key=&lt;key&gt;</code> · 브라우저 에이전트용 제출 화면</span></li>
-      </ul>
-      <p class="hint">보안 안내: 쿼리 문자열(<code>?key=...</code>)이 포함된 주소는 로그나 스크린샷 공유 시 키가 노출될 수 있으니 비공개로 보관하세요. HTTP 클라이언트 호출 시에는 <code>Authorization: Bearer &lt;key&gt;</code> 또는 <code>x-agent-key</code> 헤더 사용을 권장합니다.</p>
-    </div>
-  </section>
-
-  <section class="sheet mb-md">
-    <div class="sheet-head">
-      <h2>공용 엔드포인트와 개인 수첩 연동 주소</h2>
-    </div>
-    <div class="sheet-body">
-      <div class="kv">
-        <span class="spec-key">공용 검수 전용</span>
-        <code id="endpoint">__ORIGIN__/mcp</code>
-        <button class="btn ghost sm" type="button" data-copy-target="endpoint">복사</button>
+  <section aria-labelledby="mine-title">
+    <h2 id="mine-title">내 기록에 연결하기</h2>
+    <p class="muted">내 기록 읽기·쓰기용 주소예요. 연결한 도구가 새 요청을 가져가고 결과를 올릴 수 있어요. 화면에는 열쇠를 가려 두었고, 복사하면 실제 열쇠가 들어가요.</p>
+    <fieldset id="tool-picker"><legend>쓰는 도구</legend>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="tool" value="cli" checked><span>클로드 코드</span></label>
+        <label class="choice"><input type="radio" name="tool" value="claude"><span>클로드 데스크톱</span></label>
+        <label class="choice"><input type="radio" name="tool" value="cursor"><span>커서</span></label>
+        <label class="choice"><input type="radio" name="tool" value="other"><span>다른 도구</span></label>
       </div>
-      <p class="hint">위 공용 주소는 단발 검수(<code>verify_plan</code>) 전용입니다. <strong>개인 수첩 읽기·쓰기(<code>claim_next_task</code> · <code>get_workspace</code> · <code>list_tasks</code> · <code>submit_plan</code> · <code>complete_task</code>)는 메인 앱 ‘비서 연결 → 개발자용 고급 설정’의 개인 연동 주소를 사용하세요.</strong></p>
+    </fieldset>
+    <div class="panel" id="tool-setup"><div class="stack-sm" aria-hidden="true"><div class="skeleton line"></div><div class="skeleton row"></div></div></div>
+    <details class="fold" id="merge-fold" hidden><summary>쓰던 설정 파일에 합치기</summary>
+      <form class="stack-sm" id="merge-form" novalidate>
+        <p class="muted">지금 쓰는 설정 파일 내용을 붙여 넣으면 다른 서버 설정은 그대로 두고 핀셋만 더해 드려요. 붙여 넣은 글은 이 브라우저 안에서만 처리하고 서버로 보내지 않아요.</p>
+        <div class="field"><label for="merge-in">지금 설정 파일 내용</label><textarea class="mono" id="merge-in" rows="6" spellcheck="false" aria-describedby="merge-error"></textarea></div>
+        <p class="err" id="merge-error" role="alert"></p>
+        <button class="btn" type="submit">합치기</button>
+      </form>
+      <div class="stack-sm" id="merge-out" role="status"></div>
+    </details>
+  </section>
+
+  <section aria-labelledby="hook-title">
+    <h2 id="hook-title">웹훅으로 알림 받기</h2>
+    <p class="muted">새 요청이 들어오거나 결과가 나오면 이 주소로 알려 드려요. 디스코드와 슬랙 웹훅 주소도 쓸 수 있어요.</p>
+    <form class="hook-form" id="hook-form" novalidate>
+      <div class="field"><label for="hook-label">이름</label><input id="hook-label" name="label" maxlength="40" autocomplete="off" placeholder="예) 우리 집 디스코드"></div>
+      <div class="field"><label for="hook-url">받을 주소</label><input id="hook-url" name="url" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="hook-error" placeholder="https://"></div>
+      <button class="btn" type="submit" id="hook-submit">주소 등록</button>
+    </form>
+    <p class="err field-msg" id="hook-error" role="alert"></p>
+    <div id="hook-secret" role="status"></div>
+    <ul class="rows" id="hook-list"></ul>
+  </section>
+
+  <section aria-labelledby="http-title">
+    <h2 id="http-title">HTTP 주소</h2>
+    <p class="muted">주소에 열쇠를 넣으면 로그나 화면 캡처에 남을 수 있어요. 가능하면 헤더에 <code>Authorization: Bearer &lt;key&gt;</code>를 넣어 주세요. <code>x-agent-key</code> 헤더도 받아요.</p>
+    <ul class="rows spec">
+      <li><span>연결 확인</span><span><code>GET /api/w/&lt;code&gt;/ping?agent=&lt;name&gt;</code></span></li>
+      <li><span>새 요청 가져가기</span><span><code>GET /api/w/&lt;code&gt;/inbox?claim=true</code><br><span class="muted">마지막으로 확인한 때를 남기고 다음 요청을 맡아요.</span></span></li>
+      <li><span>결과 올리기</span><span><code>POST /api/w/&lt;code&gt;/tasks/&lt;task_id&gt;/report</code><br><span class="muted">응답의 <code>needs_revision</code>이 참이면 <code>revision_prompt</code>대로 한 번 더 확인해서 다시 올려 주세요.</span></span></li>
+      <li><span>작업 지시서</span><span><code>/w/&lt;code&gt;/brief.md?key=&lt;key&gt;</code></span></li>
+      <li><span>보고 화면</span><span><code>/w/&lt;code&gt;/report?key=&lt;key&gt;</code></span></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="tools-title">
+    <h2 id="tools-title">MCP 도구</h2>
+    <ul class="rows spec">
+      <li><code>verify_plan</code><span>계획 글(<code>plan_text</code>)이나 후보 목록(<code>items</code>)을 추천 기록과 맞춰 봐요.</span></li>
+      <li><code>claim_next_task</code><span>확인하러 왔다는 신호를 남기고 다음 요청을 맡아요.</span></li>
+      <li><code>get_workspace</code><span>요청과 진행 상황, 결과를 한 번에 읽어요.</span></li>
+      <li><code>list_tasks</code><span>기다리는 요청만 읽어요.</span></li>
+      <li><code>submit_plan</code><span>후보 목록과 제목을 올리고 바로 확인을 받아요.</span></li>
+      <li><code>complete_task</code><span>맡은 요청의 결과를 올리고 확인을 받아요.</span></li>
+    </ul>
+    <p><a class="link" href="/SKILL.md" download="SKILL.md">비서용 지침(SKILL.md) 내려받기</a></p>
+  </section>
+
+  <section aria-labelledby="public-title">
+    <h2 id="public-title">공용 주소</h2>
+    <p class="muted">내 기록과 이어지지 않는 주소예요. <code>verify_plan</code>으로 계획 하나를 확인할 때만 써 주세요.</p>
+    <div class="address"><code id="endpoint">__ORIGIN__/mcp</code><button class="btn swap" type="button" data-copy-target="endpoint" data-copy-message="공용 주소를 복사했어요." data-done="복사했어요"><span>주소 복사</span></button></div>
+  </section>
+
+  <section aria-labelledby="rpc-title">
+    <h2 id="rpc-title">JSON-RPC 인스펙터</h2>
+    <p class="muted">공용 주소로 실제 요청을 보내고 응답을 그대로 보여 드려요. 가게 이름은 지어낸 것이에요.</p>
+    <div class="actions" role="group" aria-label="보낼 요청">
+      <button class="btn mono" type="button" data-rpc="initialize">initialize</button>
+      <button class="btn mono" type="button" data-rpc="tools/list">tools/list</button>
+      <button class="btn mono" type="button" data-rpc="before">verify_plan 초안</button>
+      <button class="btn mono" type="button" data-rpc="after">verify_plan 수정안</button>
+    </div>
+    <div class="pair">
+      <div><p class="pane-title">보낸 요청</p><pre class="code" id="rpc-req" tabindex="0">위에서 보낼 요청을 골라 주세요.</pre></div>
+      <div><p class="pane-title"><span>받은 응답</span><span id="rpc-status" role="status"></span></p><pre class="code" id="rpc-res" tabindex="0">요청을 보내면 여기에 나와요.</pre></div>
     </div>
   </section>
 
-  <section class="sheet mb-md">
-    <div class="sheet-head">
-      <h2>JSON-RPC 인스펙터</h2>
-      <span class="small muted">실제 <code>/mcp</code> 요청·응답 확인</span>
-    </div>
-    <div class="sheet-body">
-      <div class="actions" role="group" aria-label="요청 선택">
-        <button class="btn ghost sm" type="button" data-rpc="initialize">initialize</button>
-        <button class="btn ghost sm" type="button" data-rpc="tools/list">tools/list</button>
-        <button class="btn ghost sm" type="button" data-rpc="before">tools/call · Before 초안</button>
-        <button class="btn ghost sm" type="button" data-rpc="after">tools/call · After 수정안</button>
-      </div>
-      <div class="inspector">
-        <div><div class="pane-title"><span>request · POST /mcp</span></div><pre class="code" id="rpc-req">요청을 선택하세요.</pre></div>
-        <div><div class="pane-title"><span>response</span><span class="http-status" id="rpc-status"></span></div><pre class="code" id="rpc-res">-</pre></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="sheet mb-md">
-    <div class="sheet-head">
-      <h2>Before / After 검수 비교</h2>
-      <button class="btn primary sm" type="button" id="run-diff">Before/After 검수 실행</button>
-    </div>
-    <div class="sheet-body">
-      <p class="small muted mt-0">판정 건수는 각 브랜드마다 관측 범위·목적·추세·지역 네 축을 개별 점검해 합산합니다.</p>
-      <div class="diff" id="diff" aria-label="초안 변경 비교"></div>
-      <div class="compare" id="compare">
-        <div><div class="pane-title"><span>Before 판정</span></div><dl id="cmp-before"><dt>상태</dt><dd class="muted">실행 전</dd></dl></div>
-        <div><div class="pane-title"><span>After 판정</span></div><dl id="cmp-after"><dt>상태</dt><dd class="muted">실행 전</dd></dl></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="sheet">
-    <div class="sheet-head">
-      <h2>제공 도구 요약</h2>
-      <a class="text-action" href="/SKILL.md" download="SKILL.md">SKILL.md 다운로드</a>
-    </div>
-    <div class="sheet-body">
-      <ul class="spec">
-        <li><span class="spec-key">verify_plan</span> <span><code>plan_text</code> 또는 <code>items[]</code> 검수 → PASS/WARN/UNVERIFIED 및 재질문 패치</span></li>
-        <li><span class="spec-key">claim_next_task</span> <span>주기 모니터링 하트비트 기록 + 대기·보완 요청 작업 자동 선점</span></li>
-        <li><span class="spec-key">get_workspace</span> <span>개인 워크스페이스의 요청·진행 단계·Top 추천 요약 조회</span></li>
-        <li><span class="spec-key">list_tasks</span> <span>사용자가 요청한 대기 작업 조회</span></li>
-        <li><span class="spec-key">submit_plan</span> <span>후보 목록과 깔끔한 제목을 올려 자동 필터링 완료</span></li>
-        <li><span class="spec-key">complete_task</span> <span>확인 결과 보고 + 자동 검증·제목 갱신</span></li>
-      </ul>
-    </div>
+  <section aria-labelledby="diff-title">
+    <h2 id="diff-title">확인 전후 비교</h2>
+    <p class="muted">비서가 확인 결과를 받고 계획을 어떻게 고치는지 보여 주는 예시예요.</p>
+    <div class="diff" id="diff" role="group" aria-label="고친 부분"></div>
+    <div class="actions"><button class="btn" type="button" id="run-diff">두 계획 확인해 보기</button></div>
+    <p class="err" id="diff-error" role="alert"></p>
+    <div class="pair" id="compare" role="status"></div>
   </section>
 </div></main>
 
-<footer class="foot"><div class="wrap wide foot-inner">
-  <div class="foot-copy">
-    <p><strong>출처: GenRank.com</strong> · 기준 주 <span data-week>확인 중</span></p>
-    <p>핀셋은 GenRank 원천 순위·점수를 표시하지 않으며 대체 브랜드를 제안하지 않습니다.</p>
-  </div>
+<footer class="foot"><div class="shell">
+  <p><strong>출처: GenRank.com</strong> · 기준 주 <span data-week>확인 중</span></p>
+  <p>핀셋은 GenRank의 순위나 점수를 보여 주지 않고, 후보에 없던 브랜드를 대신 추천하지 않아요.</p>
+  <p class="links"><a class="link" href="/cases">AI 계획에서 자주 놓치는 것</a><a class="link" href="/connect">개발자 안내</a></p>
 </div></footer>
 </body>
 </html>

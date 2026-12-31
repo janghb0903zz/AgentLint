@@ -1,32 +1,32 @@
-// 핀셋(Pincet) 의사결정 필터링 엔진 — AI 비서가 제안한 후보 안에서만 4축 검증 통과 기준으로
-// 베스트 Top 3 · 별점(1~5, 시각 별 아이콘용) · 짧은 한 줄 근거 · 제외됨 사유·보완 힌트를 산출한다.
+// 핀셋(Pincet)의 순위 계산은 여기 한 곳에만 둔다. AI 비서가 제안한 후보 안에서만 고른 곳(top_picks·extra_passed)과
+// 확인이 더 필요한 곳(excluded)을 나누고 짧은 이유를 붙인다. 화면은 이 결과를 그대로 그린다.
+// stars(1~5)는 정렬과 외부 연동용 값이다. 원천 점수로 오해할 수 있어 화면에는 보여 주지 않는다.
 // GenRank 원천 순위·점수 숫자는 일절 사용하지 않는다.
 import { domainOfCategory, unitOfDomain } from "../data/curation.js";
 
 const PASS_SHORT = {
-  BROAD_OBSERVATION: "여러 AI 공통 추천",
-  INTENT_OBSERVED: "목적 적합",
-  WEEKLY_RISE: "최근 관심 상승",
-  WEEKLY_STABLE: "꾸준한 추천",
-  LOCAL_STORE_MATCHED: "동네 매장 확인",
+  BROAD_OBSERVATION: "여러 AI가 추천",
+  INTENT_OBSERVED: "목적에 맞음",
+  WEEKLY_RISE: "추천이 늘고 있음",
+  WEEKLY_STABLE: "꾸준히 추천됨",
+  LOCAL_STORE_MATCHED: "동네 매장 있음",
 };
 
 const EXCLUDE_SHORT = {
-  WEEKLY_DECLINE_PLACE: "최근 추천 줄어듦 (영업·후기 확인)",
-  WEEKLY_DECLINE_PRODUCT: "최근 추천 줄어듦 (성분·품절 확인)",
-  OTHER_CONTEXT_ONLY: "다른 용도 위주",
-  NARROW_INCLUDES_AUTHOR: "특정 AI 편중",
-  NARROW_OBSERVATION: "소수 AI 편중",
-  NATIONAL_ONLY: "동네 매장 미확인",
-  OUT_OF_REGION: "해당 동네 미확인",
-  NOT_IN_DATA: "검증 데이터 없음",
+  WEEKLY_DECLINE: "추천이 줄고 있음",
+  OTHER_CONTEXT_ONLY: "다른 용도로 추천됨",
+  NARROW_INCLUDES_AUTHOR: "일부 AI만 추천",
+  NARROW_OBSERVATION: "일부 AI만 추천",
+  NATIONAL_ONLY: "동네 매장은 확인 필요",
+  OUT_OF_REGION: "동네 매장 기록 없음",
+  NOT_IN_DATA: "추천 기록 없음",
 };
 
 const AXIS_MINI_LABEL = {
-  OBSERVATION_SCOPE: "AI 공통",
+  OBSERVATION_SCOPE: "여러 AI 추천",
   INTENT_EVIDENCE: "목적",
-  WEEKLY_TREND: "추세",
-  LOCAL_MATCH: "매장",
+  WEEKLY_TREND: "최근 흐름",
+  LOCAL_MATCH: "동네 매장",
 };
 
 function resolveDomain(brand, purpose = "") {
@@ -105,17 +105,12 @@ function evaluateCandidate(brand, checks, { agentReport = null, purpose = "" } =
   let shortReason = "";
   if (!excluded) {
     const tags = passChecks.map((c) => PASS_SHORT[c.reason_code]).filter(Boolean).slice(0, 3);
-    if (hasAgentProof && tags.length < 3) tags.push("AI 최신 확인");
-    if (coreUnverified && tags.length < 3) tags.push("일부 기록 부족");
-    shortReason = tags.length ? tags.join(" · ") : "검증 기준 통과";
+    if (hasAgentProof && tags.length < 3) tags.push("비서가 최신 정보 확인");
+    if (coreUnverified && tags.length < 3) tags.push("일부 기록 없음");
+    shortReason = tags.length ? tags.join(" · ") : "문제가 확인되지 않음";
   } else {
     const reasons = warnChecks
-      .map((c) => {
-        if (c.reason_code === "WEEKLY_DECLINE") {
-          return domain === "product" ? EXCLUDE_SHORT.WEEKLY_DECLINE_PRODUCT : EXCLUDE_SHORT.WEEKLY_DECLINE_PLACE;
-        }
-        return EXCLUDE_SHORT[c.reason_code];
-      })
+      .map((c) => EXCLUDE_SHORT[c.reason_code])
       .filter(Boolean)
       .slice(0, 2);
     if (!brand.matched) reasons.unshift(EXCLUDE_SHORT.NOT_IN_DATA);
@@ -154,7 +149,7 @@ function evaluateCandidate(brand, checks, { agentReport = null, purpose = "" } =
   };
 }
 
-/** #/explore 브랜드 상세에서도 동일한 시각 별점(1~5)을 보여 주기 위한 산출기 (원천 숫자 0건) */
+/** 브랜드 상세 API의 stars 값. 위와 같은 이유로 화면에는 보여 주지 않는다. */
 export function starsFromBrandSignal(signal) {
   if (!signal) return 2;
   let pass = 0;
@@ -180,7 +175,7 @@ export function starsFromBrandSignal(signal) {
 }
 
 /**
- * 계획 결과(lint result)와 관련 AI 보고 목록을 받아 베스트 Top 3와 제외된 후보 목록으로 정리한다.
+ * 확인 결과(lint result)와 비서의 보고를 받아 고른 곳과 확인이 더 필요한 곳으로 나눈다.
  */
 export function buildDecisionSummary(lintResult, reports = [], { purpose = "" } = {}) {
   const brands = lintResult?.brands ?? [];

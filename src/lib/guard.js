@@ -54,14 +54,24 @@ export class InputError extends Error {
   }
 }
 
-/** 붙여넣기 원문 검증. 브랜드 단독 입력은 쉬운 안내로 되돌린다. */
+/** 요청에 대한 비서의 답. 후보 하나만 적힌 짧은 답도 받는다. */
+export function validateAnswerText(text) {
+  const t = typeof text === "string" ? text.trim() : "";
+  if (!t) throw new InputError("TEXT_REQUIRED", "비서가 준 답을 넣어 주세요.");
+  if (t.length > LIMITS.MAX_TEXT_CHARS) {
+    throw new InputError("TEXT_TOO_LONG", `답은 ${LIMITS.MAX_TEXT_CHARS.toLocaleString("ko-KR")}자까지 확인할 수 있어요. 후보 이름과 설명이 있는 부분만 남겨 주세요.`, 413);
+  }
+  return t;
+}
+
+/** 요청 없이 받은 계획 글 검증. 브랜드 단독 입력은 쉬운 안내로 되돌린다. */
 export function validatePlanText(text) {
   if (typeof text !== "string" || !text.trim()) {
-    throw new InputError("TEXT_REQUIRED", "확인할 계획 글을 넣어 주세요. 카카오톡·네이버·AI에서 받은 답변을 그대로 붙여넣으시면 됩니다.");
+    throw new InputError("TEXT_REQUIRED", "확인할 계획 글을 넣어 주세요. AI에게 받은 답을 그대로 붙여 넣으면 돼요.");
   }
   const t = text.trim();
   if (t.length > LIMITS.MAX_TEXT_CHARS) {
-    throw new InputError("TEXT_TOO_LONG", "글이 너무 길어요. 확인할 계획 부분만 붙여넣어 주세요.", 413);
+    throw new InputError("TEXT_TOO_LONG", "글이 너무 길어요. 확인할 계획 부분만 붙여 넣어 주세요.", 413);
   }
   const wordCount = t.split(/\s+/).filter(Boolean).length;
   const looksLikePlan =

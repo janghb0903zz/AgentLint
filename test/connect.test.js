@@ -282,7 +282,7 @@ test("home: Pincet mobile-first 3-step onboarding, test, ask, Top 3 plan view, a
   assert.ok(!/\bMCP\b|\bJSON\b|\bAPI\b|brief\.md|claude mcp add|has_work/.test(beforeAdv), "no developer jargon in everyday UI");
 
   const connect = await (await handleRequest(new Request(`${ORIGIN}/connect`), { ASSETS })).text();
-  assert.ok(connect.includes("개인 수첩 읽기·쓰기"));
+  assert.ok(connect.includes("내 기록 읽기·쓰기"));
   assert.ok(connect.includes("submit_plan"));
   assert.ok(connect.includes("claim=true"), "/connect must match claim=true spec");
   assert.ok(connect.includes("Authorization: Bearer"), "/connect must document Bearer auth");

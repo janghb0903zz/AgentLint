@@ -49,25 +49,25 @@ export async function signWebhookPayload(secret, timestamp, bodyText) {
 
 const EVENT_HEADLINE = {
   "task.created": "새 부탁이 도착했어요",
-  "task.revision_requested": "포탈 자동 검증 · 1회 보완 요청",
-  "task.verified": "AI 비서 확인 및 검증 완료",
-  "webhook.test": "계획 수첩 알림 연결 테스트",
+  "task.revision_requested": "한 번 더 확인해 주세요",
+  "task.verified": "결과가 나왔어요",
+  "webhook.test": "핀셋 시험 알림",
 };
 
 export function formatWebhookPayload(kind, event, data) {
-  const headline = EVENT_HEADLINE[event] || "계획 수첩 알림";
+  const headline = EVENT_HEADLINE[event] || "핀셋 알림";
   const t = data.task;
   const titleLine = t ? `${headline}: ${t.title}` : headline;
 
   if (kind === "discord") {
-    const color = event === "task.verified" ? 0x195432 : event === "task.revision_requested" ? 0xc27803 : 0x1d5e3a;
+    const color = event === "task.revision_requested" ? 0x8a4b00 : 0x0b6b50;
     const descLines = [];
     if (t?.instruction) descLines.push(`**부탁 내용**\n${t.instruction}`);
-    if (data.revision_note) descLines.push(`**자동 검증 보완 지시**\n${data.revision_note.slice(0, 500)}`);
-    if (t?.agent_report && event === "task.verified") descLines.push(`**AI 확인 결과**\n${t.agent_report.slice(0, 500)}`);
-    if (data.verification?.issue_summary) descLines.push(`**자동 검증 요약**: ${data.verification.issue_summary}`);
-    if (data.portal_url) descLines.push(`수첩 열기: ${data.portal_url}`);
-    if (!descLines.length) descLines.push("내 계획 수첩 웹훅 알림이 정상적으로 연결되었습니다.");
+    if (data.revision_note) descLines.push(`**다시 확인할 내용**\n${data.revision_note.slice(0, 500)}`);
+    if (t?.agent_report && event === "task.verified") descLines.push(`**비서의 답**\n${t.agent_report.slice(0, 500)}`);
+    if (data.verification?.issue_summary) descLines.push(`**확인 결과**: ${data.verification.issue_summary}`);
+    if (data.portal_url) descLines.push(`핀셋에서 보기: ${data.portal_url}`);
+    if (!descLines.length) descLines.push("핀셋 알림이 잘 연결됐어요.");
     return {
       content: titleLine,
       embeds: [
@@ -84,10 +84,10 @@ export function formatWebhookPayload(kind, event, data) {
   if (kind === "slack") {
     const parts = [`*${titleLine}*`];
     if (t?.instruction) parts.push(`• 부탁: ${t.instruction}`);
-    if (data.revision_note) parts.push(`• 자동 검증 보완 지시: ${data.revision_note.slice(0, 400)}`);
-    if (t?.agent_report && event === "task.verified") parts.push(`• 결과: ${t.agent_report.slice(0, 400)}`);
-    if (data.verification?.issue_summary) parts.push(`• 검증: ${data.verification.issue_summary}`);
-    if (data.portal_url) parts.push(`• 수첩 보기: ${data.portal_url}`);
+    if (data.revision_note) parts.push(`• 다시 확인할 내용: ${data.revision_note.slice(0, 400)}`);
+    if (t?.agent_report && event === "task.verified") parts.push(`• 비서의 답: ${t.agent_report.slice(0, 400)}`);
+    if (data.verification?.issue_summary) parts.push(`• 확인 결과: ${data.verification.issue_summary}`);
+    if (data.portal_url) parts.push(`• 핀셋에서 보기: ${data.portal_url}`);
     parts.push(`_${SOURCE}_`);
     return { text: parts.join("\n") };
   }

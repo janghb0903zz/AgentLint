@@ -7,7 +7,9 @@ export const SERVER_VERSION = "0.2.0";
 export const LIMITS = Object.freeze({
   MAX_TEXT_CHARS: 4000,
   MIN_TEXT_CHARS: 15,
-  MAX_CANDIDATES: 5,
+  MAX_CANDIDATES: 5, // 화면·안내 문구의 "다섯 곳"과 같이 바꿀 것 (test/request-flow.test.js가 확인)
+  MAX_REQUEST_CHARS: 1200, // 요청 입력칸의 maxlength와 같은 값
+  MAX_INSTRUCTION_CHARS: 2400, // 요청문 + 조사·제출 방법 안내가 잘리지 않는 길이
   MAX_BODY_BYTES: 32 * 1024,
   RATE_LIMIT_PER_MIN: 30,
 });

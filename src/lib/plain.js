@@ -49,10 +49,10 @@ export const PLAIN_TASK_STATUS = Object.freeze({
 });
 
 export const PLAIN_TREND = Object.freeze({
-  UP: { label: "지난주보다 더 자주 추천되고 있어요", short: "관심 올라가는 중", tone: "pass" },
+  UP: { label: "지난주보다 더 자주 추천되고 있어요", short: "추천이 늘고 있음", tone: "pass" },
   FLAT: { label: "지난주와 비슷하게 꾸준히 추천돼요", short: "꾸준히 추천됨", tone: "pass" },
-  DOWN: { label: "지난주보다 추천이 조금 줄었어요", short: "추천 조금 줄어듦", tone: "warn" },
-  NONE: { label: "지난주와 비교할 기록이 아직 없어요", short: "기록 준비 중", tone: "unv" },
+  DOWN: { label: "지난주보다 추천이 줄었어요", short: "추천이 줄고 있음", tone: "warn" },
+  NONE: { label: "지난주와 비교할 기록이 아직 없어요", short: "지난주 기록 없음", tone: "unv" },
 });
 
 export function plainCheckText(check, { purpose = "", region = "", domain = "place" } = {}) {
@@ -172,7 +172,7 @@ export function plainBrandSummary(signal, { week = "", dataMode = "seed", domain
         ? "일부 AI에서만 주로 추천하고 있어 실제 후기도 함께 살펴보는 게 좋아요."
         : dataMode === "live"
           ? "AI별 추천 분포 기록이 아직 충분하지 않아요."
-          : "실시간 연결 시 여러 AI 추천 분포까지 바로 확인할 수 있어요.";
+          : "AI별 추천 분포 기록이 아직 없어요.";
 
   const rawIntents = intentOverride !== null ? intentOverride : signal?.intents?.length ? signal.intents : signal?.intentGroups ?? [];
   const intentLabels = rawIntents.map((k) => PURPOSES[k]).filter(Boolean);

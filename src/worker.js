@@ -4,12 +4,13 @@ import { createGenRankAdapter } from "./adapters/genrank.js";
 import { CASES } from "./content/cases.js";
 import { SAMPLES, isSampleId } from "./data/samples.js";
 import { inspectBrand, listCategories, searchBrands } from "./lib/brands.js";
-import { buildAgentBriefMarkdown, buildAgentReportHtml } from "./lib/brief.js";
+import { buildAgentBriefMarkdown, buildAgentReportHtml, buildPingDoneHtml } from "./lib/brief.js";
 import { getConnectStatus, isValidSid } from "./lib/connect.js";
 import { LIMITS, SOURCE } from "./lib/constants.js";
-import { InputError, budgetState, rateLimit, validatePlanText } from "./lib/guard.js";
+import { InputError, budgetState, rateLimit, validateAnswerText, validatePlanText } from "./lib/guard.js";
 import { runLint, toSharedSummary } from "./lib/lint.js";
 import { handleRpc } from "./lib/mcp.js";
+import { buildDecisionSummary } from "./lib/ranking.js";
 import { isValidId, loadResult, saveResult } from "./lib/store.js";
 import {
   appendBrandToPlan,
@@ -33,6 +34,7 @@ import {
   listWebhooksPublic,
   markAgentVerified,
   pollInbox,
+  portalUrl,
   rotateWorkspaceKey,
   updatePlanStatus,
   updateWebhookDelivery,
@@ -114,12 +116,17 @@ async function sampleResult(id, env, origin) {
   return runLint({ text: s.text, purpose: s.purpose, author_ai: s.author_ai, region: s.region }, { env, origin, id, forceSample: true });
 }
 
+/** 공유 화면도 내 결과 화면과 같은 계산을 쓰도록 순서·개수 요약을 함께 보낸다. */
+function withDecision(result) {
+  return { ...result, decision: result.brands?.length ? buildDecisionSummary(result) : null };
+}
+
 async function apiLintGet(id, env, origin) {
-  if (isSampleId(id)) return json(await sampleResult(id, env, origin));
+  if (isSampleId(id)) return json(withDecision(await sampleResult(id, env, origin)));
   if (!isValidId(id)) return errorJson("NOT_FOUND", "결과를 찾을 수 없습니다.", 404);
   const saved = await loadResult(env, id);
   if (!saved) return errorJson("NOT_FOUND", "결과를 찾을 수 없습니다. 만료되었거나 다른 서버 인스턴스에서 만들어졌을 수 있습니다. 다시 검수해 주세요.", 404);
-  return json(saved);
+  return json(withDecision(saved));
 }
 
 function apiHealth(env) {
@@ -173,7 +180,7 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
   if (!m) return errorJson("NOT_FOUND", "없는 API입니다.", 404, CORS);
   const code = m[1];
   const rest = m[2] || "";
-  if (!isValidWorkspaceCode(code)) return errorJson("INVALID_WORKSPACE", "수첩 주소 형식이 올바르지 않습니다.", 400, CORS);
+  if (!isValidWorkspaceCode(code)) return errorJson("INVALID_WORKSPACE", "주소가 올바르지 않아요. 전용 링크를 다시 확인해 주세요.", 400, CORS);
 
   const ip = clientIp(request);
   if (request.method === "GET") {
@@ -181,13 +188,13 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
     if (!rl.ok) return errorJson("RATE_LIMITED", "잠시 후 다시 시도해 주세요.", 429, CORS);
   } else {
     const rl = rateLimit(`ws-write:${ip}`, { limit: 60 });
-    if (!rl.ok) return errorJson("RATE_LIMITED", "요청이 많습니다. 잠시 후 다시 시도해 주세요.", 429, CORS);
+    if (!rl.ok) return errorJson("RATE_LIMITED", "요청이 몰리고 있어요. 잠시 뒤 다시 시도해 주세요.", 429, CORS);
   }
 
   // GET /api/w/:code
   if (!rest && request.method === "GET") {
     const snap = await getWorkspaceSnapshot(env, code);
-    if (!snap) return errorJson("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.", 404, CORS);
+    if (!snap) return errorJson("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", 404, CORS);
     return json({ ...snap, source: SOURCE }, 200, CORS);
   }
 
@@ -206,7 +213,7 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
     return json({ ...rotated, source: SOURCE }, 200, CORS);
   }
 
-  // GET / POST /api/w/:code/ping (2단계 연결 테스트 전용 초간단 핑!)
+  // GET / POST /api/w/:code/ping (비서가 주소를 열 수 있는지 확인)
   if (rest === "ping" && (request.method === "GET" || request.method === "POST")) {
     await authorizeWorkspace(env, code, extractAgentKey(request));
     const sp = new URL(request.url).searchParams;
@@ -219,12 +226,12 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
     });
     const accept = request.headers.get("accept") || "";
     if (request.method === "GET" && accept.includes("text/html")) {
-      return new Response(
-        `<!doctype html><html lang="ko"><meta charset="utf-8"><title>핀셋 연결 성공</title><body style="font-family:sans-serif;max-width:480px;margin:48px auto;padding:0 20px;line-height:1.6"><h1>연결 확인 완료</h1><p><strong>${agentName.replace(/</g, "&lt;")}</strong>와 핀셋이 정상적으로 연결되었습니다.</p><p>이제 핀셋 앱으로 돌아가 요청을 시작할 수 있습니다.</p><p><a href="/w/${code}#/ask">핀셋으로 이동하기 →</a></p></body></html>`,
-        { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS } }
-      );
+      return new Response(buildPingDoneHtml({ code, agentName: result.agent_name }), {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": HTML_CSP, ...SECURITY_HEADERS },
+      });
     }
-    return json({ ...result, message: "연결 확인 완료! 핀셋으로 돌아가 요청을 시작할 수 있어요.", source: SOURCE }, 200, CORS);
+    return json({ ...result, message: "연결을 확인했어요. 핀셋으로 돌아가 요청할 수 있어요.", source: SOURCE }, 200, CORS);
   }
 
   // POST /api/w/:code/requests (3단계 전용 요청 생성 → AI 비서 조사 작업 큐 + 웹훅 깨우기)
@@ -238,7 +245,7 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
     });
     const fire = dispatchWorkspaceWebhooks(env, code, "task.created", {
       task: created.task,
-      portal_url: `${origin}/w/${code}#/plan/${created.plan.id}`,
+      portal_url: portalUrl(origin, code, created.plan.id),
       inbox_url: `${origin}/api/w/${code}/inbox`,
     });
     if (ctx?.waitUntil) ctx.waitUntil(fire);
@@ -273,7 +280,8 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
       return json({ plan, existed: false, source: SOURCE }, 201, CORS);
     }
     const hasItems = Array.isArray(body?.items) && body.items.length > 0;
-    const text = hasItems ? (typeof body?.text === "string" ? body.text.trim() : "") : validatePlanText(body?.text);
+    const validate = body?.id ? validateAnswerText : validatePlanText;
+    const text = hasItems ? (typeof body?.text === "string" ? body.text.trim() : "") : validate(body?.text);
     const plan = await createOrUpdatePlan(
       env,
       code,
@@ -287,50 +295,11 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
         region: body?.region,
         author_ai: body?.author_ai,
         agent_name: body?.agent_name,
+        manual: body?.manual === true,
       },
       { origin }
     );
     return json({ plan, source: SOURCE }, 201, CORS);
-  }
-
-  // GET / POST /api/w/:code/ping (2단계 연결 테스트 전용 초간단 핑!)
-  if (rest === "ping" && (request.method === "GET" || request.method === "POST")) {
-    await authorizeWorkspace(env, code, extractAgentKey(request));
-    const sp = new URL(request.url).searchParams;
-    let body = {};
-    if (request.method === "POST") body = await readJson(request);
-    const agentName = sp.get("agent") || sp.get("agent_name") || body?.agent_name || "연결된 AI 비서";
-    const result = await markAgentVerified(env, code, {
-      agent_name: agentName,
-      summary: `${agentName} 연결 테스트를 완료했어요.`,
-    });
-    const accept = request.headers.get("accept") || "";
-    if (request.method === "GET" && accept.includes("text/html")) {
-      return new Response(
-        `<!doctype html><html lang="ko"><meta charset="utf-8"><title>핀셋 연결 성공</title><body style="font-family:sans-serif;max-width:480px;margin:48px auto;padding:0 20px;line-height:1.6"><h1>연결 확인 완료</h1><p><strong>${agentName.replace(/</g, "&lt;")}</strong>와 핀셋이 정상적으로 연결되었습니다.</p><p>이제 핀셋 앱으로 돌아가 요청을 시작할 수 있습니다.</p><p><a href="/w/${code}#/ask">핀셋으로 이동하기 →</a></p></body></html>`,
-        { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS } }
-      );
-    }
-    return json({ ...result, message: "연결 확인 완료! 핀셋으로 돌아가 요청을 시작할 수 있어요.", source: SOURCE }, 200, CORS);
-  }
-
-  // POST /api/w/:code/requests (3단계 전용 요청 생성 → AI 비서 조사 작업 큐 + 웹훅 깨우기)
-  if (rest === "requests" && request.method === "POST") {
-    await authorizeWorkspace(env, code, extractAgentKey(request));
-    const body = await readJson(request);
-    const created = await createAgentRequest(env, code, {
-      prompt: body?.prompt || body?.text || "",
-      purpose: body?.purpose || "",
-      region: body?.region || "",
-    });
-    const fire = dispatchWorkspaceWebhooks(env, code, "task.created", {
-      task: created.task,
-      portal_url: `${origin}/w/${code}#/plan/${created.plan.id}`,
-      inbox_url: `${origin}/api/w/${code}/inbox`,
-    });
-    if (ctx?.waitUntil) ctx.waitUntil(fire);
-    else await fire;
-    return json({ ...created, source: SOURCE }, 201, CORS);
   }
 
   // POST /api/w/:code/plans/:planId/brands (기존 계획에 브랜드 1곳 편입)
@@ -391,14 +360,15 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
   if (whTest && request.method === "POST") {
     await authorizeWorkspace(env, code, extractAgentKey(request));
     const hook = await getWebhookRaw(env, code, whTest[1]);
-    if (!hook) return errorJson("NOT_FOUND", "웹훅을 찾을 수 없습니다.", 404, CORS);
+    if (!hook) return errorJson("NOT_FOUND", "등록한 주소를 찾지 못했어요.", 404, CORS);
     const delivery = await deliverWebhook(hook, "webhook.test", {
       workspace_code: code,
-      portal_url: `${origin}/w/${code}#/board`,
+      portal_url: portalUrl(origin, code),
       inbox_url: `${origin}/api/w/${code}/inbox`,
     });
     await updateWebhookDelivery(env, code, hook.id, delivery);
-    if (delivery.ok) {
+    if (delivery.ok && hook.kind === "generic") {
+      // 디스코드·슬랙은 알림만 받는 곳이라 'AI 비서가 연결됐다'고 표시하지 않는다.
       await markAgentVerified(env, code, { agent_name: hook.label || "웹훅 알림", summary: `'${hook.label}' 웹훅 연결 테스트를 완료했어요.` });
     }
     return json({ delivery, source: SOURCE }, 200, CORS);
@@ -425,7 +395,7 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
       const task = await createTask(env, code, body);
       const fire = dispatchWorkspaceWebhooks(env, code, "task.created", {
         task,
-        portal_url: `${origin}/w/${code}#/board`,
+        portal_url: portalUrl(origin, code, task.plan_id),
         inbox_url: `${origin}/api/w/${code}/inbox`,
       });
       if (ctx?.waitUntil) ctx.waitUntil(fire);
@@ -443,7 +413,7 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
     return json({ task, source: SOURCE }, 200, CORS);
   }
 
-  // POST /api/w/:code/tasks/:taskId/report (제출 + 포탈 자동 GenRank 검증 + 필요 시 1회 보완 웹훅)
+  // POST /api/w/:code/tasks/:taskId/report (제출 + GenRank 기록으로 확인 + 필요하면 한 번 더 부탁)
   const trm = rest.match(/^tasks\/([^/]+)\/report$/);
   if (trm && request.method === "POST") {
     await authorizeWorkspace(env, code, extractAgentKey(request));
@@ -454,7 +424,7 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
       task: outcome.task,
       verification: outcome.verification,
       revision_note: outcome.revision_prompt,
-      portal_url: `${origin}/w/${code}#/board`,
+      portal_url: portalUrl(origin, code, outcome.task.plan_id),
       inbox_url: `${origin}/api/w/${code}/inbox`,
     });
     if (ctx?.waitUntil) ctx.waitUntil(fire);
@@ -497,7 +467,7 @@ async function handleBrandsApi(request, env, path) {
   const bm = path.match(/^\/api\/brands\/([^/]+)$/);
   if (bm) {
     const info = await inspectBrand(env, decodeURIComponent(bm[1]));
-    if (!info) return errorJson("NOT_FOUND", "브랜드 정보를 찾을 수 없습니다.", 404, CORS);
+    if (!info) return errorJson("NOT_FOUND", "이 브랜드의 정보를 찾지 못했어요.", 404, CORS);
     return json(info, 200, CORS);
   }
   return errorJson("NOT_FOUND", "없는 API입니다.", 404, CORS);
@@ -602,7 +572,7 @@ export async function handleRequest(request, env = {}, ctx = null) {
     const wmBrief = path.match(/^\/w\/([^/]+)\/brief\.md$/);
     if (wmBrief && request.method === "GET") {
       const snap = await getWorkspaceSnapshot(env, wmBrief[1]);
-      if (!snap) return new Response("수첩을 찾을 수 없습니다.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+      if (!snap) return new Response("기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
       const key = url.searchParams.get("key") ?? "";
       const md = buildAgentBriefMarkdown(snap, { origin, agentKey: isValidAgentKey(key) ? key : "" });
       return new Response(md, {
@@ -612,9 +582,14 @@ export async function handleRequest(request, env = {}, ctx = null) {
     const wmReport = path.match(/^\/w\/([^/]+)\/report\/?$/);
     if (wmReport && request.method === "GET") {
       const snap = await getWorkspaceSnapshot(env, wmReport[1]);
-      if (!snap) return new Response("수첩을 찾을 수 없습니다.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+      if (!snap) return new Response("기록을 찾을 수 없어요. 주소를 다시 확인해 주세요.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
       const key = url.searchParams.get("key") ?? "";
-      const html = buildAgentReportHtml(snap, { origin, agentKey: isValidAgentKey(key) ? key : "" });
+      const html = buildAgentReportHtml(snap, {
+        agentKey: isValidAgentKey(key) ? key : "",
+        agent: (url.searchParams.get("agent") ?? "").trim().slice(0, 40),
+        focusTask: url.searchParams.get("task") ?? "",
+        focusPlan: url.searchParams.get("plan") ?? "",
+      });
       return new Response(html, {
         headers: {
           "content-type": "text/html; charset=utf-8",

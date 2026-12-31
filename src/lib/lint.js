@@ -22,12 +22,16 @@ import { newId } from "./store.js";
 
 const NO_BRAND_NOTICE =
   "인식된 브랜드가 없습니다. 브랜드·매장 이름을 **굵게**, \"따옴표\", 또는 번호 목록으로 표시해 다시 붙여넣어 보세요. 인식되지 않았다고 문제가 없다는 뜻은 아닙니다.";
+// LIMITS.MAX_CANDIDATES와 같은 수. 원천 숫자 가드를 지나야 하므로 우리말로 적는다.
+const TRUNCATED_NOTICE = "후보가 많아 다섯 곳까지만 확인했어요. 나머지는 이번 확인에 들어가지 않았어요.";
 
-function resolveInput({ text, purpose, author_ai, region }) {
+function resolveInput({ text, hint = "", purpose, author_ai, region }) {
   const userPurpose = pickEnum(purpose, PURPOSES);
   const userRegion = pickEnum(region, REGIONS);
-  const autoPurpose = !userPurpose && text ? guessFromKeywords(text, PURPOSE_KEYWORDS) : "";
-  const autoRegion = !userRegion && text ? guessFromKeywords(text, REGION_KEYWORDS) : "";
+  // 목적과 지역은 사용자가 쓴 요청문(hint)에 먼저 드러난다. 거기에 없을 때만 비서의 답에서 찾는다.
+  const guess = (table) => guessFromKeywords(hint, table) || guessFromKeywords(text, table);
+  const autoPurpose = userPurpose ? "" : guess(PURPOSE_KEYWORDS);
+  const autoRegion = userRegion ? "" : guess(REGION_KEYWORDS);
   const p = userPurpose || autoPurpose;
   const r = userRegion || autoRegion;
   const a = pickEnum(author_ai, AUTHOR_AIS) || "unknown";
@@ -44,7 +48,7 @@ function resolveInput({ text, purpose, author_ai, region }) {
 }
 
 /**
- * @param {object} input { text?, items?, purpose?, author_ai?, region? }
+ * @param {object} input { text?, items?, hint?, purpose?, author_ai?, region? } hint: 사용자가 쓴 요청문
  * @param {object} opts { env, origin, id?, forceSample?, includeSegments? }
  */
 export async function runLint(input, { env = {}, origin = "", id, forceSample = false, includeSegments = true } = {}) {
@@ -74,7 +78,7 @@ export async function runLint(input, { env = {}, origin = "", id, forceSample = 
         "- 각 항목마다 추천한 근거와 그 출처를 함께 적어 줘.",
         "- 확인할 수 없는 정보는 '확인 불가'로 표시해 줘.",
         "",
-        `(AgentLint 검수 · GenRank ${adapter.week} 측정 기준 · ${SOURCE})`,
+        `(핀셋 확인 · GenRank ${adapter.week} 측정 기준 · ${SOURCE})`,
       ].join("\n"),
     };
   }
@@ -123,7 +127,8 @@ export async function runLint(input, { env = {}, origin = "", id, forceSample = 
     next_action_label: NEXT_ACTION_LABEL[next_action],
     issue_count: issueCount,
     issue_summary: `확인 필요 ${issueCount.warn}건 · 판정 불가 ${issueCount.unverified}건`,
-    notice: noBrands ? NO_BRAND_NOTICE : extraction.truncated ? "후보가 많아 앞쪽 일부만 판정했습니다. 나머지는 판정 대상에 포함되지 않았습니다." : null,
+    notice: noBrands ? NO_BRAND_NOTICE : extraction.truncated ? TRUNCATED_NOTICE : null,
+    skipped: extraction.skipped,
     brands,
     axes,
     checks,
@@ -133,7 +138,7 @@ export async function runLint(input, { env = {}, origin = "", id, forceSample = 
   };
   if (text && includeSegments) result.segments = buildSegments(text, extraction.spans);
 
-  const allowStrings = extraction.brands.flatMap((b) => [b.name, b.surface]);
+  const allowStrings = [...extraction.brands.flatMap((b) => [b.name, b.surface]), ...extraction.skipped];
   assertNoSourceNumbers(result, { allowStrings });
   return result;
 }

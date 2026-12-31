@@ -2,10 +2,10 @@
 // 지원 메서드: initialize, ping, tools/list, tools/call.
 // 툴셋:
 //   1) verify_plan   — 계획 검수 (기존 호환 + 워크스페이스 연결 시 활동 기록)
-//   2) get_workspace — 사용자 대시보드(수첩) 현황·계획·대기 부탁 조회
-//   3) list_tasks    — 사용자가 포탈에서 AI 비서에게 부탁한 일 목록 조회
-//   4) submit_plan   — 새 계획 또는 수정안을 포탈 대시보드에 바로 올리고 자동 검수
-//   5) complete_task — 부탁받은 일의 확인 결과를 포탈 대시보드에 보고
+//   2) get_workspace — 사용자의 핀셋 기록(현황·계획·대기 부탁) 조회
+//   3) list_tasks    — 사용자가 핀셋에서 AI 비서에게 부탁한 일 목록 조회
+//   4) submit_plan   — 새 계획 또는 수정안을 핀셋 기록에 올리고 자동 검수
+//   5) complete_task — 부탁받은 일의 확인 결과를 핀셋 기록에 보고
 // 선택: ?sid= (연결 확인), ?w=<code>&key=<agent_key> (워크스페이스 자동 바인딩)
 import { recordConnectEvent, toReceipt } from "./connect.js";
 import { AUTHOR_AIS, LIMITS, PURPOSES, REGIONS, SERVER_NAME, SERVER_VERSION, SOURCE } from "./constants.js";
@@ -19,6 +19,7 @@ import {
   getWorkspaceSnapshot,
   listTasks,
   pollInbox,
+  portalUrl,
   recordAgentEvent,
   touchWorkspaceTelemetry,
 } from "./workspace.js";
@@ -113,15 +114,15 @@ export const VERIFY_PLAN_TOOL = {
 };
 
 const WS_AUTH_PROPS = {
-  workspace_code: { type: "string", description: "사용자 수첩 코드. MCP URL에 ?w= 가 이미 붙어 있으면 생략할 수 있습니다." },
-  agent_key: { type: "string", description: "수첩 열쇠(키). MCP URL에 &key= 가 이미 붙어 있으면 생략할 수 있습니다." },
+  workspace_code: { type: "string", description: "사용자의 핀셋 기록 코드. MCP URL에 ?w= 가 이미 붙어 있으면 생략할 수 있습니다." },
+  agent_key: { type: "string", description: "기록 열쇠(키). MCP URL에 &key= 가 이미 붙어 있으면 생략할 수 있습니다." },
 };
 
 export const GET_WORKSPACE_TOOL = {
   name: "get_workspace",
-  title: "내 수첩(대시보드) 전체 보기",
+  title: "내 기록 전체 보기",
   description:
-    "사용자의 AgentLint 포탈 수첩에 담긴 계획 목록, 확인이 필요한 항목, AI 비서에게 부탁한 대기 작업을 한 번에 읽어옵니다. " + SOURCE,
+    "사용자의 핀셋 기록에 담긴 계획 목록, 확인이 필요한 항목, AI 비서에게 부탁한 대기 작업을 한 번에 읽어옵니다. " + SOURCE,
   inputSchema: {
     type: "object",
     properties: { ...WS_AUTH_PROPS },
@@ -133,7 +134,7 @@ export const LIST_TASKS_TOOL = {
   name: "list_tasks",
   title: "부탁받은 일 목록 보기",
   description:
-    "사용자가 포탈 대시보드에서 내 AI 비서에게 부탁해 둔 확인·재조사·수정 작업 목록을 가져옵니다. " + SOURCE,
+    "사용자가 핀셋에서 내 AI 비서에게 부탁해 둔 확인·재조사·수정 작업 목록을 가져옵니다. " + SOURCE,
   inputSchema: {
     type: "object",
     properties: {
@@ -148,7 +149,7 @@ export const SUBMIT_PLAN_TOOL = {
   name: "submit_plan",
   title: "계획 올리고 자동 검수받기",
   description:
-    "AI 비서가 새로 짰거나 수정한 계획을 사용자의 AgentLint 포탈 대시보드에 바로 올리고 GenRank 4축 검수를 실행합니다. 기존 plan_id를 넣으면 수정본으로 갱신됩니다. " +
+    "AI 비서가 새로 짰거나 수정한 계획을 사용자의 핀셋 기록에 바로 올리고 GenRank 4축 검수를 실행합니다. 기존 plan_id를 넣으면 수정본으로 갱신됩니다. " +
     SOURCE,
   inputSchema: {
     type: "object",
@@ -171,7 +172,7 @@ export const COMPLETE_TASK_TOOL = {
   name: "complete_task",
   title: "부탁받은 일 결과 보고하기",
   description:
-    "사용자가 포탈에서 부탁한 확인·조사 작업을 마친 뒤, 50대 어른도 편하게 읽을 수 있는 쉬운 우리말 요약과 참고 링크를 포탈 대시보드에 바로 올립니다. " +
+    "사용자가 핀셋에서 부탁한 확인·조사 작업을 마친 뒤, 50대 어른도 편하게 읽을 수 있는 쉬운 우리말 요약과 참고 링크를 핀셋에 바로 올립니다. " +
     SOURCE,
   inputSchema: {
     type: "object",
@@ -180,7 +181,7 @@ export const COMPLETE_TASK_TOOL = {
       task_id: { type: "string", description: "list_tasks로 받은 작업 ID." },
       status: { type: "string", enum: ["done", "in_progress", "dismissed"], description: "기본값은 done." },
       agent_name: { type: "string", maxLength: 40, description: "작업한 AI 이름 (예: Muse, Pickle, Claude)." },
-      agent_report: { type: "string", maxLength: 2000, description: "핵심 확인 결과 요약(조사 요청일 경우 후보 5~6곳 포함)." },
+      agent_report: { type: "string", maxLength: LIMITS.MAX_TEXT_CHARS, description: `핵심 확인 결과 요약(조사 요청이면 후보를 ${LIMITS.MAX_CANDIDATES}곳까지 포함).` },
       plan_title: { type: "string", maxLength: 80, description: "요청에 어울리는 짧고 깔끔한 한국어 제목(선택, 자동 갱신)." },
       price_hours: { type: "string", maxLength: 200, description: "가격·영업시간 또는 성분 요약(선택)." },
       reservation_stock: { type: "string", maxLength: 200, description: "예약 필요 여부 또는 재고 상태(선택)." },
@@ -195,7 +196,7 @@ export const CLAIM_NEXT_TASK_TOOL = {
   name: "claim_next_task",
   title: "주기 모니터링 · 다음 부탁 선점하기",
   description:
-    "포탈을 주기적으로 모니터링할 때 호출합니다. 생존 신호(하트비트)를 기록하고, 대기 중이거나 자동 검증 보완 요청이 들어온 다음 부탁 1건을 선점(in_progress)해 돌려줍니다. 새 일이 없으면 has_work: false를 반환합니다. " +
+    "핀셋을 주기적으로 확인할 때 호출합니다. 생존 신호(하트비트)를 기록하고, 대기 중이거나 자동 검증 보완 요청이 들어온 다음 부탁 1건을 선점(in_progress)해 돌려줍니다. 새 일이 없으면 has_work: false를 반환합니다. " +
     SOURCE,
   inputSchema: {
     type: "object",
@@ -234,7 +235,7 @@ function validateVerifyArgs(args) {
 function resolveWorkspaceAuth(args, wsCtx) {
   const code = args?.workspace_code || wsCtx?.code || "";
   const key = args?.agent_key || wsCtx?.key || "";
-  if (!code) throw new InputError("WORKSPACE_REQUIRED", "수첩 코드(workspace_code)가 필요합니다. 포탈의 '내 AI 비서 연결하기'에서 받은 주소를 사용해 주세요.");
+  if (!code) throw new InputError("WORKSPACE_REQUIRED", "기록 코드(workspace_code)가 필요합니다. 핀셋의 '비서 연결'이나 '개발자 안내'에서 받은 주소를 사용해 주세요.");
   return { code, key };
 }
 
@@ -314,7 +315,7 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: SERVER_NAME, title: "AgentLint", version: SERVER_VERSION },
-        instructions: `사용자의 AgentLint 포탈과 연결되어 있습니다. 사용자가 부탁한 일은 list_tasks로 확인하고, 계획은 submit_plan 또는 verify_plan으로 검수한 뒤, 쉬운 일상 우리말로 complete_task에 보고하세요. GenRank 데이터에서 대체 브랜드를 찾거나 원천 순위를 인용하지 마세요. ${SOURCE}`,
+        instructions: `사용자의 핀셋(AgentLint)과 연결되어 있습니다. 사용자가 부탁한 일은 list_tasks로 확인하고, 계획은 submit_plan 또는 verify_plan으로 검수한 뒤, 쉬운 일상 우리말로 complete_task에 보고하세요. GenRank 데이터에서 대체 브랜드를 찾거나 원천 순위를 인용하지 마세요. ${SOURCE}`,
       });
     }
     case "ping":
@@ -345,7 +346,7 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
 
         if (name === "get_workspace") {
           const snap = await getWorkspaceSnapshot(env, code);
-          if (!snap) throw new InputError("WORKSPACE_NOT_FOUND", "수첩을 찾을 수 없습니다.");
+          if (!snap) throw new InputError("WORKSPACE_NOT_FOUND", "기록을 찾을 수 없습니다.");
           try {
             await touchWorkspaceTelemetry(env, code, { read: true });
           } catch {}
@@ -451,7 +452,7 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
             task: outcome.task,
             verification: outcome.verification,
             revision_note: outcome.revision_prompt,
-            portal_url: `${origin}/w/${code}#/board`,
+            portal_url: portalUrl(origin, code, outcome.task.plan_id),
             inbox_url: `${origin}/api/w/${code}/inbox`,
           });
           if (ctx?.waitUntil) ctx.waitUntil(fire);

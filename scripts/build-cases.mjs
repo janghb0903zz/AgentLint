@@ -1,6 +1,6 @@
 // /cases 정적 페이지 생성: src/content/cases.js → public/cases/*.html
-// 사용: npm run build:cases
-import { mkdir, writeFile } from "node:fs/promises";
+// 사용: npm run build:cases  (홈의 머리말이나 꼬리말을 고친 뒤에도 다시 실행한다)
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CASES } from "../src/content/cases.js";
@@ -9,18 +9,26 @@ const outDir = fileURLToPath(new URL("../public/cases/", import.meta.url));
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const ld = (obj) => JSON.stringify(obj).replace(/</g, "\\u003c");
 
+// 머리말과 꼬리말은 홈에 있는 것을 그대로 쓴다. 메뉴를 한 곳에서만 고치면 된다.
+const home = (await readFile(new URL("../public/index.html", import.meta.url), "utf8")).replaceAll("\r\n", "\n");
+const header = home.match(/<header class="top">[\s\S]*?<\/header>/)[0];
+const footer = home.match(/<footer class="foot">[\s\S]*?<\/footer>/)[0];
+
 function layout({ title, description, path, jsonld, body }) {
   return `<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} · AgentLint 패턴 도감 · 출처: GenRank.com</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${esc(title)} · 핀셋 패턴 도감 · 출처: GenRank.com</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="__ORIGIN__${path}">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f7f6">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121614">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="AgentLint">
-<meta property="og:title" content="${esc(title)} — AgentLint 패턴 도감">
+<meta property="og:site_name" content="핀셋">
+<meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="__ORIGIN__${path}">
 <meta property="og:image" content="__ORIGIN__/og.png">
@@ -30,37 +38,25 @@ function layout({ title, description, path, jsonld, body }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/style.css?v=v9">
+<link rel="stylesheet" href="/style.css">
 <script type="application/ld+json">${ld(jsonld)}</script>
-<script type="module" src="/cases.js?v=v9"></script></script>
+<script type="module" src="/cases.js"></script>
 </head>
 <body>
-<header class="topbar"><div class="wrap topbar-inner">
-  <a class="brand" href="/">
-    <span class="brand-mark" aria-hidden="true">
-      <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
-        <path d="M6.2 7.5C9.6 11 11.5 15 12 19.6C12.1 20.5 13.1 20.7 13.7 19.9C15.3 17.3 14.6 12.4 11 7.5Z" fill="currentColor"/>
-        <path d="M25.8 7.5C22.4 11 20.5 15 20 19.6C19.9 20.5 18.9 20.7 18.3 19.9C16.7 17.3 17.4 12.4 21 7.5Z" fill="currentColor"/>
-        <path d="M16 17.2L17.35 21.05L21.2 22.4L17.35 23.75L16 27.6L14.65 23.75L10.8 22.4L14.65 21.05Z" fill="currentColor"/>
-      </svg>
-    </span>
-    <span class="brand-name-text">핀셋</span>
-  </a>
-  <nav class="nav" aria-label="주 메뉴"><a href="/#/connect-agent">비서 연결</a><a href="/#/ask">요청·결과</a><a href="/cases" aria-current="page">빈틈 사례</a><a href="/connect">개발자 안내</a></nav>
-</div></header>
-<main class="workspace-stage"><div class="wrap">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+${header}
+
+<main id="main" tabindex="-1"><div class="shell narrow prose">
 ${body}
 </div></main>
-<footer class="foot"><div class="wrap foot-inner">
-  <div class="foot-copy">
-    <p><strong>출처: GenRank.com</strong> · 기준 주 <span data-week>확인 중</span></p>
-    <p>패턴 도감은 실제 브랜드를 다루지 않는 익명 예시입니다. AgentLint는 GenRank 원천 순위·점수를 표시하지 않으며 대체 브랜드를 제안하지 않습니다.</p>
-  </div>
-</div></footer>
+
+${footer}
 </body>
 </html>
 `;
 }
+
+const INDEX_TITLE = "AI 계획에서 자주 놓치는 것";
 
 function casePage(c) {
   const path = `/cases/${c.slug}`;
@@ -74,44 +70,46 @@ function casePage(c) {
         inLanguage: "ko",
         url: `__ORIGIN__${path}`,
         image: "__ORIGIN__/og.png",
-        publisher: { "@type": "Organization", name: "AgentLint" },
+        publisher: { "@type": "Organization", name: "핀셋" },
         isBasedOn: "https://www.genrank.com",
         about: c.axisLabel,
       },
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "AgentLint", item: "__ORIGIN__/" },
-          { "@type": "ListItem", position: 2, name: "패턴 도감", item: "__ORIGIN__/cases" },
+          { "@type": "ListItem", position: 1, name: "핀셋", item: "__ORIGIN__/" },
+          { "@type": "ListItem", position: 2, name: INDEX_TITLE, item: "__ORIGIN__/cases" },
           { "@type": "ListItem", position: 3, name: c.title, item: `__ORIGIN__${path}` },
         ],
       },
     ],
   };
-  const body = `  <p class="crumbs"><a href="/cases">알아두면 좋은 사례</a> / ${esc(c.axisLabel)}</p>
+  const body = `  <a class="back" href="/cases">${INDEX_TITLE}</a>
   <h1>${esc(c.title)}</h1>
   <p class="lead">${esc(c.summary)}</p>
-  <h2>에이전트 초안 예시 (익명)</h2>
+  <h2>이런 답에서 보여요</h2>
   <blockquote>${esc(c.example)}</blockquote>
-  <h2>AgentLint가 보는 신호</h2>
+  <p class="small muted">지어낸 예시예요.</p>
+  <h2>핀셋은 이렇게 알려 드려요</h2>
   <p>${esc(c.signal)}</p>
-  <h2>왜 문제인가</h2>
+  <h2>왜 확인해야 하나요</h2>
   <p>${esc(c.why)}</p>
-  <h2>재질문 문구</h2>
-  <blockquote>${esc(c.reask)}\n\n(AgentLint 검수 · 출처: GenRank.com)</blockquote>
-  <h2>한계</h2>
-  <p class="muted">${esc(c.limit)}</p>
-  <hr>
-  <p><a href="/#/start">내 계획도 바로 확인해 보기 →</a></p>
-  <p class="small"><a href="/cases">← 사례 목록으로</a></p>`;
+  <h2>비서에게 이렇게 물어보세요</h2>
+  <blockquote id="reask">${esc(c.reask)}</blockquote>
+  <p><button class="btn swap" type="button" data-copy-target="reask" data-copy-message="문장을 복사했어요. 이름을 바꿔 비서에게 보내 주세요." data-done="복사했어요"><span>문장 복사</span></button></p>
+  <h2>알아 두세요</h2>
+  <p>${esc(c.limit)}</p>
+  <p class="next"><a class="btn primary" href="/#/ask">내 조건으로 요청하기</a></p>`;
   return layout({ title: c.title, description: `${c.summary} 출처: GenRank.com`, path, jsonld, body });
 }
 
 function indexPage() {
+  const description = "AI 비서가 짠 계획에서 자주 보이는 빈틈과 다시 물어볼 말을 예시로 모았어요. 출처: GenRank.com";
   const jsonld = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: "AgentLint 패턴 도감",
+    name: INDEX_TITLE,
+    description,
     inLanguage: "ko",
     url: "__ORIGIN__/cases",
     isBasedOn: "https://www.genrank.com",
@@ -120,18 +118,12 @@ function indexPage() {
       itemListElement: CASES.map((c, i) => ({ "@type": "ListItem", position: i + 1, url: `__ORIGIN__/cases/${c.slug}`, name: c.title })),
     },
   };
-  const body = `  <h1>AI 에이전트 계획의 빈틈 패턴 도감</h1>
-  <p class="lead">AI 에이전트가 짠 계획에서 자주 보이는 근거의 빈틈을 익명 예시로 정리했습니다. 실제 브랜드는 다루지 않습니다.</p>
-  <ul class="case-list">
-${CASES.map((c) => `    <li><span class="case-axis">${esc(c.axisLabel)}</span><a href="/cases/${c.slug}">${esc(c.title)}</a><p>${esc(c.summary)}</p></li>`).join("\n")}
+  const body = `  <h1>${INDEX_TITLE}</h1>
+  <p class="lead">AI 비서가 짠 계획에서 자주 보이는 빈틈과, 그럴 때 다시 물어볼 말을 모은 패턴 도감이에요. 가게와 제품 이름은 모두 지어낸 것이에요.</p>
+  <ul class="rows">
+${CASES.map((c) => `    <li class="case"><p class="small muted">${esc(c.axisLabel)}</p><h2><a href="/cases/${c.slug}">${esc(c.title)}</a></h2><p class="muted">${esc(c.summary)}</p></li>`).join("\n")}
   </ul>`;
-  return layout({
-    title: "AI 에이전트 계획의 빈틈 패턴 도감",
-    description: "AI 에이전트가 짠 구매·방문·일정 계획에서 자주 보이는 근거의 빈틈을 익명 예시로 정리한 패턴 도감. 출처: GenRank.com",
-    path: "/cases",
-    jsonld,
-    body,
-  });
+  return layout({ title: INDEX_TITLE, description, path: "/cases", jsonld, body });
 }
 
 await mkdir(outDir, { recursive: true });

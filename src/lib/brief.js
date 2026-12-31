@@ -1,5 +1,5 @@
 // 피클(Pickle) · 뮤즈(Muse) · 일반 AI 비서용 작업 지시서(brief.md) 및 구조화 보고 페이지 생성기.
-import { PURPOSES, REGIONS, SOURCE } from "./constants.js";
+import { LIMITS, PURPOSES, REGIONS, SOURCE } from "./constants.js";
 import { PLAIN_NEXT_ACTION, PLAIN_PLAN_STATUS, PLAIN_STATUS, plainCheckText } from "./plain.js";
 
 function esc(s) {
@@ -26,8 +26,8 @@ export function buildAgentBriefMarkdown(snapshot, { origin, agentKey = "" } = {}
     `> ${SOURCE}`,
     "",
     "## 당신의 역할",
-    "- 당신은 사용자의 개인 AI 비서입니다. 아래 요청·부탁을 조사해 후보 5~6곳과 핵심 사실(가격·영업시간·예약/재고·출처 링크)을 올려 주세요.",
-    "- 요청에 어울리는 깔끔한 짧은 제목(title)도 함께 지어 올려 주면 포탈이 자동으로 제목을 갱신하고, GenRank 4축 검증으로 걸러 베스트 Top 3를 사용자에게 보여 줍니다.",
+    `- 당신은 사용자의 개인 AI 비서입니다. 아래 요청·부탁을 조사해 후보를 ${LIMITS.MAX_CANDIDATES}곳까지, 핵심 사실(가격·영업시간·예약/재고·출처 링크)과 함께 올려 주세요. 그보다 많으면 나머지는 확인하지 못합니다.`,
+    "- 요청에 어울리는 깔끔한 짧은 제목(title)도 함께 지어 올려 주면 핀셋이 제목을 바꾸고, GenRank 기록으로 후보를 하나씩 확인해 사용자에게 순서대로 보여 줍니다.",
     "- 확인하지 못한 내용은 추측하지 말고 '확인 불가'라고 적어 주세요.",
     "- GenRank 원천 순위·점수를 만들거나, 조사하지 않은 브랜드를 임의로 끼워 넣지 마세요.",
     "",
@@ -35,17 +35,17 @@ export function buildAgentBriefMarkdown(snapshot, { origin, agentKey = "" } = {}
   ];
 
   if (!openTasks.length) {
-    lines.push("- 현재 대기 중인 부탁이 없습니다. 새 계획을 만들어 아래 포탈에 올려 주세요.");
+    lines.push("- 현재 대기 중인 부탁이 없습니다. 새 계획이 있으면 아래 방법으로 올려 주세요.");
   } else {
     openTasks.forEach((t, i) => {
-      const tag = t.status === "needs_revision" ? " [포탈 자동 검증 보완 요청]" : "";
+      const tag = t.status === "needs_revision" ? " [한 번 더 확인 요청]" : "";
       lines.push(`${i + 1}. **${t.title}**${tag} (작업 ID: \`${t.id}\`${t.brand_name ? ` · 대상: ${t.brand_name}` : ""})`);
       lines.push(`   - 부탁 내용: ${t.instruction}`);
       if (t.revision_note) lines.push(`   - 보완 지시: ${t.revision_note.replace(/\n+/g, " / ")}`);
     });
   }
 
-  lines.push("", "## 현재 수첩에 담긴 계획 요약");
+  lines.push("", "## 지금까지 올라온 계획 요약");
   if (!plans.length) {
     lines.push("- 아직 등록된 계획이 없습니다.");
   } else {
@@ -68,7 +68,7 @@ export function buildAgentBriefMarkdown(snapshot, { origin, agentKey = "" } = {}
 
   lines.push(
     "",
-    "## 결과를 포탈에 올리는 방법",
+    "## 결과를 핀셋에 올리는 방법",
     "",
     "### 방법 1 · 브라우저 보고 화면에 직접 입력하기 (피클 · 뮤즈 추천)",
     `- 보고 페이지: ${reportPageUrl}`,
@@ -76,7 +76,7 @@ export function buildAgentBriefMarkdown(snapshot, { origin, agentKey = "" } = {}
     "### 방법 2 · 주기 모니터링 인박스 & HTTP API",
     `- 주기 확인 + 작업 선점: \`GET ${inboxUrl}\` (헤더 인증 권장: \`Authorization: Bearer ${agentKey || "<전용 키>"}\`)`,
     `- 작업 결과 보고 (자동 GenRank 검증 실행): \`POST ${origin}/api/w/${code}/tasks/<작업ID>/report\``,
-    `  본문 JSON: \`{"agent_name":"피클","plan_title":"주말 성수 데이트 추천","status":"done","price_hours":"영업 11:00~22:00 / 아메리카노 4,500원","reservation_stock":"예약 불필요","agent_report":"후보 5~6곳과 지점명·주소·핵심 요약","proof_url":"https://..."}\``,
+    `  본문 JSON: \`{"agent_name":"피클","plan_title":"주말 성수 데이트 추천","status":"done","price_hours":"영업 11:00~22:00 / 아메리카노 4,500원","reservation_stock":"예약 불필요","agent_report":"후보 ${LIMITS.MAX_CANDIDATES}곳까지, 지점명·주소·핵심 요약","proof_url":"https://..."}\``,
     `- 응답에 \`"needs_revision": true\`가 돌아오면 \`revision_prompt\` 안내를 반영해 한 번 더 교차 확인 후 같은 주소로 재제출하세요.`,
     `- 새 계획/수정안 올리기: \`POST ${origin}/api/w/${code}/plans\``,
     "",
@@ -91,19 +91,45 @@ export function buildAgentBriefMarkdown(snapshot, { origin, agentKey = "" } = {}
   return lines.join("\n");
 }
 
+const HEAD_COMMON = `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f7f6">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121614">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="/style.css">`;
+
+/** AI 비서가 연결 확인 주소를 브라우저로 열었을 때 보여 주는 화면 */
+export function buildPingDoneHtml({ code, agentName }) {
+  return `<!doctype html>
+<html lang="ko">
+<head>
+${HEAD_COMMON}
+<title>핀셋 연결 확인</title>
+</head>
+<body class="bare">
+<main class="shell narrow stack">
+  <h1>연결을 확인했어요</h1>
+  <p><strong>${esc(agentName)}</strong> 이름으로 핀셋에 연결됐어요. 이 창은 닫아도 돼요.</p>
+  <p><a class="btn primary" href="/w/${esc(code)}#/ask">핀셋 열기</a></p>
+  <p class="small muted">${SOURCE}</p>
+</main>
+</body>
+</html>`;
+}
+
 function renderDoneItemHtml(t) {
   const meta = t.report_meta || {};
-  const pills = [
-    meta.price_hours ? `<span class="status-tag">가격·시간: ${esc(meta.price_hours)}</span>` : "",
-    meta.reservation_stock ? `<span class="status-tag">예약·재고: ${esc(meta.reservation_stock)}</span>` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  return `<li class="ar-done-item" data-task-id="${esc(t.id)}">
-  <div class="row-between"><strong>${esc(t.title)}</strong><span class="status-inline pass">완료됨</span></div>
-  ${pills ? `<div class="row mt-sm">${pills}</div>` : ""}
-  <p class="ar-done-report">${esc(t.agent_report || "완료")}</p>
-  ${t.proof_url ? `<a class="small" href="${esc(t.proof_url)}" target="_blank" rel="noopener">참고 링크 열기</a>` : ""}
+  const facts = [meta.price_hours && `가격·시간: ${meta.price_hours}`, meta.reservation_stock && `예약·재고: ${meta.reservation_stock}`].filter(Boolean);
+  return `<li class="done-item" data-task-id="${esc(t.id)}">
+  <strong>${esc(t.title)}</strong>
+  ${facts.length ? `<p class="small muted">${facts.map(esc).join(" · ")}</p>` : ""}
+  <p class="pre">${esc(t.agent_report || "완료")}</p>
+  ${t.proof_url ? `<a class="link" href="${esc(t.proof_url)}" target="_blank" rel="noopener">참고 링크 열기</a>` : ""}
 </li>`;
 }
 
@@ -113,95 +139,96 @@ function friendlyAgentName(raw) {
   return Object.prototype.hasOwnProperty.call(map, s.toLowerCase()) ? map[s.toLowerCase()] : s;
 }
 
-/** 피클(Pickle)·뮤즈(Muse) 클라우드 브라우저가 직접 열어 제출하는 구조화 보고 페이지 */
-export function buildAgentReportHtml(snapshot, { origin, agentKey = "" } = {}) {
+/** 긴 글 칸에는 max를 주지 않는다. 브라우저가 붙여 넣은 글의 뒷부분을 말없이 잘라 버린다. 길이는 서버가 확인해 알려 준다. */
+function field({ id, name, label, control = "input", type = "text", value = "", placeholder = "", max, required = false, rows = 6 }) {
+  const attrs = `id="${esc(id)}" name="${name}" placeholder="${esc(placeholder)}"${max ? ` maxlength="${max}"` : ""}${required ? " required" : ""}`;
+  return `<div class="field"><label for="${esc(id)}">${label}${required ? "" : ` <span class="muted">(선택)</span>`}</label>${
+    control === "textarea" ? `<textarea ${attrs} rows="${rows}">${esc(value)}</textarea>` : `<input ${attrs} type="${type}" value="${esc(value)}">`
+  }</div>`;
+}
+
+function renderTaskHtml(t, agentName) {
+  const id = (k) => `t-${t.id}-${k}`;
+  const revision = Boolean(t.revision_note); // 비서가 맡아 '진행 중'으로 바뀐 뒤에도 보완 부탁은 남아 있다
+  return `<article class="panel stack" data-task-id="${esc(t.id)}" data-plan-id="${esc(t.plan_id)}" aria-labelledby="${esc(id("title"))}">
+  <h3 id="${esc(id("title"))}">${esc(t.title)}</h3>
+  <p class="pre">${esc(t.instruction)}</p>
+  <div class="note warn" data-revision tabindex="-1"${revision ? "" : " hidden"}><strong>한 번 더 확인해 주세요</strong><p class="pre" data-revision-text>${esc(t.revision_note)}</p></div>
+  <form class="report-form stack" data-task-id="${esc(t.id)}">
+    ${field({ id: id("report"), name: "agent_report", label: "조사한 후보와 확인한 내용", control: "textarea", value: t.agent_report || "", required: true, rows: 8, placeholder: "후보마다 번호를 붙이고 정확한 지점명·주소·가격·영업시간·출처를 적어 주세요." })}
+    <div class="cols">
+      ${field({ id: id("ptitle"), name: "plan_title", label: "짧은 제목", max: 80, placeholder: "예) 강남역 조용한 회식 장소" })}
+      ${field({ id: id("agent"), name: "agent_name", label: "확인한 AI 이름", value: agentName || friendlyAgentName(t.assigned_agent), max: 40, placeholder: "예) 피클" })}
+      ${field({ id: id("price"), name: "price_hours", label: "가격·영업시간", value: t.report_meta?.price_hours || "", max: 200, placeholder: "예) 매일 11:00~21:00, 1인 2만원대" })}
+      ${field({ id: id("stock"), name: "reservation_stock", label: "예약·재고", value: t.report_meta?.reservation_stock || "", max: 200, placeholder: "예) 주말은 예약 권장" })}
+    </div>
+    ${field({ id: id("proof"), name: "proof_url", label: "출처 링크", type: "url", value: t.proof_url || "", placeholder: "https://" })}
+    <p class="field-msg err" role="alert"></p>
+    <button type="submit" class="btn primary">${revision ? "다시 확인한 결과 올리기" : "확인 결과 올리기"}</button>
+  </form>
+</article>`;
+}
+
+/**
+ * 피클·뮤즈처럼 브라우저를 쓰는 AI 비서가 직접 열어 결과를 올리는 비공개 화면.
+ * focusTask/focusPlan: 요청문에 적힌 부탁을 맨 위에 두어 비서가 여러 부탁 가운데 헤매지 않게 한다.
+ */
+export function buildAgentReportHtml(snapshot, { agentKey = "", agent = "", focusTask = "", focusPlan = "" } = {}) {
   const { workspace, tasks, plans } = snapshot;
+  const agentName = agent ? friendlyAgentName(agent) || "AI 비서" : "";
+  // 요청함이 비서에게 나눠 주는 순서와 같게 둔다. 이 화면을 연 비서가 맡은 부탁이 맨 위에 온다.
+  const order = (t) => (t.id === focusTask ? 0 : t.revision_note ? 1 : 2);
   const openTasks = tasks
     .filter((t) => t.status === "pending" || t.status === "in_progress" || t.status === "needs_revision")
-    .sort((a, b) => (a.status === "needs_revision" ? 0 : 1) - (b.status === "needs_revision" ? 0 : 1));
+    .sort((a, b) => order(a) - order(b) || (a.created_at < b.created_at ? -1 : 1));
   const doneTasks = tasks.filter((t) => t.status === "done").slice(0, 12);
+  const planFirst = plans.some((p) => p.id === focusPlan);
 
-  const taskItems = openTasks.length
-    ? openTasks
-        .map(
-          (t) => `<article class="ar-card${t.status === "needs_revision" ? " is-revision" : ""}" data-task-id="${esc(t.id)}" data-task-title="${esc(t.title)}">
-  <div class="row-between"><strong class="ar-card-title">${esc(t.title)}</strong><div class="row">${t.status === "needs_revision" ? `<span class="status-tag warn">보완 요청 (${t.attempt}회차)</span>` : ""}${t.brand_name ? `<span class="small muted">${esc(t.brand_name)}</span>` : ""}</div></div>
-  <p class="desc">${esc(t.instruction)}</p>
-  ${t.revision_note ? `<div class="warn-note"><strong>포탈 자동 검증 보완 요청:</strong><br>${esc(t.revision_note)}</div>` : ""}
-  <form class="report-form stack-sm" data-task-id="${esc(t.id)}">
-    <div class="fields-2">
-      <div class="field"><label>확인한 AI 이름</label><input name="agent_name" type="text" value="${esc(friendlyAgentName(t.assigned_agent))}" placeholder="예) 피클, 뮤즈, 클로드" maxlength="40"></div>
-      <div class="field"><label>깔끔한 계획 제목 (선택)</label><input name="plan_title" type="text" value="" placeholder="예) 주말 명동 선물·커피 추천" maxlength="80"></div>
-    </div>
-    <div class="fields-2">
-      <div class="field"><label>가격 · 영업시간 또는 성분 (선택)</label><input name="price_hours" type="text" value="${esc(t.report_meta?.price_hours || "")}" placeholder="예) 매일 11:00~21:00, 1인 2만원대" maxlength="200"></div>
-      <div class="field"><label>예약·재고 여부 (선택)</label><input name="reservation_stock" type="text" value="${esc(t.report_meta?.reservation_stock || "")}" placeholder="예) 주말 예약 권장 / 재고 있음" maxlength="200"></div>
-    </div>
-    <div class="field"><label>후보 및 핵심 확인 내용 (필수)</label><textarea name="agent_report" rows="4" required placeholder="정확한 브랜드·지점명·주소(예: 스타벅스 명동역점)와 가격·영업시간·출처를 함께 적어 주세요.">${esc(t.agent_report || "")}</textarea></div>
-    <div class="field"><label>참고 출처 링크 (선택)</label><input name="proof_url" type="url" value="${esc(t.proof_url || "")}" placeholder="https://..."></div>
-    <button type="submit" class="btn primary full">${t.status === "needs_revision" ? "보완 결과 다시 올리기" : "확인 결과 올리기"}</button>
-    <p class="msg" role="status"></p>
-  </form>
-</article>`
-        )
-        .join("\n")
-    : "";
+  const openSection = `<section class="stack" aria-labelledby="open-title">
+    <h2 id="open-title">남은 부탁 <span class="muted" id="ar-open-count">${openTasks.length}건</span></h2>
+    <div class="stack" id="ar-open-list">${openTasks.map((t) => renderTaskHtml(t, agentName)).join("\n")}</div>
+    <p class="muted" id="ar-open-empty"${openTasks.length ? " hidden" : ""}>남은 부탁이 없어요.</p>
+  </section>`;
 
-  const planOptions = plans.map((p) => `<option value="${esc(p.id)}">기존 계획 수정: ${esc(p.title)}</option>`).join("");
+  const planSection = `<section class="panel stack" aria-labelledby="plan-title">
+    <h2 id="plan-title">새 계획 또는 수정안 올리기</h2>
+    <form id="plan-form" class="stack">
+      <div class="field"><label for="pf-id">어디에 올릴까요?</label><select id="pf-id" name="id"><option value="">새 계획으로 추가</option>${plans
+        .map((p) => `<option value="${esc(p.id)}"${p.id === focusPlan ? " selected" : ""}>기존 계획 수정: ${esc(p.title)}</option>`)
+        .join("")}</select></div>
+      ${field({ id: "pf-text", name: "text", label: "후보와 계획 내용", control: "textarea", required: true, placeholder: "가게·브랜드 이름마다 번호를 붙여 적어 주세요." })}
+      <div class="cols">
+        ${field({ id: "pf-title", name: "title", label: "짧은 제목", max: 80, placeholder: "예) 이번 주말 성수 데이트 코스" })}
+        ${field({ id: "pf-agent", name: "agent_name", label: "작성한 AI 이름", value: agentName || friendlyAgentName(workspace.preferred_agent) || "AI 비서", max: 40 })}
+      </div>
+      <p class="field-msg" id="plan-msg" role="status"></p>
+      <button type="submit" class="btn${openTasks.length && !planFirst ? "" : " primary"}">계획 올리기</button>
+    </form>
+  </section>`;
 
   return `<!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>핀셋 · AI 비서 결과 올리기</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/style.css?v=v9">
+${HEAD_COMMON}
+<title>핀셋 보고 화면</title>
 </head>
-<body class="agent-report-page" data-ws="${esc(workspace.code)}" data-key="${esc(agentKey)}" data-origin="${esc(origin)}">
-<div class="ar-wrap">
-  <header class="ar-head">
-    <div>
-      <h1>핀셋 · AI 비서 보고 화면</h1>
-      <p class="muted small">비공개 보고 전용 페이지입니다. 결과를 올리면 자동 검증·필터링을 거쳐 베스트 Top 3로 정리됩니다.</p>
-    </div>
-    <a class="btn ghost sm" href="/w/${esc(workspace.code)}#/ask">핀셋으로 돌아가기</a>
+<body class="bare" data-ws="${esc(workspace.code)}" data-key="${esc(agentKey)}" data-agent="${esc(agentName)}" data-task="${esc(focusTask)}">
+<main class="shell narrow stack-lg">
+  <header class="stack">
+    <h1>핀셋 보고 화면</h1>
+    <p class="muted">AI 비서가 조사한 결과를 올리는 비공개 화면이에요. 올리면 핀셋이 바로 확인해서 요청한 사람에게 보여 줘요. 확인하지 못한 내용은 추측하지 말고 '확인 불가'로 적어 주세요.</p>
+    <p class="note warn" id="ar-key" role="alert"${agentKey ? " hidden" : ""}>이 주소로는 결과를 올릴 수 없어요. 주소 끝의 열쇠가 빠졌거나 바뀌었어요. 핀셋에서 문장을 다시 복사해 주세요.</p>
+    <div id="ar-status" role="status"></div>
   </header>
-
-  <section id="open-section">
-    <div class="row-between mb-sm">
-      <h2 class="mt-0">남은 부탁</h2>
-      <span class="status-inline warn" id="ar-open-count">${openTasks.length}건</span>
-    </div>
-    <div id="ar-open-list">${taskItems}</div>
-    <p class="empty" id="ar-open-empty"${openTasks.length ? " hidden" : ""}>남은 부탁이 모두 끝났어요. 내 계획 수첩으로 돌아가 결과를 확인해 보세요.</p>
+  ${planFirst ? planSection + openSection : openSection + planSection}
+  <section class="stack" id="done-section" aria-labelledby="done-title"${doneTasks.length ? "" : " hidden"}>
+    <h2 id="done-title">끝난 부탁 <span class="muted" id="ar-done-count">${doneTasks.length}건</span></h2>
+    <ul class="rows" id="ar-done-list">${doneTasks.map(renderDoneItemHtml).join("")}</ul>
   </section>
-
-  <section id="done-section" class="mt-md"${doneTasks.length ? "" : " hidden"}>
-    <details open>
-      <summary class="ar-done-summary"><span>완료한 일</span><span class="status-inline pass" id="ar-done-count">${doneTasks.length}건</span></summary>
-      <ul class="ar-done-list" id="ar-done-list">${doneTasks.map(renderDoneItemHtml).join("")}</ul>
-    </details>
-  </section>
-
-  <section class="ar-card mt-md">
-    <h2>새 계획 또는 수정안 올리기</h2>
-    <form id="plan-form" class="stack-sm">
-      <div class="field"><label>어디에 올릴까요?</label><select name="id"><option value="">새 계획으로 추가</option>${planOptions}</select></div>
-      <div class="field"><label>계획 제목</label><input name="title" type="text" placeholder="예) 이번 주말 성수 데이트 코스 (수정본)" maxlength="80"></div>
-      <div class="field"><label>작성한 AI 이름</label><input name="agent_name" type="text" value="내 AI 비서" maxlength="40"></div>
-      <div class="field"><label>계획 내용</label><textarea name="text" rows="5" required placeholder="가게·브랜드 이름을 포함해 알기 쉽게 적어 주세요."></textarea></div>
-      <button type="submit" class="btn primary full">계획 올리고 바로 확인받기</button>
-      <p class="msg" id="plan-msg" role="status"></p>
-    </form>
-  </section>
-
-  <footer class="ar-foot"><strong>${SOURCE}</strong> · 확인하지 못한 내용은 추측하지 말고 '확인 불가'로 적어 주세요.</footer>
-</div>
-<script src="/agent-report.js?v=v9" type="module"></script>
+  <footer class="small muted"><strong>${SOURCE}</strong> · <a class="link" href="/w/${esc(workspace.code)}#/ask">핀셋으로 돌아가기</a></footer>
+</main>
+<script src="/boot.js"></script>
+<script src="/agent-report.js" type="module"></script>
 </body>
 </html>`;
 }
