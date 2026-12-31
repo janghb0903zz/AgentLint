@@ -85,6 +85,20 @@ export function recheckPrompt({ name, hint = "", region = "", domain = "place" }
   return [ask[domain] || ask.place, hint, HONEST].filter(Boolean).join("\n");
 }
 
+/** 이름을 읽지 못한 항목이 있을 때, 읽을 수 있는 모양으로 다시 적어 달라고 부탁하는 문장 */
+export function renamePrompt({ unread, plan, links, agentKey = "other" }) {
+  return [
+    "아까 준 답에서 이름을 알아보기 어려운 항목이 있어.",
+    ...unread.map((u) => `- ${u}`),
+    "",
+    "후보를 모두 번호 목록으로 다시 적어 줘. 번호가 붙은 줄에는 가게나 제품의 이름만 적고, 주소·가격·영업시간·출처 링크는 그 아래 줄에 적어 줘.",
+    HONEST,
+    "",
+    "웹 화면을 열 수 있으면 아래 비공개 화면에 결과를 올려 줘. 열 수 없으면 여기에 답해 줘.",
+    links.report({ agent: known(agentKey), plan: plan.id }),
+  ].join("\n");
+}
+
 /** 비서에게 보완을 부탁하는 문장 */
 export function revisionPrompt({ task, links, agentKey = "other" }) {
   return [

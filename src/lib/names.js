@@ -85,7 +85,11 @@ const TIME_FIRST = /^(오전|오후|아침|점심|저녁|낮|밤|첫째|둘째|�
  * 목록 한 줄에서 이름만 골라낸다. 이름이 아니면 "".
  * "**미도리** (일식) - 설명", "[미도리](링크)", "저녁: 미도리", "미도리 명동점 ★" → 미도리 …
  */
-export function headName(line) {
+/** 이름 앞뒤에 붙은 설명. "성수동에 있는 조용한 카페"처럼 풀어 쓴 줄을 긴 이름으로 보지 않게 한다. */
+const DESCRIBES = /(^|\s)[가-힣]+(에서|에게|에는|으로|하고|하며|하는|하기|되는|있는|없는|같은|많은|좋은|넓은|높은|낮은|싶은|적인|로운|러운|근처|[가-힣](한|의|할|된))(\s|$)/;
+
+/** long이면 호텔 식당처럼 긴 이름도 받는다. 설명 줄까지 이름이 될 수 있어서, 주소나 출처가 함께 있을 때만 쓴다(answer.js). */
+export function headName(line, { long = false } = {}) {
   const text = line.replace(OPEN, "").trim();
   const ok = (raw) => {
     let s = cleanName(raw.replace(OPEN, ""));
@@ -95,7 +99,9 @@ export function headName(line) {
     const cut = split(s).findIndex((w, i) => i > 0 && (MEASURE.test(w) || /^(도보|근처|바로|에서)$/.test(w))); // "미도리 명동역 도보 …"
     if (cut > 0) s = split(s).slice(0, cut).join(" ").replace(/\s\S+역$/, "");
     s = s.replace(/^(.{2,20}?)에서(\s.*)?$/, "$1"); // "광장시장에서 육회"
-    return plausibleName(s, { maxWords: 5, maxLength: 30 }) && !isServiceName(s) ? s : "";
+    if (isServiceName(s)) return "";
+    if (plausibleName(s, { maxWords: 5, maxLength: 30 })) return s;
+    return long && plausibleName(s, { maxWords: 9, maxLength: 60 }) && !DESCRIBES.test(s) ? s : "";
   };
   const marked = /^(?:\*\*([^*\n]{2,60})\*\*|__([^_\n]{2,60})__|\[([^\]\n]{2,60})\]\([^)\n]*\)|["“「『‘']([^"”」』’'\n]{2,40})["”」』’'])/.exec(text);
   if (marked) {
@@ -110,6 +116,13 @@ export function headName(line) {
   const named = /^(대상|상호|상호명|이름|가게명|매장명|업체명|식당명|제품명|상품명|브랜드명)$/.test(label.join(""));
   const role = label.length > 0 && label.every((w) => GENERIC.has(w) || TIME_FIRST.test(`${w} `) || /^\d+차$/.test(w));
   return parts.length > 1 && (named || role) ? ok(parts[1]) : ok(parts[0]);
+}
+
+/** 길어서 이름인지 알 수 없는 줄의 앞부분. 사용자에게 무엇을 확인하지 못했는지 보여 줄 때 쓴다. 짧은 줄이면 "" */
+export function tooLongHead(line) {
+  const s = cleanName(cleanName(line.replace(OPEN, "")).split(CUT)[0]);
+  if (split(s).length <= 5 && s.length <= 30) return "";
+  return s.length > 40 ? `${s.slice(0, 40).trim()}…` : s;
 }
 
 /** 여러 가게를 품는 곳. "광장시장 부촌육회"는 광장시장이 아니라 부촌육회를 권한 것이다. */

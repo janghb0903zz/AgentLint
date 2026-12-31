@@ -1,6 +1,6 @@
 // 비서의 답을 읽는 곳. 후보가 적힌 줄을 찾고, 후보마다 비서가 주소·출처를 함께 적었는지 본다.
 // 답이 목록이면 후보는 줄 머리에 있다. 설명 줄에 나온 다른 이름("네이버 예약 가능")은 후보가 아니다.
-import { headName, plausibleName } from "./names.js";
+import { headName, plausibleName, tooLongHead } from "./names.js";
 
 const NUMBER = /^([ \t>]*)(?:#{1,6}[ \t]+)?(?:\*\*|__)?[ \t]*(\(?\d{1,2}[.)](?!\d)|\[\d{1,2}\]|[①-⑳]|\d\uFE0F?\u20E3|(?:후보|추천|옵션)[ \t]*\d{1,2}(?=[ \t.):：])[.):：]?|\d{1,2}(?:순위|위)(?=[ \t.):：])[.):：]?|\d차[ \t]*[:：\-–—])[ \t]*(\S.*)$/u;
 const BULLET = /^([ \t>]*)[-*+•·▪▸►▶◦‣●○■□◆◇✅☑✔➤👉📍]\uFE0F?[ \t]+(\S.*)$/u;
@@ -14,7 +14,13 @@ const ASIDE = /확인할|확인이 필요|확인 필요|주의|유의|참고|팁
 const DETAIL = /^[ \t]*(?:[-*+•·▪][ \t]*)?(?:\*\*)?(주소|위치|영업|운영|가격|전화|예약|메뉴|대표|평점)[^\n:：0-9]{0,10}[:：]/;
 const FOOTNOTE = /^[ \t]*(※|\*?[ \t]?참고[ \t]*[:：]|-{3,}[ \t]*$|정리하면|총평|요약하면)/;
 
-/** 줄마다 후보 이름이 있는지 살핀다. 반환: [{ kind, indent, start, end, line, name, aside }] */
+/** 번호나 표의 줄에서 읽은 이름. 길어서 바로 믿을 수 없으면 long에 따로 담아 두고 근거를 본 뒤에 정한다. */
+const names = (head) => {
+  const name = headName(head);
+  return name ? { name } : { name, long: headName(head, { long: true }) };
+};
+
+/** 줄마다 후보 이름이 있는지 살핀다. 반환: [{ kind, indent, start, end, line, name, long?, aside }] */
 function readLines(text) {
   const out = [];
   let pos = 0;
@@ -30,14 +36,14 @@ function readLines(text) {
     if (row) {
       const cells = row[1].split("|").map((c) => c.trim());
       if (!table) table = { column: Math.max(0, cells.findIndex((c) => NAME_COLUMN.test(c))) };
-      else if (!cells.every((c) => /^:?-+:?$/.test(c))) out.push({ kind: "table", indent: 0, ...at, line: cells[table.column] ?? "", name: headName(cells[table.column] ?? ""), aside });
+      else if (!cells.every((c) => /^:?-+:?$/.test(c))) out.push({ kind: "table", indent: 0, ...at, line: cells[table.column] ?? "", ...names(cells[table.column] ?? ""), aside });
       continue;
     }
     table = null;
 
     const num = NUMBER.exec(line);
     if (num) {
-      out.push({ kind: `number${num[2].replace(/[0-9①-⑳]+/gu, "")}`, indent: num[1].length, ...at, line: num[3], name: headName(num[3].replace(/^([^*]{2,60})\*\*/, "**$1**")), aside });
+      out.push({ kind: `number${num[2].replace(/[0-9①-⑳]+/gu, "")}`, indent: num[1].length, ...at, line: num[3], ...names(num[3].replace(/^([^*]{2,60})\*\*/, "**$1**")), aside });
       continue;
     }
     const bullet = BULLET.exec(line);
@@ -123,27 +129,38 @@ const richer = (a, b) => ({
 
 /**
  * 답이 목록이면 후보가 적힌 줄을 차례대로 돌려준다. 목록이 아니면 빈 배열.
- * 반환: [{ start, line, name, evidence }] name은 이름만 골라내지 못했으면 ""
+ * 반환: [{ start, line, name, unread, evidence }] name은 이름만 골라내지 못했으면 "", unread는 그때 후보였을지 모르는 줄의 앞부분
  */
 export function readItems(text) {
   const lines = readLines(text);
-  const list = pickList(lines);
-  if (!list.length) return [];
-  const starts = new Set(list.map((l) => l.start));
-  const blockOf = (item) => {
+  const blockOf = (item, list) => {
+    const starts = new Set(list.map((l) => l.start));
     const next = lines.find((l) => l.start > item.start && (starts.has(l.start) || (l.kind === "title" && item.kind !== "title" && l.name) || (l.kind.startsWith("number") && l.indent <= item.indent)));
     const block = text.slice(item.start, next?.start ?? text.length).split("\n");
     const end = block.findIndex((l, i) => i > 0 && FOOTNOTE.test(l));
     return block.slice(0, end < 0 ? undefined : end).join("\n");
   };
+  // 긴 이름은 주소나 출처가 함께 있을 때만 후보로 받는다. 목록을 고르기 전에 정해야 긴 이름만 모인 답도 읽는다.
+  for (const l of lines) {
+    if (!l.long || l.aside) continue;
+    const found = evidenceOf(blockOf(l, lines.filter((o) => o.kind === l.kind && o.indent === l.indent)));
+    if (found.address || found.source) l.name = l.long;
+  }
+  const list = pickList(lines);
+  if (!list.length) return [];
   const byName = new Map(); // 앞에서 이름만 적고 뒤에서 하나씩 풀어 쓴 답도 있다
   for (const l of lines) {
     if (!l.name) continue;
     const key = l.name.toLowerCase();
-    const found = evidenceOf(blockOf(l));
+    const found = evidenceOf(blockOf(l, list));
     byName.set(key, byName.has(key) ? richer(byName.get(key), found) : found);
   }
-  return list.map((l) => ({ start: l.start, line: l.line, name: l.name, evidence: l.name ? byName.get(l.name.toLowerCase()) : evidenceOf(blockOf(l)) }));
+  return list.map((l) => {
+    const evidence = l.name ? byName.get(l.name.toLowerCase()) : evidenceOf(blockOf(l, list));
+    // 긴 이름처럼 보이거나, 풀어 쓴 줄이지만 주소나 출처가 있으면 빠뜨린 후보일 수 있다.
+    const unread = !l.name && (l.long || evidence.address || evidence.source) ? tooLongHead(l.line) : "";
+    return { start: l.start, line: l.line, name: l.name, unread, evidence };
+  });
 }
 
 /** 문장으로 쓴 답에서 굵게·따옴표·번호로 짚은 이름. 반환: [{start,surface}] */

@@ -15,7 +15,7 @@ import { MAX_CANDIDATES, manifestFor, monitorPrompt, linksFor, requestPrompt } f
 
 const root = new URL("../public/", import.meta.url);
 const read = async (name) => (await readFile(new URL(name, root), "utf8")).replaceAll("\r\n", "\n");
-const PAGES = ["index.html", "lint.html", "connect.html", ...(await readdir(new URL("cases/", root))).map((f) => `cases/${f}`)];
+const PAGES = ["index.html", "lint.html", "connect.html", "404.html", ...(await readdir(new URL("cases/", root))).map((f) => `cases/${f}`)];
 const SCRIPTS = (await readdir(root)).filter((f) => f.endsWith(".js"));
 const reportPage = buildAgentReportHtml(
   { workspace: { code: "abcdefghij" }, plans: [], tasks: [{ id: "tka", plan_id: "pla", title: "t", instruction: "i", status: "pending", created_at: "" }] },

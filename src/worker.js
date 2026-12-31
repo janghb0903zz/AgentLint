@@ -603,7 +603,12 @@ export async function handleRequest(request, env = {}, ctx = null) {
 
     if (/^\/lint\/[^/]+\/?$/.test(path)) return await serveAsset(request, env, origin, "/lint.html");
     if (path === "/lint" || path === "/lint/") return Response.redirect(`${origin}/`, 302);
-    return await serveAsset(request, env, origin);
+    const asset = await serveAsset(request, env, origin);
+    // 사람이 주소창에 없는 주소를 열었을 때만 안내 화면을 보낸다. 응답은 그대로 404다.
+    const missing = asset.status === 404 || /^\/404(\.html)?\/?$/.test(path);
+    if (!missing || !request.headers.get("accept")?.includes("text/html")) return asset;
+    const page = await serveAsset(request, env, origin, "/404.html");
+    return page.status === 200 ? new Response(page.body, { status: 404, headers: page.headers }) : asset;
   } catch (e) {
     if (e instanceof InputError) return errorJson(e.code, e.message, e.status, CORS);
     console.error(e);

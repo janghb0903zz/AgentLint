@@ -21,7 +21,7 @@ import { buildPatch, decideNextAction } from "./patch.js";
 import { newId } from "./store.js";
 
 /** 후보를 고르는 규칙의 이름. 규칙이 바뀌면 이름도 바꾼다. 예전 규칙으로 만든 결과를 다시 계산하는 데 쓴다(workspace.js). */
-export const RULES = "item-heads";
+export const RULES = "long-names";
 
 // 지역 이름이 든 음식 이름. "대구탕 맛집"은 대구에 있는 가게를 찾는 말이 아니다.
 const FOOD_NOT_PLACE = /대구\s?(탕|찜|뽈\S*|머리\S*|지리|전|살)|제주(산|\s?흑돼지|\s?갈치)/g;
@@ -142,6 +142,7 @@ export async function runLint(input, { env = {}, origin = "", id, forceSample = 
     issue_summary: `확인 필요 ${issueCount.warn}건 · 판정 불가 ${issueCount.unverified}건`,
     notice: noBrands ? NO_BRAND_NOTICE : extraction.truncated ? TRUNCATED_NOTICE : null,
     skipped: extraction.skipped,
+    unread: extraction.unread,
     brands,
     axes,
     checks,
@@ -151,14 +152,14 @@ export async function runLint(input, { env = {}, origin = "", id, forceSample = 
   };
   if (text && includeSegments) result.segments = buildSegments(text, extraction.spans);
 
-  const allowStrings = [...extraction.brands.flatMap((b) => [b.name, b.surface]), ...extraction.skipped];
+  const allowStrings = [...extraction.brands.flatMap((b) => [b.name, b.surface]), ...extraction.skipped, ...extraction.unread];
   assertNoSourceNumbers(result, { allowStrings });
   return result;
 }
 
-/** 공유용 요약: 원문 조각과 비서가 답에 적은 링크를 뺀다. 링크가 본인만 보는 문서일 수 있다. */
+/** 공유용 요약: 원문 조각, 이름을 읽지 못한 줄, 비서가 답에 적은 링크를 뺀다. 링크가 본인만 보는 문서일 수 있다. */
 export function toSharedSummary(result) {
-  const { segments, ...rest } = result;
+  const { segments, unread, ...rest } = result;
   const brands = rest.brands.map((b) => (b.evidence ? { ...b, evidence: { ...b.evidence, source_url: "" } } : b));
   return { ...rest, brands, shared: true };
 }

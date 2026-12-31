@@ -3,7 +3,7 @@ import { $, announce, api, confirmDialog, copyButton, copyText, el, focusHeading
 import { createExplore } from "./explore.js";
 import { carryRecord, openInstallGuide, welcomeInstall } from "./install.js";
 import { AGENTS, PURPOSES, REGIONS, findingText, josa, relativeTimeKo } from "./plain.js";
-import { CHECK_EVERY, linksFor, monitorPrompt, pingPrompt, requestPrompt, revisionPrompt } from "./prompts.js";
+import { CHECK_EVERY, linksFor, monitorPrompt, pingPrompt, renamePrompt, requestPrompt, revisionPrompt } from "./prompts.js";
 import { renderResult } from "./result.js";
 import { createSession, isRequest, parseUrl } from "./session.js";
 
@@ -323,6 +323,40 @@ function planMessage(title, body) {
   renderInto($("#plan-side"), "", () => null);
 }
 
+let repasting = ""; // 결과가 있어도 답을 다시 붙여 넣겠다고 한 요청
+
+/** 답에 있었지만 이름을 읽지 못한 항목. 말없이 빠뜨리지 않고, 다시 받을 길을 함께 보여 준다. */
+function unreadNote(plan) {
+  const { unread } = plan.result;
+  return el(
+    "div",
+    { class: "note" },
+    el("p", {}, el("strong", {}, "이름을 읽지 못해 확인하지 않은 항목이 있어요")),
+    el("ul", { class: "unread" }, unread.map((u) => el("li", {}, u))),
+    canEdit() && el("p", {}, "비서에게 이름만 따로 적어 달라고 부탁하면 확인할 수 있어요."),
+    canEdit() &&
+      el(
+        "div",
+        { class: "actions" },
+        copyButton("부탁할 문장 복사", { "data-focus": "rename", text: () => renamePrompt({ unread, plan, links: links(), agentKey: agentKey() }), message: "복사했어요. 비서 채팅창에 붙여 넣어 주세요." }),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "btn",
+            "data-focus": "repaste",
+            onclick: () => {
+              repasting = plan.id;
+              renderPlan();
+              pasteArea.focus();
+            },
+          },
+          "받은 답 붙여 넣기"
+        )
+      )
+  );
+}
+
 function renderPlan() {
   const s = session.get();
   if (s.state === "loading") {
@@ -345,9 +379,10 @@ function renderPlan() {
   if (plan.stage === "done") {
     const again = recheckOf(plan.id);
     const name = again?.task.claimed_by || agentName();
-    renderInto($("#plan-result"), [plan.id, plan.result, plan.decision, plan.plan_text, again?.task.revision_note, again?.running, name], () => [
+    renderInto($("#plan-result"), [plan.id, plan.result, plan.decision, plan.plan_text, again?.task.revision_note, again?.running, name, canEdit()], () => [
       again?.running && el("div", { class: "note" }, el("strong", {}, `${josa(name, "이", "가")} 한 번 더 확인하고 있어요`), el("p", {}, "새 답이 올라오면 결과가 바뀌어요. 지금 결과로 골라도 괜찮아요.")),
       ...renderResult(plan.result, plan.decision),
+      found && plan.result?.unread?.length > 0 && unreadNote(plan),
       again &&
         !again.running &&
         plan.decision?.excluded.length > 0 &&
@@ -360,7 +395,7 @@ function renderPlan() {
         ),
       plan.plan_text && el("details", { class: "fold", "data-fold": "answer" }, el("summary", { "data-focus": "answer" }, "비서가 준 답 그대로 보기"), el("pre", { class: "quote-box", tabindex: "0" }, plan.plan_text)),
     ]);
-    showWait(!found && canEdit() ? "retry" : "");
+    showWait((!found || repasting === plan.id) && canEdit() ? "retry" : "");
   } else {
     renderInto($("#plan-result"), "", () => null);
     renderWait(plan, openTasks(plan.id)[0] ?? null);
@@ -428,6 +463,7 @@ $("#paste-form").addEventListener("submit", async (e) => {
       const s = await session.ensure();
       await api(`/api/w/${s.code}/plans`, { method: "POST", key: s.key, body: { id, text, manual: true } });
       drafts.delete(id);
+      repasting = "";
       quiet.add(id);
       pasteArea.value = "";
       showPasteCount();

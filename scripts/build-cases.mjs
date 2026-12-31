@@ -1,4 +1,4 @@
-// /cases 정적 페이지 생성: src/content/cases.js → public/cases/*.html
+// 정적 페이지 생성: src/content/cases.js → public/cases/*.html, 없는 주소 안내 → public/404.html
 // 사용: npm run build:cases  (홈의 머리말이나 꼬리말을 고친 뒤에도 다시 실행한다)
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,34 +14,37 @@ const home = (await readFile(new URL("../public/index.html", import.meta.url), "
 const header = home.match(/<header class="top">[\s\S]*?<\/header>/)[0];
 const footer = home.match(/<footer class="foot">[\s\S]*?<\/footer>/)[0];
 
-function layout({ title, description, path, jsonld, body }) {
-  return `<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${esc(title)} · 핀셋 패턴 도감 · 출처: GenRank.com</title>
-<meta name="description" content="${esc(description)}">
-<link rel="canonical" href="__ORIGIN__${path}">
-<meta name="color-scheme" content="light">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e3ebfb">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#e3ebfb">
-<meta property="og:type" content="article">
+const search = ({ title, description, path }) => `<meta name="description" content="${esc(description)}">
+<link rel="canonical" href="__ORIGIN__${path}">`;
+const share = ({ title, description, path }) => `<meta property="og:type" content="article">
 <meta property="og:site_name" content="핀셋">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="__ORIGIN__${path}">
 <meta property="og:image" content="__ORIGIN__/og.png">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="twitter:card" content="summary_large_image">`;
+
+/** path가 없으면 검색에 걸리지 않는 안내 화면이다. */
+function layout({ title, description = "", path = "", jsonld = null, body }) {
+  const page = { title, description, path };
+  return `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${esc(title)} · ${path ? "핀셋 패턴 도감 · 출처: GenRank.com" : "핀셋"}</title>
+${path ? search(page) : '<meta name="robots" content="noindex">'}
+<meta name="color-scheme" content="light">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e3ebfb">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#e3ebfb">
+${path ? `${share(page)}\n` : ""}<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jua@5.3.1/400.css">
 <link rel="stylesheet" href="/style.css">
-<script type="application/ld+json">${ld(jsonld)}</script>
-<script type="module" src="/cases.js"></script>
+${jsonld ? `<script type="application/ld+json">${ld(jsonld)}</script>\n` : ""}<script type="module" src="/cases.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">본문으로 건너뛰기</a>
@@ -127,7 +130,17 @@ ${CASES.map((c) => `    <li class="case"><p class="small muted">${esc(c.axisLabe
   return layout({ title: INDEX_TITLE, description, path: "/cases", jsonld, body });
 }
 
+/** 없는 주소. 어디서 왔든 갈 곳을 고를 수 있게 하고, 첫 화면으로 저절로 넘기지 않는다. */
+const missingPage = () =>
+  layout({
+    title: "주소를 찾지 못했어요",
+    body: `  <h1>주소를 찾지 못했어요</h1>
+  <p class="lead">링크가 잘리지 않았는지 확인해 주세요. 받은 링크라면 보낸 사람에게 다시 받아 주세요.</p>
+  <p class="actions next"><a class="btn primary" href="/#/ask">요청 화면으로</a><a class="btn" href="/#/explore">브랜드 찾기</a></p>`,
+  });
+
 await mkdir(outDir, { recursive: true });
+await writeFile(new URL("../public/404.html", import.meta.url), missingPage());
 await writeFile(join(outDir, "index.html"), indexPage());
 for (const c of CASES) await writeFile(join(outDir, `${c.slug}.html`), casePage(c));
-console.log(`cases: wrote index + ${CASES.length} pages`);
+console.log(`cases: wrote index + ${CASES.length} pages, 404`);

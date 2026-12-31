@@ -31,6 +31,7 @@ const ICONS = {
   kebab: ["M12 5v.1", "M12 12v.1", "M12 19v.1"],
   menu: ["M4 7h16", "M4 12h16", "M4 17h16"],
   page: ["M4 7h16", "M4 12h16", "M4 17h10"],
+  add: ["M7.5 4h9A3.5 3.5 0 0 1 20 7.5v9a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9A3.5 3.5 0 0 1 7.5 4z", "M12 8.5v7", "M8.5 12h7"],
 };
 const SVG = "http://www.w3.org/2000/svg";
 export function icon(name, cls = "icon") {

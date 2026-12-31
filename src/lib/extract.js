@@ -123,13 +123,15 @@ function createLookup(dictionary) {
 function fromList(text, dictionary, request) {
   const lookup = createLookup(dictionary);
   const found = new Map();
+  const unread = [];
   for (const item of readItems(text)) {
     const brand = item.name ? lookup.byName(item.name) : lookup.inLine(item.line);
+    if (!brand && item.unread) unread.push(item.unread);
     if (!brand || (isServiceName(brand.name) && !asksForService(request))) continue;
     const key = brand.id ?? brand.name.toLowerCase();
     if (!found.has(key)) found.set(key, { ...brand, first: item.start, evidence: item.evidence });
   }
-  return [...found.values()];
+  return { listed: [...found.values()], unread };
 }
 
 function fromProse(text, dictionary, request) {
@@ -164,11 +166,11 @@ function fromProse(text, dictionary, request) {
 
 /**
  * 원문에서 판정 대상 브랜드를 고른다. request는 사용자가 쓴 요청문(없으면 "").
- * 반환: { brands:[{key,id,name,surface,matched,domain?,categoryLabel?,evidence?}], spans:[{start,end,key}], truncated, skipped:[이름] }
+ * 반환: { brands:[{key,id,name,surface,matched,domain?,categoryLabel?,evidence?}], spans:[{start,end,key}], truncated, skipped:[이름], unread:[이름을 읽지 못한 줄의 앞부분] }
  */
 export function extractBrands(text, dictionary, { max = LIMITS.MAX_CANDIDATES, request = "" } = {}) {
   const usable = relevant(dictionary, request);
-  const listed = fromList(text, usable, request);
+  const { listed, unread } = fromList(text, usable, request);
   const all = listed.length ? listed : fromProse(text, usable, request);
   const truncated = all.length > max;
   const brands = all
@@ -191,7 +193,7 @@ export function extractBrands(text, dictionary, { max = LIMITS.MAX_CANDIDATES, r
     }
   }
   spans.sort((a, b) => a.start - b.start);
-  return { brands, spans, truncated, skipped: all.slice(max).map((b) => b.name) };
+  return { brands, spans, truncated, skipped: all.slice(max).map((b) => b.name), unread: listed.length ? unread.slice(0, max) : [] };
 }
 
 /** MCP items[] 입력(브랜드 이름 목록) 해석. */
@@ -201,7 +203,7 @@ export function resolveItems(items, dictionary, { max = LIMITS.MAX_CANDIDATES, r
   for (const item of Array.isArray(items) ? items.slice(0, 50) : []) {
     const raw = typeof item === "string" ? item : item?.brand;
     if (typeof raw !== "string" || !raw.trim()) continue;
-    const surface = raw.trim().slice(0, 40);
+    const surface = raw.trim().slice(0, 60);
     if (isServiceName(surface) && !asksForService(request)) continue;
     const brand = lookup.byName(surface);
     const key = brand.id ?? brand.name.toLowerCase();
@@ -213,6 +215,7 @@ export function resolveItems(items, dictionary, { max = LIMITS.MAX_CANDIDATES, r
     spans: [],
     truncated: all.length > max,
     skipped: all.slice(max).map((b) => b.name),
+    unread: [],
   };
 }
 

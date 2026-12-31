@@ -983,6 +983,19 @@ legend {
 .note .actions {
   margin-top: 10px;
 }
+.unread {
+  margin-block: 6px 8px;
+}
+.unread li {
+  padding-left: 14px;
+  text-indent: -14px;
+}
+.unread li::before {
+  content: "·";
+  display: inline-block;
+  width: 14px;
+  text-indent: 0;
+}
 .fold > summary {
   display: inline-flex;
   align-items: center;
@@ -1834,30 +1847,179 @@ dialog::backdrop {
 .dialog > form {
   padding: 24px;
 }
-/* 홈 화면에 추가하는 방법 */
+/* 홈 화면에 추가하는 방법. 휴대폰에서는 아래에서 올라오고, 버튼은 늘 아래에 붙어 있다. */
 .guide {
-  padding: 20px 24px 24px;
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(820px, 94dvh);
+  overflow: hidden;
 }
-.guide > * + * {
-  margin-top: 16px;
-}
-.guide-top {
+.guide[open] {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
 }
-.guide-top img {
-  border-radius: 10px;
+.guide > .sheet-close {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  right: 10px;
+  background: var(--accent-hover);
+  color: var(--on-accent);
 }
-.guide-top h2 {
+.guide > .sheet-close:focus-visible {
+  outline-color: var(--on-accent);
+}
+.guide-in {
   flex: 1;
-  font-size: var(--t-lg);
+  min-height: 0;
+  padding: 0 24px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-.guide-top h2:focus {
+.guide-in > * + * {
+  margin-top: 18px;
+}
+.guide-in > h2 {
+  margin-top: 24px;
+  font-size: 1.75rem;
+}
+.guide-in > h2:focus {
   outline: none;
 }
-.guide-top .sheet-close {
-  margin-right: -12px;
+.guide-in > .guide-say {
+  margin-top: 4px;
+  color: var(--ink-2);
+}
+/* 그림: 휴대폰 홈 화면에 핀셋이 놓인 모습 */
+.guide-art {
+  height: 176px;
+  margin-inline: -24px;
+  background: var(--accent);
+  overflow: hidden;
+}
+.guide-phone {
+  display: grid;
+  grid-template-columns: repeat(4, 48px);
+  justify-content: center;
+  align-items: start;
+  gap: 16px 14px;
+  width: 268px;
+  height: 200px;
+  margin: 24px auto 0;
+  padding: 26px 0 0;
+  border: 6px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 36px 36px 0 0;
+  background: var(--surface);
+}
+.guide-phone i {
+  height: 48px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+}
+.guide-app {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  width: 60px;
+  margin: -6px -6px 0;
+  font-size: var(--t-sm);
+  font-weight: 700;
+  line-height: 1.2;
+  animation: land 520ms var(--ease-out) 260ms backwards;
+}
+.guide-app img {
+  border-radius: 17px;
+  box-shadow: 0 0 0 4px var(--butter);
+}
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.9);
+  }
+}
+/* 고르는 칸 두 개가 줄을 반씩 채운다 */
+.halves {
+  gap: 0;
+  margin-top: 0;
+  padding: 4px;
+  border-radius: 26px;
+  background: var(--surface-2);
+}
+.halves .choice {
+  flex: 1;
+}
+.halves .choice span {
+  flex: 1;
+  justify-content: center;
+  background: none;
+}
+.halves .choice input:checked + span {
+  background: var(--surface);
+}
+.guide-foot,
+.guide-open {
+  display: grid;
+  gap: 8px;
+}
+.guide-foot {
+  padding: 12px 24px 24px;
+}
+.guide-foot .btn,
+.guide-open .btn {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 26px;
+  font-size: var(--t-md);
+}
+@media (max-width: 759px) {
+  .guide {
+    width: 100%;
+    max-width: 560px;
+    margin: auto auto 0;
+    border-radius: 32px 32px 0 0;
+    opacity: 1;
+    transform: translateY(100%);
+    transition: transform 380ms var(--ease-drawer);
+  }
+  .guide-foot {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  @starting-style {
+    .guide[open] {
+      opacity: 1;
+      transform: translateY(100%);
+    }
+  }
+}
+@media (max-width: 359px) {
+  .guide-phone {
+    grid-template-columns: repeat(4, 38px);
+    width: 218px;
+  }
+  .guide-phone i {
+    height: 38px;
+    border-radius: 12px;
+  }
+  .guide-app {
+    margin-inline: -11px;
+  }
+}
+/* 낮은 화면에서는 그림을 줄여 세 단계가 먼저 보이게 한다 */
+@media (max-height: 700px) {
+  .guide-art {
+    height: 124px;
+  }
+  .guide-phone {
+    margin-top: 14px;
+    padding-top: 20px;
+  }
+  .guide-in > * + * {
+    margin-top: 14px;
+  }
+  .guide-in > h2 {
+    margin-top: 18px;
+    font-size: 1.5rem;
+  }
 }
 /* 두 방법을 겹쳐 둔다. 아이폰과 안드로이드를 바꿔 눌러도 창의 크기와 버튼 자리가 그대로다. */
 .how-stack {
@@ -1871,26 +2033,57 @@ dialog::backdrop {
   visibility: visible;
 }
 .how-steps {
+  display: grid;
+  gap: 14px;
   counter-reset: how;
 }
 .how-steps > li {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
-  gap: 10px;
-  padding-block: 7px;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
   counter-increment: how;
 }
-.how-steps > li::before {
-  content: counter(how);
+.how-steps strong {
+  font-weight: 700;
+}
+.how-steps .small {
+  line-height: 1.45;
+}
+/* 눌러야 할 버튼의 그림. 순서 숫자는 모서리에 붙인다. */
+.how-key {
+  position: relative;
   display: grid;
   place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.how-key .icon {
   width: 26px;
   height: 26px;
+}
+.how-key::after {
+  content: counter(how);
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--surface);
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: var(--t-sm);
+  font-size: var(--t-xs);
   font-weight: 700;
+  line-height: 1;
+}
+.how > .small {
+  margin-top: 14px;
 }
 .sign {
   display: inline-block;
@@ -2284,19 +2477,26 @@ body.bare .offline {
   .toast.on {
     transform: translate(-50%, 0);
   }
-  .sheet {
+  .guide-app {
+    animation: none;
+  }
+  .sheet,
+  .guide {
     opacity: 0;
+    transform: none;
     transition: opacity 200ms ease;
     transition:
       opacity 200ms ease,
       overlay 200ms allow-discrete,
       display 200ms allow-discrete;
   }
-  .sheet[open] {
+  .sheet[open],
+  .guide[open] {
     opacity: 1;
   }
   @starting-style {
     .dialog[open],
+    .guide[open],
     .sheet[open] {
       opacity: 0;
       transform: none;

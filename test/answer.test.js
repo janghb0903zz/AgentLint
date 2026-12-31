@@ -50,6 +50,21 @@ test("a shop inside a market or hotel keeps its own name, and a branch belongs t
   assert.deepEqual(names("부모님 영양제 선물", "1. 정관장 에브리타임\n2. 종근당 오메가쓰리"), ["정관장", "종근당건강"]);
 });
 
+test("a long name is a candidate when an address or a source comes with it, and is never dropped silently", () => {
+  const hotels = ["호텔신라 서울 더 파크뷰 뷔페 레스토랑", "JW 메리어트 호텔 서울 더 마고 그릴", "Four Seasons Hotel Seoul Yu Yuan Chinese Restaurant"];
+  const read = (text) => extractBrands(text, dict, { request: "부모님 생신에 갈 호텔 식당" });
+  const list = (facts) => hotels.map((h, i) => `${i + 1}. ${h}${facts}`).join("\n\n");
+  assert.deepEqual(read(list("\n- 주소: 서울 중구 동호로 249")).brands.map((b) => b.name), hotels, "긴 이름만 모인 답도 읽는다");
+  assert.deepEqual(read(list(": 분위기 좋음\n- 출처: https://a.example/1")).brands.map((b) => b.name), hotels);
+  assert.deepEqual(read(`| 이름 | 주소 |\n|---|---|\n| 미도리 | 명동 |\n| ${hotels[0]} | 서울 중구 동호로 249 |`).brands.map((b) => b.name), ["미도리", hotels[0]], "표에서는 같은 줄의 주소가 근거다");
+
+  // 근거가 없거나 풀어 쓴 줄이면 후보로 넣지 않고 알린다.
+  const mixed = read(`1. 미도리\n- 주소: 서울 중구 퇴계로22길 7\n2. ${hotels[0]}\n- 분위기\n3. 명동역 근처에 있는 아주 조용한 일식집 묵호회집\n- 주소: 서울 중구 세종대로14길 26\n4. 비가 오면 실내 좌석이 있는지 전화로 먼저 확인하세요`);
+  assert.deepEqual(mixed.brands.map((b) => b.name), ["미도리"]);
+  assert.deepEqual(mixed.unread, [hotels[0], "명동역 근처에 있는 아주 조용한 일식집 묵호회집"], "안내 문장은 빠뜨린 후보가 아니다");
+  assert.deepEqual(read("1. 미도리\n2. 총 예산: 사만 원\n3. 네이버 예약\n- 출처: https://a.example/1").unread, []);
+});
+
 test("a name on file in another field is not the shop the person is looking for", () => {
   const inHair = dict.find((b) => b.category === "services-beauty-hair" && /^[가-힣]{3,}$/.test(b.name));
   const [found] = extractBrands(`1. ${inHair.name}`, dict, { request: "명동 회 맛집" }).brands;
