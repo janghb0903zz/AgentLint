@@ -6,6 +6,8 @@ import { ASSETS } from "../scripts/dev.mjs";
 import { LIMITS } from "../src/lib/constants.js";
 import { resetRateLimit } from "../src/lib/guard.js";
 import { resetWorkspacesMemory } from "../src/lib/workspace.js";
+import { curatedSeedBrands } from "../src/data/curation.js";
+import { checkLabel, findingNote, findingText } from "../public/plain.js";
 
 const ORIGIN = "https://app.agentlint.workers.dev";
 const env = { ASSETS };
@@ -143,6 +145,48 @@ test("pasting an answer by hand closes the request, keeps its title and does not
   assert.equal(snap.tasks[0].status, "done");
   assert.equal(snap.workspace.agent_verified, false);
   assert.equal(snap.workspace.monitoring_active, false);
+});
+
+// 시드 자료에는 동네 매장 항목이 비어 있어 운영에서만 나타나는 판정이다. GenRank 응답을 흉내 내어 확인한다.
+test("a missing neighbourhood-store record is shown but never drops a candidate by itself", async () => {
+  const idOf = (name) => curatedSeedBrands().find((b) => b.name === name).id;
+  const falling = idOf("이디야");
+  const overview = (id) => ({
+    entity: { id, name: id },
+    categories: [{ key: "places-cafes", name_ko: "카페" }],
+    regions: [],
+    questions: [{ text: "추천 카페", models: ["openai/a", "anthropic/b", "google/gemini-c", "serpapi/naver"].map((model_id) => ({ model_id, mentions: 1 })) }],
+    trend: [{ points: id === falling ? [{ rank: 1 }, { rank: 2 }] : [{ rank: 1 }, { rank: 1 }] }],
+  });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => Response.json(overview(decodeURIComponent(/entities\/([^/]+)\/overview/.exec(String(url))[1])));
+  env.GENRANK_API_KEY = "test-placeholder";
+  try {
+    const w = await newRecord();
+    const { data } = await w.ask("강남역 근처 카페 골라 줘", { region: "gangnam" });
+    const good = await w.report(data.task.id, { agent_report: "1. 스타벅스 강남점\n2. 투썸플레이스 강남점" });
+    assert.equal(good.verification.data_mode, "live");
+    assert.equal(good.needs_revision, false, "비서가 다시 답해도 풀리지 않는 이유로 재확인을 부탁하지 않는다");
+    let plan = (await w.snapshot()).plans[0];
+    assert.equal(plan.decision.top_picks.length, 2);
+    assert.equal(plan.decision.excluded.length, 0);
+    const store = plan.result.checks.filter((c) => c.axis === "LOCAL_MATCH");
+    assert.deepEqual(store.map((c) => c.status), ["WARN", "WARN"], "경고 표시는 그대로 남는다");
+    assert.equal(checkLabel(store[0], plan.result.input), "서울 강남 매장은 확인 필요");
+    assert.equal(findingText(plan.decision), "후보 두 곳을 모두 골랐어요", "확인하지 못한 것이 있는데 통과했다고 하지 않는다");
+    assert.match(findingNote(plan.result, plan.decision), /서울 강남 매장이 있는지는 가기 전에 확인해 주세요/);
+    assert.doesNotMatch(findingNote(plan.result, plan.decision), /매장을 확인했어요/);
+
+    const next = await w.ask("강남역 근처 카페 하나 더", { region: "gangnam" });
+    const mixed = await w.report(next.data.task.id, { agent_report: "1. 스타벅스 강남점\n2. 이디야커피 강남점\n3. **가나다라동네카페**" });
+    assert.equal(mixed.needs_revision, true, "추천이 줄고 있는 곳은 여전히 한 번 더 확인한다");
+    plan = (await w.snapshot()).plans.find((p) => p.id === next.data.plan.id);
+    assert.deepEqual(plan.decision.top_picks.map((b) => b.name), ["스타벅스"]);
+    assert.deepEqual(plan.decision.excluded.map((b) => b.name).sort(), ["가나다라동네카페", "이디야"]);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete env.GENRANK_API_KEY;
+  }
 });
 
 test("a one-line answer is enough when it answers a request", async () => {

@@ -1,6 +1,7 @@
 // 홈: 요청·결과, 요청 하나의 진행과 결과, 예시, 비서 연결, 브랜드 찾기. 주소(#/…)에 따라 화면을 바꾼다.
 import { $, announce, api, confirmDialog, copyButton, copyText, el, focusHeading, icon, loadHealth, renderInto, toast, whileBusy } from "./app.js";
 import { createExplore } from "./explore.js";
+import { openInstallGuide, welcomeInstall } from "./install.js";
 import { AGENTS, PURPOSES, REGIONS, findingText, josa, relativeTimeKo } from "./plain.js";
 import { CHECK_EVERY, linksFor, monitorPrompt, pingPrompt, requestPrompt, revisionPrompt } from "./prompts.js";
 import { renderResult } from "./result.js";
@@ -75,6 +76,17 @@ function moveTo() {
   focusHeading();
 }
 
+// 연결 없이 쓰기로 했는지. 이 기기에만 남긴다.
+const ALONE_KEY = "agentlint:alone";
+let alone = document.documentElement.dataset.linked === "alone";
+function useAlone() {
+  alone = true;
+  try {
+    localStorage.setItem(ALONE_KEY, "1");
+  } catch {}
+  go("#/ask");
+}
+
 /** 지금 화면의 주소에서 열쇠만 뺀 것 */
 function cleanHash() {
   const query = String(here.params) && `?${here.params}`;
@@ -102,6 +114,15 @@ function update() {
     n.classList.toggle("on", active);
   }
   for (const n of document.querySelectorAll("[data-dot-text]")) n.textContent = !known ? "" : active ? " (연결됨)" : " (연결 안 됨)";
+  if (known) {
+    const { dataset } = document.documentElement;
+    const linked = workspace()?.last_poll_at ? "yes" : alone ? "alone" : "";
+    // 요청 화면에서 안내를 보고 있을 때 연결되면, 다른 화면으로 갈 때까지 자리를 남겨 요청 칸이 튀지 않게 한다.
+    const stay = linked === "yes" && !dataset.linked && VIEW[here.route] === "ask";
+    $("#ask-link").classList.toggle("done", stay);
+    if (linked && !stay) dataset.linked = linked;
+    else delete dataset.linked;
+  }
   $("#offline").hidden = !(s.state === "ready" && s.failures >= 2);
 
   if (here.route === "ask") renderAsk();
@@ -136,7 +157,7 @@ function renderAsk() {
   const lost = s.state === "missing";
   document.documentElement.toggleAttribute("data-only", viewOnly);
   if (s.keyRejected) $("#ask-only-text").textContent = "링크에 든 열쇠가 바뀌어서 보기 전용으로 열었어요. 새 전용 링크로 다시 열어 주세요.";
-  $("#ask-form").hidden = $("#ask-next").hidden = lost && Boolean(here.code);
+  $("#ask-form").hidden = $("#ask-next").hidden = $("#ask-link").hidden = lost && Boolean(here.code);
 
   renderInto($("#ask-notice"), [lost, here.code], () => {
     if (lost && here.code) {
@@ -325,6 +346,7 @@ function renderPlan() {
       ...renderResult(plan.result, plan.decision),
       again &&
         !again.running &&
+        plan.decision?.excluded.length > 0 &&
         canEdit() &&
         el(
           "div",
@@ -546,7 +568,7 @@ function renderConnect() {
   const viewOnly = session.viewOnly();
   const problem = createFailed || (s.state === "error" ? s.error : null);
   const usable = !viewOnly && !problem && s.state !== "missing";
-  $("#connect-steps").hidden = $("#manage").hidden = !usable;
+  $("#connect-steps").hidden = $("#manage").hidden = $("#alone").hidden = $("#carry").hidden = !usable;
   const lost = s.state === "missing" && Boolean(here.code);
   renderInto($("#connect-notice"), [viewOnly, problem?.message, lost], () => {
     if (problem) {
@@ -640,6 +662,34 @@ $("#monitor-copy").append(
 );
 $("#ping-copy").append(copyButton("확인 문장 복사", { text: async () => (await session.ensure(), pingPrompt(links(), agentKey())), message: "복사했어요. 비서 채팅창에 붙여 넣어 주세요." }));
 $("#owner-copy").append(copyButton("전용 링크 복사", { text: async () => (await session.ensure(), links().owner), message: "전용 링크를 복사했어요." }));
+
+$("#btn-alone").addEventListener("click", useAlone);
+$("#btn-install").addEventListener("click", openInstallGuide);
+
+// 쓰던 기록 이어서 열기. 아이폰의 홈 화면 앱은 브라우저와 저장 공간이 달라서 전용 링크를 눌러도 앱이 아니라 브라우저에서 열린다.
+$("#carry-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = $("#carry-link");
+  const error = $("#carry-error");
+  let link = null;
+  try {
+    const url = new URL(input.value.trim());
+    if (url.origin === location.origin) link = parseUrl(url);
+  } catch {}
+  if (!link?.code || !link.key) return fieldError(input, error, "전용 링크가 아니에요. 브라우저의 '비서 연결'에서 '전용 링크 복사'를 눌러 주세요.");
+  fieldError(input, error, "");
+  await whileBusy($("#carry-submit"), async () => {
+    const s = await session.open(link);
+    if (session.canEdit()) {
+      input.value = "";
+      go("#/ask");
+      return toast("쓰던 기록을 열었어요.");
+    }
+    const why = s.state === "error" ? s.error.message : s.state === "missing" ? "이 링크의 기록을 찾지 못했어요. 링크가 잘리지 않았는지 확인해 주세요." : "링크에 든 열쇠가 바뀌었어요. 브라우저에서 새 전용 링크를 복사해 주세요.";
+    await session.open(); // 이 앱에 있던 기록으로 되돌린다
+    fieldError(input, error, why);
+  });
+});
 
 /** 설정 하나를 서버에 저장한다. 실패하면 undo로 화면을 되돌린다. */
 async function saveSetting(body, undo) {
@@ -774,3 +824,4 @@ start();
 // 이 파일을 받기 전에 누른 '요청하기'를 이어서 처리한다(boot.js).
 const { early } = document.documentElement.dataset;
 if (early) document.getElementById(early)?.requestSubmit();
+else if (here.route === "ask" && !here.code) welcomeInstall(); // 알림이나 공유 링크로 연 화면은 가리지 않는다

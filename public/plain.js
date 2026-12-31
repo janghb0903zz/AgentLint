@@ -179,6 +179,29 @@ export function meterText(checks) {
   return pass ? `${koCount(checks.length, "가지")} 중 ${koCount(pass, "가지")} 확인` : "확인된 항목 없음";
 }
 
+/** 고른 곳 가운데 그 동네 매장을 확인하지 못한 곳이 있는지 */
+function hasStoreGap(decision) {
+  const picks = [...(decision?.top_picks ?? []), ...(decision?.extra_passed ?? [])];
+  return picks.some((b) => b.axes_mini?.some((a) => a.axis === "LOCAL_MATCH" && a.status === "WARN"));
+}
+
+/** 결과 문장 아래에 붙는 설명. 무엇을 확인했고 무엇을 확인하지 못했는지 사실대로 적는다. */
+export function findingNote(result, decision) {
+  const picks = [...(decision?.top_picks ?? []), ...(decision?.extra_passed ?? [])];
+  if (!picks.length) return "기록이 없거나 추천이 줄었다고 나쁜 후보는 아니에요. 아래 이유를 보고 비서에게 다시 물어보세요.";
+  const { purpose, region } = result?.input ?? {};
+  const store = `${REGIONS[region] ?? "동네"} 매장`;
+  const gap = hasStoreGap(decision);
+  const isThing = decision.unit === "개";
+  // 문제가 없어서가 아니라 기록이 적어서 고른 경우가 있다. 확인된 것처럼 읽히지 않게 알린다.
+  if (decision.top_picks.every((b) => b.core_unverified)) {
+    const why = gap ? `확인된 기록이 적고, ${store}도 확인하지 못했어요.` : `고른 ${isThing ? "것" : "곳"}에서 문제는 보이지 않았지만 확인된 기록이 적어요.`;
+    return `${why} ${isThing ? "사기" : "가기"} 전에 비서에게 최신 정보를 물어보세요.`;
+  }
+  const seen = ["여러 AI의 추천", purpose ? `${josa(PURPOSES[purpose] ?? "목적", "과", "와")} 맞는지` : "", "최근 흐름", region && !gap ? store : ""].filter(Boolean);
+  return `GenRank 기록에서 ${josa(seen.join(", "), "을", "를")} 확인했어요.${gap ? ` ${store}이 있는지는 가기 전에 확인해 주세요.` : ""}`;
+}
+
 /** 결과를 한 문장으로. 후보 네 곳 중 두 곳을 골랐어요 */
 export function findingText(decision) {
   const total = decision?.total_candidates ?? 0;
@@ -186,6 +209,8 @@ export function findingText(decision) {
   const picked = (decision?.top_picks?.length ?? 0) + (decision?.extra_passed?.length ?? 0);
   if (!total) return "답에서 가게나 브랜드 이름을 찾지 못했어요";
   if (!picked) return total === 1 ? `후보 ${josa(koCount(1, unit), "은", "는")} 확인이 더 필요해요` : `후보 ${koCount(total, unit)} 모두 확인이 더 필요해요`;
+  // 동네 매장처럼 확인하지 못한 것이 남아 있으면 '모두 통과했다'고 말하지 않는다.
+  if (picked === total && hasStoreGap(decision)) return total === 1 ? `후보 ${josa(koCount(1, unit), "을", "를")} 골랐어요` : `후보 ${josa(koCount(total, unit), "을", "를")} 모두 골랐어요`;
   if (picked === total) return total === 1 ? `후보 ${josa(koCount(1, unit), "이", "가")} 확인을 통과했어요` : `후보 ${josa(koCount(total, unit), "이", "가")} 모두 확인을 통과했어요`;
   return `후보 ${koCount(total, unit)} 중 ${josa(koCount(picked, unit), "을", "를")} 골랐어요`;
 }
@@ -204,4 +229,17 @@ export function mapLinks(name, { region = "", domain = "place" } = {}) {
     { label: "네이버 지도", href: `https://map.naver.com/p/search/${near}` },
     { label: "카카오맵", href: `https://map.kakao.com/?q=${near}` },
   ];
+}
+
+/**
+ * 어떤 휴대폰으로 열었는지. kind는 iphone(아이패드 포함)·android·""(컴퓨터), app은 다른 앱 안의 브라우저일 때만 kakao·other,
+ * safari는 아이폰 사파리의 버전(다른 브라우저면 0). 사파리는 버전마다 공유 버튼이 있는 곳이 다르다.
+ * 메뉴 위치를 알려 주는 데만 쓴다. 화면 모양은 이 값으로 바꾸지 않는다.
+ */
+export function phoneOf({ userAgent = "", maxTouchPoints = 0 }) {
+  const iphone = /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1); // 아이패드는 자신을 맥이라고 알린다
+  const kind = iphone ? "iphone" : /Android/.test(userAgent) ? "android" : "";
+  const app = !kind ? "" : /KAKAOTALK/i.test(userAgent) ? "kakao" : /NAVER\(inapp|DaumApps|Instagram|FBAN|FBAV|Threads|\bLine\/|; wv\)/i.test(userAgent) ? "other" : "";
+  const safari = iphone && !app ? Number(/ Version\/(\d+)/.exec(userAgent)?.[1] ?? 0) : 0;
+  return { kind, app, safari };
 }

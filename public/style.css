@@ -1258,6 +1258,39 @@ legend {
 #mine {
   display: none;
 }
+/* 비서 연결 안내: 연결했거나(yes) 연결 없이 쓰기로 했으면(alone) 보이지 않는다. 첫 그림 전에 boot.js가 정한다. */
+:root:is([data-linked], [data-only]) #ask-link,
+:root[data-linked] #alone,
+:root[data-linked="yes"] #carry,
+:root:not([data-app]) #carry,
+:root[data-app] #install-row {
+  display: none;
+}
+#btn-alone {
+  margin-top: 14px;
+}
+/* 두 안내를 겹쳐 둔다. 보고 있는 동안 연결되면 글만 바뀌고 아래의 요청 칸은 움직이지 않는다. */
+.link-tip {
+  display: grid;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.link-tip > * {
+  grid-area: 1 / 1;
+}
+.tip-todo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.link-tip:not(.done) .tip-done,
+.link-tip.done .tip-todo {
+  visibility: hidden;
+}
+.link-tip .btn {
+  flex: none;
+}
 :root[data-rows] #mine,
 #mine.on {
   display: block;
@@ -1529,6 +1562,71 @@ dialog::backdrop {
 }
 .dialog > form {
   padding: 24px;
+}
+/* 홈 화면에 추가하는 방법 */
+.guide {
+  padding: 20px 24px 24px;
+}
+.guide > * + * {
+  margin-top: 16px;
+}
+.guide-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.guide-top img {
+  border-radius: 10px;
+}
+.guide-top h2 {
+  flex: 1;
+  font-size: var(--t-lg);
+}
+.guide-top h2:focus {
+  outline: none;
+}
+.guide-top .sheet-close {
+  margin-right: -12px;
+}
+/* 두 방법을 겹쳐 둔다. 아이폰과 안드로이드를 바꿔 눌러도 창의 크기와 버튼 자리가 그대로다. */
+.how-stack {
+  display: grid;
+}
+.how {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.how.on {
+  visibility: visible;
+}
+.how-steps {
+  counter-reset: how;
+}
+.how-steps > li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 7px;
+  counter-increment: how;
+}
+.how-steps > li::before {
+  content: counter(how);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--t-sm);
+  font-weight: 700;
+}
+.sign {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  margin-inline: 3px 1px;
+  vertical-align: -0.2em;
 }
 .sheet {
   width: 100%;

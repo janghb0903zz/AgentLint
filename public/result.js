@@ -1,6 +1,6 @@
 // 확인 결과를 그리는 곳. 내 요청 화면·예시·공유 화면이 함께 쓴다. 순위는 서버가 계산한 decision을 그대로 따른다.
 import { copyButton, el, icon } from "./app.js";
-import { PURPOSES, REGIONS, checkLabel, checkSentence, findingText, inferDomain, josa, koCount, mapLinks, meterText, unknownLabel } from "./plain.js";
+import { checkLabel, checkSentence, findingNote, findingText, inferDomain, josa, koCount, mapLinks, meterText, unknownLabel } from "./plain.js";
 import { MAX_CANDIDATES, recheckPrompt } from "./prompts.js";
 
 const TONE = { PASS: "pass", WARN: "warn", UNVERIFIED: "unv" };
@@ -96,13 +96,6 @@ function group(title, items, options, tag = "ul") {
   return el("section", { class: "group" }, el("h2", {}, title), el(tag, { class: "cands" }, items.map((it) => candidate(it, options))));
 }
 
-/** 무엇을 기준으로 봤는지 한 줄로 */
-function basis(result) {
-  const { purpose, region } = result.input ?? {};
-  const seen = ["여러 AI의 추천", purpose ? `${josa(PURPOSES[purpose] ?? "목적", "과", "와")} 맞는지` : "", "최근 흐름", region ? `${REGIONS[region] ?? "동네"} 매장` : ""].filter(Boolean);
-  return `GenRank 기록에서 ${josa(seen.join(", "), "을", "를")} 확인했어요.`;
-}
-
 /**
  * @param result 확인 결과(checks·input·skipped)
  * @param decision 서버가 나눈 후보 묶음
@@ -127,18 +120,15 @@ export function renderResult(result, decision) {
       ),
     ];
   }
-  const picked = top.length + extra.length;
-  // 문제가 없어서가 아니라 기록이 적어서 통과한 경우가 있다. 확인된 것처럼 읽히지 않게 알린다.
-  const thin = top.length > 0 && top.every((it) => it.core_unverified);
   return [
     el(
       "div",
       { class: "finding" },
       el("h2", {}, findingText(decision)),
-      el("p", { class: "muted" }, thin ? (decision.unit === "개" ? "고른 것에서 문제는 보이지 않았지만 확인된 기록이 적어요. 사기 전에 비서에게 최신 정보를 물어보세요." : "고른 곳에서 문제는 보이지 않았지만 확인된 기록이 적어요. 가기 전에 비서에게 최신 정보를 물어보세요.") : picked ? basis(result) : "기록이 없거나 추천이 줄었다고 나쁜 후보는 아니에요. 아래 이유를 보고 비서에게 다시 물어보세요.")
+      el("p", { class: "muted" }, findingNote(result, decision))
     ),
     top.length > 0 && el("ol", { class: "cands" }, top.map((it, i) => candidate(it, { checks, ctx, rank: i + 1 }))),
-    group(`그 밖에 통과한 ${decision.unit === "개" ? "것" : "곳"}`, extra, { checks, ctx }),
+    group(`그 밖에 고른 ${decision.unit === "개" ? "것" : "곳"}`, extra, { checks, ctx }),
     group(`확인이 더 필요한 ${decision.unit === "개" ? "것" : "곳"}`, more, { checks, ctx, picked: false }),
     skipped.length > 0 &&
       el(

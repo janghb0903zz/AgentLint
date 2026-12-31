@@ -53,6 +53,10 @@
     <p class="lead">조건을 적으면 AI 비서가 후보를 찾고, 핀셋이 추천 기록과 하나씩 맞춰 봐요. 고를 만한 곳과 더 확인할 곳을 나눠 드려요.</p>
     <div class="note" id="ask-only"><p id="ask-only-text">보기 전용으로 열었어요. 이 기록에는 요청하거나 지울 수 없어요.</p><p><a class="link" href="/">내 기록으로 가기</a></p></div>
     <div id="ask-notice"></div>
+    <div class="note link-tip" id="ask-link">
+      <div class="tip-todo"><p>먼저 비서를 연결해 주세요. 요청을 스스로 가져가고 결과도 올려 줘요.</p><a class="btn" href="#/connect-agent">비서 연결하기</a></div>
+      <p class="tip-done">비서와 연결됐어요. 이제 요청하면 스스로 가져가요.</p>
+    </div>
     <form class="composer" id="ask-form" novalidate>
       <div class="composer-text">
         <label for="ask-prompt">원하는 조건</label>
@@ -150,6 +154,14 @@
     <h1 id="connect-title">AI 비서 연결</h1>
     <p class="lead">연결해 두면 비서가 새 요청을 스스로 가져가고 결과도 올려요. 처음에 한 번만 하면 돼요.</p>
     <div id="connect-notice"></div>
+    <details class="fold" id="carry"><summary>브라우저에서 이미 쓰고 있었나요?</summary>
+      <form class="stack-sm" id="carry-form" novalidate>
+        <p class="muted">홈 화면에 추가한 앱은 브라우저에서 쓰던 기록을 모를 수 있어요. 브라우저로 핀셋을 열어 '비서 연결'에서 전용 링크를 복사한 뒤 여기에 붙여 넣으면, 요청과 비서 연결이 그대로 이어져요.</p>
+        <div class="field"><label for="carry-link">전용 링크</label><input id="carry-link" type="url" name="link" autocomplete="off" aria-describedby="carry-error" placeholder="https://"></div>
+        <p class="field-msg err" id="carry-error" role="alert"></p>
+        <button class="btn" type="submit" id="carry-submit">이어서 쓰기</button>
+      </form>
+    </details>
   </div>
   <ol class="steps" id="connect-steps">
     <li>
@@ -181,10 +193,17 @@
     </li>
   </ol>
 
+  <section id="alone" aria-labelledby="alone-title">
+    <h2 id="alone-title">비서를 연결할 수 없나요?</h2>
+    <p class="muted">챗GPT처럼 스스로 확인하지 못하는 비서도 쓸 수 있어요. 요청할 때마다 문장을 복사해 보내고, 받은 답을 붙여 넣으면 돼요.</p>
+    <button type="button" class="btn" id="btn-alone">연결 없이 쓰기</button>
+  </section>
+
   <section id="manage" aria-labelledby="manage-title">
     <h2 id="manage-title">내 기록 관리</h2>
     <p class="muted small">요청과 결과는 이 브라우저에 연결된 내 기록에 저장돼요.</p>
     <ul class="rows">
+      <li class="setting" id="install-row"><div><h3>휴대폰 홈 화면에 추가하기</h3><p class="small muted">아이콘을 눌러 앱처럼 바로 열 수 있어요.</p></div><button type="button" class="btn" id="btn-install">방법 보기</button></li>
       <li class="setting"><div><h3>다른 기기에서 열기</h3><p class="small muted">이 링크가 있으면 누구나 내 요청을 보고 바꿀 수 있어요. 본인에게만 보내 주세요.</p></div><div id="owner-copy"></div></li>
       <li class="setting"><div><h3 id="revise-title">비서에게 한 번 더 확인 부탁하기</h3><p class="small muted" id="revise-sub">확인이 필요한 후보가 있으면 비서에게 한 번 더 조사해 달라고 해요.</p></div><label class="switch"><input type="checkbox" role="switch" id="toggle-revise" aria-labelledby="revise-title" aria-describedby="revise-sub" checked><span></span></label></li>
       <li class="setting"><div><h3>전용 링크 바꾸기</h3><p class="small muted">링크를 다른 사람이 알게 됐을 때 써요. 쓰던 링크로는 더 이상 바꿀 수 없게 되고, 비서도 다시 연결해야 해요.</p></div><button type="button" class="btn" id="btn-rotate-key">링크 바꾸기</button></li>

@@ -26,6 +26,11 @@ const ICONS = {
   out: ["M9 7h8v8", "M17 7L7.5 16.5"],
   close: ["M6.5 6.5l11 11", "M17.5 6.5l-11 11"],
   chevron: ["M9.5 6l6 6-6 6"],
+  share: ["M12 14.5V3.5", "M8 7l4-3.7L16 7", "M7.5 11H5v9.5h14V11h-2.5"],
+  more: ["M5 12h.1", "M12 12h.1", "M19 12h.1"],
+  kebab: ["M12 5v.1", "M12 12v.1", "M12 19v.1"],
+  menu: ["M4 7h16", "M4 12h16", "M4 17h16"],
+  page: ["M4 7h16", "M4 12h16", "M4 17h10"],
 };
 const SVG = "http://www.w3.org/2000/svg";
 export function icon(name, cls = "icon") {

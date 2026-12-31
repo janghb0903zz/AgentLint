@@ -22,6 +22,14 @@ const EXCLUDE_SHORT = {
   NOT_IN_DATA: "추천 기록 없음",
 };
 
+/**
+ * 고른 곳에서 뺄 만한 경고인지 본다. GenRank에는 동네 매장 기록이 드물어서, 그 기록이 없다는 이유만으로 빼면
+ * 지역이 들어간 요청은 고른 곳이 거의 남지 않는다. 빼지 않는 대신 '동네 매장은 확인 필요' 표시는 남긴다.
+ */
+export function blocksPick(check) {
+  return check.status === "WARN" && check.reason_code !== "NATIONAL_ONLY";
+}
+
 const AXIS_MINI_LABEL = {
   OBSERVATION_SCOPE: "여러 AI 추천",
   INTENT_EVIDENCE: "목적",
@@ -72,7 +80,7 @@ function evaluateCandidate(brand, checks, { agentReport = null, purpose = "" } =
   const coreUnverified = scopeCheck?.status === "UNVERIFIED" || unvChecks.length >= 2;
 
   const hasAgentProof = Boolean(agentReport && (agentReport.agent_report || agentReport.proof_url));
-  const excluded = brand.status === "WARN" || !brand.matched;
+  const excluded = !brand.matched || warnChecks.some(blocksPick);
 
   // 시각 별점(1~5): 4축 통과 정도 기반 (GenRank 원천 점수 아님!)
   let stars = 3;
@@ -107,6 +115,7 @@ function evaluateCandidate(brand, checks, { agentReport = null, purpose = "" } =
     const tags = passChecks.map((c) => PASS_SHORT[c.reason_code]).filter(Boolean).slice(0, 3);
     if (hasAgentProof && tags.length < 3) tags.push("비서가 최신 정보 확인");
     if (coreUnverified && tags.length < 3) tags.push("일부 기록 없음");
+    if (warnChecks.length) tags.push(EXCLUDE_SHORT.NATIONAL_ONLY);
     shortReason = tags.length ? tags.join(" · ") : "문제가 확인되지 않음";
   } else {
     const reasons = warnChecks

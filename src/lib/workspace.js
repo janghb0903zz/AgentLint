@@ -9,7 +9,7 @@ import { LIMITS, PURPOSES, REGIONS } from "./constants.js";
 import { InputError } from "./guard.js";
 import { runLint, toSharedSummary } from "./lint.js";
 import { plainTaskSuggestion } from "./plain.js";
-import { buildDecisionSummary } from "./ranking.js";
+import { blocksPick, buildDecisionSummary } from "./ranking.js";
 import { deleteResult, newId, saveResult } from "./store.js";
 
 const CODE_RE = /^[a-z]{8,20}$/;
@@ -1034,7 +1034,7 @@ export async function pollInbox(env, code, { agent_name = "내 AI 비서", auto_
 
 /**
  * 비서의 답을 받아 GenRank 기록으로 확인한다. 확인할 곳이 남으면 한 번만 다시 부탁한다.
- * auto_revise가 켜져 있고 검증에서 WARN이 나오면 최대 1회 자동 보완(needs_revision)으로 돌려보낸다.
+ * auto_revise가 켜져 있고 고른 곳에서 빠질 만한 경고가 나오면 최대 1회 자동 보완(needs_revision)으로 돌려보낸다.
  */
 export async function completeTask(
   env,
@@ -1113,7 +1113,7 @@ export async function completeTask(
 
       const autoReviseOn = ws.auto_revise === undefined ? true : Boolean(ws.auto_revise);
       const isManualEntry = safeAgent === MANUAL_AGENT;
-      if (autoReviseOn && !isManualEntry && finalLint.issue_count.warn > 0 && nextAttempt < 2) {
+      if (autoReviseOn && !isManualEntry && finalLint.checks.some(blocksPick) && nextAttempt < 2) {
         finalStatus = "needs_revision";
         nextAttempt += 1;
         revisionNote = verification.reask_prompt || "확인 필요 항목을 공식 정보와 최근 실제 후기로 한 번 더 교차 확인해 주세요.";
