@@ -254,6 +254,7 @@ function prefill({ prompt = "", purpose = "", region = "" }) {
   go("#/ask");
   $("#ask-prompt").focus();
 }
+for (const b of document.querySelectorAll("[data-start]")) b.addEventListener("click", () => prefill(EXAMPLES[b.dataset.start]));
 
 $("#ask-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -447,10 +448,11 @@ function renderSide(plan) {
   const done = plan.stage === "done";
   const shareUrl = plan.result?.report_url || `${location.origin}/lint/${plan.id}`;
   const when = relativeTimeKo(plan.updated_at);
-  renderInto($("#plan-side"), [plan.id, plan.request_prompt, purpose, region, done, when, shareUrl, canEdit()], () => [
+  const request = plan.request_prompt === fullTitle(plan) ? "" : plan.request_prompt; // 말풍선과 같은 글을 되풀이하지 않는다
+  renderInto($("#plan-side"), [plan.id, request, purpose, region, done, when, shareUrl, canEdit()], () => [
     el("h2", { class: "sr-only" }, "요청 정보"),
     facts([
-      ["요청", requestText(plan.request_prompt)],
+      ["요청", request && requestText(request)],
       ["목적", purpose],
       ["지역", region],
       [done ? "확인한 때" : "요청한 때", when],

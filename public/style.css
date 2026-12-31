@@ -1,9 +1,39 @@
-/* 핀셋 공용 스타일. 화면마다 색이나 크기를 따로 정하지 않고 아래 토큰만 쓴다. */
+/* 핀셋 공용 스타일: 대화형 카드. 내가 한 말은 오른쪽 파란 말풍선, 핀셋의 답은 왼쪽의 흰 카드다.
+   화면마다 색이나 크기를 따로 정하지 않고 아래 토큰만 쓴다. */
 
 /* ---- 글꼴 -------------------------------------------------------------------
-   Pretendard를 받는 동안 쓰는 맑은 고딕의 폭과 높이를 Pretendard에 맞춘다.
-   값은 크롬에서 두 글꼴의 글자 폭을 재서 얻었다. 한글, 띄어쓰기, 숫자·영문의 비율이 서로 달라 셋으로 나눈다.
-   글꼴이 바뀔 때 줄이 다시 나뉘지 않게 하려는 것이다. */
+   제목은 주아, 본문은 Pretendard. 글꼴을 받는 동안 쓰는 맑은 고딕의 폭과 높이를 각각에 맞춘다.
+   값은 크롬에서 두 글꼴의 글자 폭을 재서 얻었다. */
+@font-face {
+  font-family: "Jua Fallback";
+  font-weight: 400 900;
+  src: local("Malgun Gothic Bold");
+  size-adjust: 81.3%;
+  ascent-override: 98.3%;
+  descent-override: 24.6%;
+  line-gap-override: 0%;
+  unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7AF;
+}
+@font-face {
+  font-family: "Jua Fallback";
+  font-weight: 400 900;
+  src: local("Malgun Gothic Bold");
+  size-adjust: 85.3%;
+  ascent-override: 93.8%;
+  descent-override: 23.4%;
+  line-gap-override: 0%;
+  unicode-range: U+0020;
+}
+@font-face {
+  font-family: "Jua Fallback";
+  font-weight: 400 900;
+  src: local("Malgun Gothic Bold");
+  size-adjust: 99.5%;
+  ascent-override: 80.4%;
+  descent-override: 20.1%;
+  line-gap-override: 0%;
+  unicode-range: U+0021-10FF, U+1200-312F, U+3190-ABFF;
+}
 @font-face {
   font-family: "Pretendard Fallback";
   font-weight: 100 549;
@@ -74,70 +104,57 @@
 
 /* ---- 토큰 ---------------------------------------------------------------- */
 :root {
-  color-scheme: light dark;
-  --bg: #f6f7f6;
+  color-scheme: light;
+  --bg: #e3ebfb;
   --surface: #ffffff;
-  --surface-2: #eef1ef;
-  --ink: #16201c;
-  --ink-2: #35403b;
-  --muted: #55605b;
-  --line: #dde2df;
-  --line-strong: #7f8b85;
-  --accent: #0b6b50;
-  --accent-hover: #095843;
-  --accent-soft: #e3f1eb;
+  --surface-2: #eef3fd;
+  --ink: #10182f;
+  --ink-2: #333d57;
+  --muted: #525c76;
+  --line: #d5dff2;
+  --line-strong: #7583a4;
+  --accent: #1f4fd8;
+  --accent-hover: #1840b4;
+  --accent-soft: #dfe8fd;
   --on-accent: #ffffff;
-  --warn: #8a4b00;
-  --warn-soft: #fbf0df;
-  --danger: #b3261e;
-  --danger-soft: #fcebe9;
-  --shadow: 0 1px 2px rgb(22 32 28 / 0.06), 0 12px 32px rgb(22 32 28 / 0.16);
+  --warn: #9a4500;
+  --warn-soft: #ffe8d1;
+  --danger: #b4232d;
+  --danger-soft: #fde6e7;
+  --butter: #ffd54a;
+  --butter-soft: #fff0b8;
+  --butter-muted: #40475a;
+  --butter-accent: #163c9f;
+  --butter-warn: #733000;
+  --shadow: 0 2px 6px rgb(16 24 47 / 0.08), 0 18px 44px rgb(16 24 47 / 0.18);
 
   --font: "Pretendard Variable", Pretendard, "Pretendard Fallback", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --round: "Jua", "Jua Fallback", var(--font);
   --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", "Code Hangul", monospace;
   --t-xs: 0.8125rem;
   --t-sm: 0.875rem;
   --t-md: 1rem;
-  --t-lg: 1.125rem;
-  --t-xl: 1.375rem;
-  --t-2xl: clamp(1.625rem, 1.35rem + 1.2vw, 2.125rem);
+  --t-lg: 1.1875rem;
+  --t-xl: 1.5rem;
+  --t-2xl: clamp(1.875rem, 1.35rem + 2.2vw, 2.75rem);
+  --t-3xl: clamp(2.25rem, 1.5rem + 3.2vw, 3.75rem);
 
-  --r-sm: 10px;
-  --r-md: 14px;
+  --r-sm: 18px;
+  --r-md: 28px;
   --tap: 44px;
-  --top: 60px;
+  --top: 80px;
   --tabbar: 0px;
-  --edge: 20px;
+  --edge: 24px;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #121614;
-    --surface: #1a1f1c;
-    --surface-2: #232a26;
-    --ink: #e8ecea;
-    --ink-2: #c9d0cc;
-    --muted: #a3ada8;
-    --line: #2e3632;
-    --line-strong: #6f7c75;
-    --accent: #5cc9a2;
-    --accent-hover: #78d6b4;
-    --accent-soft: #17352b;
-    --on-accent: #06261b;
-    --warn: #f0b35a;
-    --warn-soft: #3a2a12;
-    --danger: #ff9e94;
-    --danger-soft: #42201d;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.5);
-  }
-}
 @media (max-width: 759px) {
   :root {
+    --r-md: 24px;
     --edge: 16px;
-    --top: 52px;
-    --tabbar: 58px;
+    --top: 56px;
+    --tabbar: 84px; /* 떠 있는 메뉴와 그 아래 여백 */
   }
 }
 
@@ -154,11 +171,12 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
-  scrollbar-gutter: stable;
+  overflow-y: scroll; /* 스크롤 막대 자리를 늘 두어 화면을 옮겨도 좌우로 밀리지 않는다 */
   scroll-padding-top: calc(var(--top) + 16px);
 }
 html:has(dialog[open]) {
   overflow: hidden;
+  scrollbar-gutter: stable;
 }
 body {
   margin: 0;
@@ -199,20 +217,20 @@ legend {
 h1,
 h2,
 h3 {
-  line-height: 1.35;
-  font-weight: 700;
+  font-family: var(--round);
+  line-height: 1.3;
+  font-weight: 400;
+  font-synthesis: none;
   text-wrap: balance;
 }
 h1 {
   font-size: var(--t-2xl);
-  letter-spacing: -0.02em;
 }
 h2 {
-  font-size: var(--t-lg);
-  letter-spacing: -0.01em;
+  font-size: var(--t-xl);
 }
 h3 {
-  font-size: var(--t-md);
+  font-size: var(--t-lg);
 }
 h1:focus {
   outline: none;
@@ -249,7 +267,7 @@ pre {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: 10px;
 }
 .sr-only {
   position: absolute;
@@ -294,7 +312,7 @@ h2 + .rows {
   margin-top: 10px;
 }
 .stack-lg > * + * {
-  margin-top: 48px;
+  margin-top: 28px;
 }
 
 /* ---- 틀: 머리말 · 메뉴 · 본문 · 꼬리말 ------------------------------------- */
@@ -327,22 +345,20 @@ h2 + .rows {
   top: 0;
   padding-top: env(safe-area-inset-top, 0px);
   background: var(--bg);
-  border-bottom: 1px solid var(--line);
 }
 .top-in {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: calc(var(--top) - 1px);
+  height: var(--top);
 }
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: var(--tap);
-  font-size: var(--t-lg);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-family: var(--round);
+  font-size: var(--t-xl);
   text-decoration: none;
 }
 .brand svg {
@@ -350,7 +366,10 @@ h2 + .rows {
 }
 .nav {
   display: flex;
-  gap: 4px;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 27px;
+  background: var(--surface);
 }
 .nav a {
   position: relative;
@@ -358,8 +377,8 @@ h2 + .rows {
   align-items: center;
   gap: 8px;
   min-height: var(--tap);
-  padding-inline: 14px;
-  border-radius: var(--r-sm);
+  padding-inline: 18px;
+  border-radius: 22px;
   color: var(--muted);
   font-size: 0.9375rem;
   font-weight: 600;
@@ -369,10 +388,10 @@ h2 + .rows {
 }
 /* 홈에서는 boot.js가 정한 data-view로도 지금 메뉴를 표시한다. home.js를 받기 전 첫 그림부터 맞는다. */
 .nav a:is([aria-current], [data-view="ask"] [data-nav="ask"], [data-view="plan"] [data-nav="ask"], [data-view="explore"] [data-nav="explore"], [data-view="connect"] [data-nav="connect"]) {
-  color: var(--ink);
-  background: var(--surface-2);
+  color: var(--on-accent);
+  background: var(--accent);
 }
-.nav a:active {
+.nav a:not([aria-current]):active {
   background: var(--surface-2);
 }
 .nav svg {
@@ -397,34 +416,33 @@ h2 + .rows {
   .nav {
     position: fixed;
     z-index: 10;
-    inset: auto 0 0;
-    gap: 0;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: var(--surface);
-    border-top: 1px solid var(--line);
+    inset: auto 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: 6px;
+    border-radius: 34px;
+    box-shadow: var(--shadow);
   }
   .nav a {
     flex: 1;
     flex-direction: column;
     justify-content: center;
     gap: 2px;
-    height: calc(var(--tabbar) - 1px);
+    height: 54px;
     padding: 0;
-    border-radius: 0;
+    border-radius: 28px;
     font-size: var(--t-xs);
     line-height: 1.3;
   }
   .nav a:is([aria-current], [data-view="ask"] [data-nav="ask"], [data-view="plan"] [data-nav="ask"], [data-view="explore"] [data-nav="explore"], [data-view="connect"] [data-nav="connect"]) {
-    color: var(--accent);
-    background: none;
+    color: var(--on-accent);
+    background: var(--accent);
   }
   .nav svg {
     display: block;
   }
   .nav .dot {
     position: absolute;
-    top: 8px;
-    left: calc(50% + 12px);
+    top: 7px;
+    left: calc(50% + 13px);
     background: var(--surface);
   }
   body {
@@ -436,15 +454,15 @@ body.bare {
 }
 main {
   min-height: calc(100svh - var(--top)); /* 꼬리말이 첫 화면 아래에서 시작해, 내용이 늦게 와도 보이는 곳에서 밀리지 않는다 */
-  padding-block: 40px 72px;
+  padding-block: 32px 72px;
 }
 body.bare main {
   min-height: 0;
   padding-block: 0;
 }
 .foot {
-  border-top: 1px solid var(--line);
   padding-block: 28px;
+  text-align: center;
   color: var(--muted);
   font-size: var(--t-sm);
 }
@@ -456,6 +474,9 @@ body.bare main {
   flex-wrap: wrap;
   align-items: center;
   column-gap: 20px;
+}
+.foot .links {
+  justify-content: center;
 }
 .link {
   display: inline-flex;
@@ -477,23 +498,48 @@ p > a:not([class]) {
   font-weight: 600;
   text-underline-offset: 3px;
 }
-.split {
-  display: grid;
-  gap: 56px;
+/* 말풍선과 카드가 위에서 아래로 이어진다 */
+.talk {
+  max-width: calc(800px + var(--edge) * 2);
 }
-.split > * {
-  min-width: 0;
-}
-@media (min-width: 960px) {
-  .split {
-    grid-template-columns: minmax(0, 1fr) 372px;
-    gap: 72px;
-  }
+.shell.narrow {
+  max-width: calc(800px + var(--edge) * 2);
 }
 @media (max-width: 759px) {
   main {
-    padding-block: 28px 56px;
+    padding-block: 16px 40px;
   }
+}
+.sheet-card,
+.dev > section,
+#connect-steps > li,
+#alone,
+#manage,
+#dev-advanced {
+  padding: 32px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+@media (max-width: 759px) {
+  .sheet-card,
+  .dev > section,
+  #connect-steps > li,
+  #alone,
+  #manage,
+  #dev-advanced {
+    padding: 22px 18px;
+  }
+}
+/* 내가 한 말 */
+.example .ask,
+#plan-title {
+  width: fit-content;
+  max-width: min(86%, 560px);
+  margin-left: auto;
+  padding: 16px 22px;
+  border-radius: var(--r-md) var(--r-md) 6px var(--r-md);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* 어느 화면을 열지는 boot.js가 첫 그림 전에 정한다. */
@@ -515,11 +561,11 @@ p > a:not([class]) {
   justify-content: center;
   gap: 8px;
   min-height: var(--tap);
-  padding: 8px 18px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
+  padding: 8px 20px;
+  border: 1.5px solid var(--accent);
+  border-radius: 24px;
   background: var(--surface);
-  color: var(--ink);
+  color: var(--accent);
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.4;
@@ -546,7 +592,7 @@ p > a:not([class]) {
   color: var(--danger);
 }
 .btn.quiet {
-  padding-inline: 12px;
+  padding-inline: 14px;
   border-color: transparent;
   background: none;
   color: var(--accent);
@@ -586,7 +632,7 @@ p > a:not([class]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .actions.end {
   justify-content: flex-end;
@@ -609,7 +655,7 @@ legend {
   width: 100%;
   min-height: 48px;
   padding: 10px 14px;
-  border: 1px solid var(--line-strong);
+  border: 1.5px solid var(--line-strong);
   border-radius: var(--r-sm);
   background-color: var(--surface);
   font-size: var(--t-md);
@@ -623,7 +669,7 @@ legend {
   appearance: none;
   padding-right: 38px;
   text-overflow: ellipsis;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237f8b85' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%231f4fd8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
   background-position: right 12px center;
   background-repeat: no-repeat;
 }
@@ -666,25 +712,25 @@ legend {
 }
 
 .composer {
-  border: 1px solid var(--line-strong);
+  border: 0;
   border-radius: var(--r-md);
   background: var(--surface);
 }
 .composer:has(textarea:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 3px solid var(--accent);
+  outline-offset: 0;
 }
 .composer > * {
-  padding-inline: 18px;
+  padding-inline: 24px;
 }
 .composer-text {
   display: grid;
   gap: 4px;
-  padding-top: 16px;
+  padding-top: 22px;
 }
 .composer textarea {
   width: 100%;
-  min-height: 112px;
+  min-height: 84px;
   padding: 0;
   border: 0;
   outline: none;
@@ -703,22 +749,21 @@ legend {
   padding-bottom: 12px;
 }
 .composer-opts {
-  padding-block: 16px;
-  border-top: 1px solid var(--line);
+  padding-block: 0 20px;
 }
 .composer-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: 16px;
-  padding-bottom: 18px;
+  padding-bottom: 24px;
 }
 .composer-foot .field {
   flex: 1 1 200px;
 }
 .composer-foot .btn {
   flex: 0 0 auto;
-  min-width: 148px;
+  min-width: 160px;
   min-height: 48px;
   font-size: var(--t-md);
 }
@@ -751,9 +796,9 @@ legend {
   align-items: center;
   min-height: var(--tap);
   padding-inline: 16px;
-  border: 1px solid var(--line-strong);
+  border: 1.5px solid transparent;
   border-radius: 22px;
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--ink-2);
   font-size: 0.9375rem;
   font-weight: 500;
@@ -765,14 +810,23 @@ legend {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 700;
 }
 .choice input:focus-visible + span {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .choice input:active + span {
-  background: var(--surface-2);
+  background: var(--accent-soft);
+}
+
+@media (max-width: 479px) {
+  .composer .choices {
+    gap: 6px;
+  }
+  .composer .choice span {
+    padding-inline: 12px;
+  }
 }
 
 /* 켜고 끄기 */
@@ -845,6 +899,7 @@ legend {
   margin-inline: -8px;
   padding: 12px 8px;
   border: 0;
+  border-radius: 14px;
   background: none;
   text-align: left;
   text-decoration: none;
@@ -889,8 +944,7 @@ legend {
   }
 }
 .panel {
-  padding: 24px;
-  border: 1px solid var(--line);
+  padding: 28px;
   border-radius: var(--r-md);
   background: var(--surface);
 }
@@ -900,7 +954,7 @@ legend {
   }
 }
 .note {
-  padding: 14px 16px;
+  padding: 14px 18px;
   border-radius: var(--r-sm);
   background: var(--surface-2);
   font-size: 0.9375rem;
@@ -951,9 +1005,8 @@ legend {
 }
 .quote-box {
   padding: 14px 16px;
-  border: 1px solid var(--line);
   border-radius: var(--r-sm);
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--ink-2);
   font-family: inherit;
   font-size: var(--t-sm);
@@ -963,7 +1016,7 @@ legend {
 .tag {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: 10px;
   background: var(--surface-2);
   color: var(--ink-2);
   font-size: var(--t-xs);
@@ -986,7 +1039,6 @@ legend {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
-  margin-top: -14px;
   color: var(--muted);
   font-size: var(--t-sm);
   font-weight: 600;
@@ -1025,118 +1077,120 @@ legend {
 }
 .steps > li {
   position: relative;
-  padding: 0 0 36px 48px;
   counter-increment: step;
 }
-.steps > li::before {
-  content: counter(step);
-  position: absolute;
-  top: -2px;
-  left: 0;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 0.9375rem;
-  font-weight: 700;
-}
-.steps > li:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  top: 38px;
-  bottom: 8px;
-  left: 15px;
-  width: 1px;
-  background: var(--line);
-}
-.steps > li:last-child {
-  padding-bottom: 0;
+.steps > li + li {
+  margin-top: 12px;
 }
 .steps > li > * + * {
-  margin-top: 10px;
+  margin-top: 12px;
 }
-.steps h2,
-.steps h3 {
+.steps .choices {
+  margin-top: 16px;
+}
+.steps :is(h2, h3) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--t-xl);
+}
+/* 순서 숫자는 제목 앞의 동그라미에 넣는다 */
+.steps :is(h2, h3)::before {
+  content: counter(step);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: var(--t-lg);
+  line-height: 1;
+}
+#plan-wait .steps > li {
+  padding: 24px 28px;
+  border-radius: var(--r-md);
+  background: var(--surface);
 }
 @media (max-width: 479px) {
-  .steps > li {
-    padding-left: 42px;
+  #plan-wait .steps > li {
+    padding: 20px 18px;
   }
-  .steps > li::before {
-    width: 28px;
-    height: 28px;
-    font-size: var(--t-sm);
-  }
-  .steps > li:not(:last-child)::after {
-    top: 34px;
-    left: 13px;
+  .steps :is(h2, h3) {
+    font-size: 1.3125rem;
   }
 }
 
-/* ---- 후보와 확인 결과 ------------------------------------------------------- */
+/* ---- 후보 카드 -------------------------------------------------------------- */
 .finding h2 {
-  font-size: var(--t-xl);
-  letter-spacing: -0.02em;
+  font-size: var(--t-2xl);
 }
 .finding .muted {
-  margin-top: 4px;
-  font-size: 0.9375rem;
+  max-width: 46em;
+  margin-top: 6px;
 }
 .group {
   margin-top: 40px;
 }
 .group > h2 {
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 .finding + .cands {
-  margin-top: 20px;
+  margin-top: 24px;
+}
+.cands {
+  display: grid;
+  gap: 14px;
 }
 .cand {
+  position: relative;
   display: flex;
-  gap: 16px;
-  padding-block: 22px 12px;
-  border-top: 1px solid var(--line);
+  padding: 26px 24px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface);
 }
-.cand:last-child {
-  border-bottom: 1px solid var(--line);
+/* 가장 먼저 볼 곳 하나만 노란 카드로 */
+.cand.first {
+  --surface: var(--butter);
+  --surface-2: var(--butter-soft);
+  --muted: var(--butter-muted);
+  --accent: var(--butter-accent);
+  --accent-hover: var(--butter-accent);
+  --accent-soft: var(--butter-soft);
+  --warn: var(--butter-warn);
+  --warn-soft: var(--butter-soft);
 }
-.rank {
-  flex: none;
-  width: 28px;
+.cand > .rank {
+  position: absolute;
+  top: 24px;
+  right: 22px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--accent-soft);
   color: var(--accent);
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
+  font-family: var(--round);
+  font-size: var(--t-lg);
+  line-height: 1;
 }
 .cand-body {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 12px;
   min-width: 0;
 }
-.cand-body > * + * {
-  margin-top: 8px;
-}
 .cand-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
+  padding-right: 48px;
+}
+.cand-head > .muted {
+  display: block;
 }
 .cand h3 {
-  font-size: var(--t-lg);
-  letter-spacing: -0.01em;
-}
-.cand.first h3 {
-  font-size: 1.5rem;
-  letter-spacing: -0.02em;
-}
-.cand.first .rank {
-  font-size: 2rem;
-  line-height: 1.05;
+  font-size: 1.75rem;
 }
 .meter {
   display: flex;
@@ -1147,76 +1201,77 @@ legend {
 }
 .meter-bar {
   display: inline-flex;
-  gap: 3px;
+  gap: 4px;
 }
 .meter-bar i {
-  width: 18px;
-  height: 8px;
-  border: 1.5px solid var(--line-strong);
-  border-radius: 3px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
 }
-.meter-bar .pass {
+.cand.first .meter-bar i {
+  border-color: var(--butter-muted);
+}
+.meter-bar .pass,
+.cand.first .meter-bar .pass {
   border-color: var(--accent);
   background: var(--accent);
 }
-.meter-bar .warn {
-  border-color: var(--warn);
-}
 .checks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  color: var(--ink-2);
-  font-size: var(--t-sm);
+  display: grid;
+  gap: 8px;
 }
 .checks li,
 .reasons li {
   display: flex;
-  gap: 5px;
+  gap: 10px;
 }
 .mark {
-  width: 16px;
-  height: 16px;
-  margin-top: 0.22em;
+  width: 24px;
+  height: 24px;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--surface-2);
   color: var(--muted);
 }
 .pass > .mark {
+  background: var(--accent-soft);
   color: var(--accent);
 }
 .warn > .mark {
+  background: var(--warn-soft);
   color: var(--warn);
 }
 .reasons {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   font-size: 0.9375rem;
-}
-.reasons li {
-  gap: 9px;
 }
 .facts {
   font-size: 0.9375rem;
 }
-/* 접힌 줄의 오른쪽 끝에 버튼을 겹쳐 둔다. 펼쳐도 누른 글자가 움직이지 않는다. */
+/* 버튼은 카드의 맨 아래에 맞춘다. 카드끼리 견줄 때 같은 자리에 있다. */
 .cand-foot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+  margin-top: auto;
 }
-.cand-foot .fold {
-  grid-area: 1 / 1 / 2 / 3;
-}
-.cand-foot .fold > :not(summary) {
-  padding-block: 4px 12px;
+.cand-foot .fold[open] {
+  flex-basis: 100%;
 }
 .cand-foot .btn {
-  grid-area: 1 / 2;
-  align-self: start;
-  margin-right: -12px;
+  margin-inline: -14px;
+}
+.cand-foot .fold > :not(summary) {
+  padding-block: 4px 8px;
 }
 .state {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--muted);
   font-size: var(--t-sm);
   font-weight: 600;
@@ -1229,34 +1284,106 @@ legend {
   color: var(--warn);
 }
 .state .mark {
-  margin-top: 0;
-  color: inherit;
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+}
+@media (min-width: 760px) {
+  .cands {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  ol.cands .cand.first:nth-last-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 1000px) {
+  ol.cands {
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  }
+  ol.cands .cand.first:nth-last-child(odd) {
+    grid-column: auto;
+  }
+}
+/* 휴대폰: 옆으로 넘겨 보는 카드. 다음 카드의 끝이 보여 더 있다는 것을 알 수 있다. */
+@media (max-width: 759px) {
+  .thread ol.cands:has(> :nth-child(2)) {
+    grid-auto-flow: column;
+    grid-auto-columns: min(86%, 340px);
+    gap: 10px;
+    margin-inline: calc(var(--edge) * -1);
+    padding-inline: var(--edge);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--edge);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .thread ol.cands > .cand {
+    scroll-snap-align: start;
+  }
+  .cand {
+    padding: 22px 18px 10px;
+  }
+  .cand > .rank {
+    top: 20px;
+    right: 18px;
+  }
 }
 
 /* ---- 요청 화면 -------------------------------------------------------------- */
 /* 열쇠 없이 연 기록은 볼 수만 있다. boot.js가 첫 그림 전에 표시한다. */
-:root[data-only] :is(#ask-form, #ask-next),
+:root[data-only] :is(#ask-form, #ask-next, .ideas),
 :root:not([data-only]) #ask-only {
   display: none;
 }
-#view-ask .lead {
-  margin-bottom: 24px;
+#view-ask h1 {
+  font-size: var(--t-3xl);
 }
-#view-ask .composer + p {
+#view-ask :is(h1, h1 + .lead),
+#ask-next {
+  max-width: none;
+  text-align: center;
+}
+#view-ask .lead {
+  margin-bottom: 28px;
+}
+#ask-next {
   margin-top: 14px;
 }
-#mine {
-  margin-bottom: 40px;
+.ideas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
 }
-#mine-list > .btn {
-  margin: 4px 0 0 -12px;
+.idea {
+  min-height: var(--tap);
+  padding: 8px 18px;
+  border: 1.5px solid var(--accent);
+  border-radius: 22px 22px 6px 22px;
+  background: none;
+  color: var(--accent);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
 }
-.side h2 {
-  margin-bottom: 12px;
+.idea:active {
+  background: var(--accent-soft);
 }
 /* 내 요청이 몇 개인지는 첫 그림 전에 안다. 그만큼 자리를 잡아 두어 아래 내용이 밀리지 않게 한다. */
 #mine {
   display: none;
+  margin-top: 40px;
+  padding: 24px 24px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+#mine .rows > li:last-child {
+  border-bottom: 0;
+}
+#mine-list {
+  margin-top: 10px;
 }
 /* 비서 연결 안내: 연결했거나(yes) 연결 없이 쓰기로 했으면(alone) 보이지 않는다. 첫 그림 전에 boot.js가 정한다. */
 :root:is([data-linked], [data-only]) #ask-link,
@@ -1273,7 +1400,11 @@ legend {
 .link-tip {
   display: grid;
   align-items: center;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+  padding: 10px 14px 10px 24px;
+  border-radius: var(--r-md);
+  background: var(--butter);
+  font-weight: 600;
 }
 .link-tip > * {
   grid-area: 1 / 1;
@@ -1290,6 +1421,11 @@ legend {
 }
 .link-tip .btn {
   flex: none;
+}
+.link-tip .btn {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
 }
 :root[data-rows] #mine,
 #mine.on {
@@ -1318,64 +1454,100 @@ legend {
   color: var(--muted);
   font-weight: 400;
 }
-.example h2 {
-  margin-bottom: 0;
+/* 휴대폰의 첫 화면에 요청하기 버튼까지 들어오게 줄인다 */
+@media (max-width: 479px) {
+  .legend-note {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  #view-ask .lead {
+    margin-bottom: 18px;
+  }
+  .composer-text {
+    padding-top: 18px;
+  }
+  .composer textarea {
+    min-height: 60px;
+  }
+  .composer .composer-status {
+    min-height: 24px;
+    padding-bottom: 0;
+  }
+  .composer .composer-opts {
+    padding-bottom: 14px;
+  }
+  .composer .composer-foot {
+    gap: 12px;
+    padding-bottom: 18px;
+  }
+}
+
+/* 예시: 짧은 대화 한 토막 */
+.example {
+  margin-top: 64px;
+}
+.example > h2,
+.example > h2 + p {
+  text-align: center;
 }
 .example .ask {
-  margin-top: 16px;
-  color: var(--ink-2);
+  margin-top: 24px;
+  font-weight: 600;
 }
 .example .result {
-  margin-top: 2px;
-  font-size: var(--t-lg);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  margin-top: 20px;
+  font-family: var(--round);
+  font-size: var(--t-xl);
 }
 .example .cands {
-  margin-top: 14px;
-}
-.example .cand {
-  gap: 12px;
-  padding-block: 14px;
-}
-.example .cand h3 {
-  font-size: var(--t-md);
-}
-.example .cand-body > * + * {
-  margin-top: 4px;
-}
-.example .cands {
+  margin-top: 12px;
   counter-reset: rank;
 }
+.example .cand {
+  padding: 22px 22px 20px;
+}
+.example .cand:first-child {
+  background: var(--butter);
+}
+.example .cand h3 {
+  font-size: var(--t-xl);
+}
 .example .rank {
-  width: 20px;
-  font-size: var(--t-lg);
+  top: 18px;
+  right: 18px;
+}
+.example .cand:first-child .rank {
+  background: var(--butter-soft);
+  color: var(--butter-accent);
 }
 .example .rank::before {
   counter-increment: rank;
   content: counter(rank);
 }
-.example .meter {
-  font-size: var(--t-sm);
-}
 .example > h3 {
-  margin-top: 18px;
-  font-size: var(--t-sm);
+  margin-top: 20px;
 }
 .why {
-  margin-block: 6px 10px;
-  font-size: var(--t-sm);
+  margin-block: 6px 6px;
 }
 .why li {
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding-block: 4px;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding-block: 3px;
 }
 
-/* ---- 결과 화면 -------------------------------------------------------------- */
+/* ---- 요청 하나: 대화 --------------------------------------------------------- */
 #plan-title {
-  margin-bottom: 24px;
+  padding-block: 18px 14px; /* 주아는 글자가 줄의 위쪽에 앉는다 */
+  margin-block: 4px 28px;
+  font-size: var(--t-lg);
+  line-height: 1.45;
+}
+#share-title {
+  margin-bottom: 20px;
+  color: var(--muted);
+  font-size: var(--t-lg);
 }
 #wait-fold {
   margin-top: 20px;
@@ -1390,9 +1562,8 @@ legend {
 #plan-wait:not([data-mode="send"]) #wait-tip {
   display: none;
 }
-#plan-wait h2 {
-  font-size: var(--t-xl);
-  letter-spacing: -0.02em;
+#wait-title {
+  font-size: var(--t-2xl);
 }
 #plan-wait[data-mode="retry"] .steps > li:not(:last-child),
 #plan-wait[data-mode="retry"] .wait-head {
@@ -1410,17 +1581,14 @@ legend {
   white-space: normal;
 }
 #test-status .mark {
-  margin-top: 3px;
+  margin-top: 0;
 }
 @media (min-width: 430px) {
   #test-status {
     min-height: 77px;
   }
 }
-#plan-wait[data-mode="retry"] .steps > li {
-  padding-left: 0;
-}
-#plan-wait[data-mode="retry"] .steps > li::before {
+#plan-wait[data-mode="retry"] .steps h3::before {
   display: none;
 }
 /* 불러오는 중 표시와 결과를 서로 다른 것으로 다룬다. 제목이 두 줄이 되어도 결과가 밀린 것으로 보이지 않는다. */
@@ -1438,44 +1606,59 @@ legend {
 #share-result > * + .note {
   margin-top: 28px;
 }
-#share-title {
-  margin-bottom: 24px;
-}
-#share-result > .finding + .actions,
-#share-side .actions {
+#share-result > .finding + .actions {
   margin-top: 24px;
 }
 #plan-result > .fold {
   margin-top: 28px;
 }
-@media (min-width: 960px) {
-  #plan-side {
-    padding-top: 30px;
-  }
-  #share-side {
-    padding-top: 8px;
-  }
+/* 이어서 할 일. 대화의 끝에 붙는다. */
+#plan-side:not(:empty),
+#share-side:not(:empty) {
+  margin-top: 32px;
+  padding: 22px 28px;
+  border-radius: var(--r-md);
+  background: var(--surface);
 }
-#plan-side .actions {
-  margin-top: 24px;
+.thread .facts-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 36px;
+}
+#plan-side .actions,
+#share-side .actions {
+  margin-top: 18px;
 }
 #plan-side .actions + p {
   margin-top: 10px;
 }
 #plan-side .danger {
-  margin: 8px 0 0 -12px;
+  margin: 4px 0 0 -14px;
+}
+@media (max-width: 479px) {
+  #plan-side:not(:empty),
+  #share-side:not(:empty) {
+    padding: 20px 18px;
+  }
 }
 
 /* 긴 요청은 앞부분만 보인다. 펼치면 전체 글이 그 자리를 대신한다. */
 .excerpt:has(+ [open]) {
   display: none;
 }
+#plan-result > .note,
+#share-result > .note {
+  background: var(--surface);
+}
 
 /* ---- 브랜드 찾기 ------------------------------------------------------------ */
 .filters {
   display: grid;
   gap: 12px;
-  margin-top: 24px;
+  margin-top: 20px;
+  padding: 22px 24px 24px;
+  border-radius: var(--r-md);
+  background: var(--surface);
 }
 @media (min-width: 640px) {
   .filters {
@@ -1492,7 +1675,7 @@ legend {
 }
 .explore {
   display: grid;
-  gap: 40px;
+  gap: 24px;
   margin-top: 20px;
 }
 #explore-status {
@@ -1501,20 +1684,23 @@ legend {
 }
 #explore-list {
   min-height: 584px;
+  display: grid;
+  align-content: start;
+  gap: 10px;
 }
 #explore-more {
   width: 100%;
   margin-top: 16px;
 }
 .detail h2 {
-  font-size: var(--t-xl);
+  font-size: 2rem;
 }
 #brand-detail {
   display: none;
 }
 @media (min-width: 900px) {
   .explore {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 360px;
     align-items: start;
   }
   #brand-detail {
@@ -1525,9 +1711,64 @@ legend {
   }
   #brand-detail.empty {
     min-height: 0;
-    border-style: dashed;
-    background: none;
   }
+}
+/* 브랜드 하나가 카드 하나 */
+#explore-list > li {
+  border: 0;
+}
+#explore-list .row-link {
+  align-content: space-between;
+  width: 100%;
+  min-height: 72px;
+  margin: 0;
+  padding: 14px 20px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+#explore-list .row-link strong {
+  font-family: var(--round);
+  font-size: var(--t-lg);
+  font-weight: 400;
+}
+#explore-list .row-link[aria-current="true"] {
+  background: var(--butter);
+}
+#explore-list .row-link[aria-current="true"] :is(.sub, .state) {
+  color: var(--ink);
+}
+@media (min-width: 1100px) {
+  #explore-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #explore-list > .plain {
+    grid-column: 1 / -1;
+  }
+  #explore-list .row-link {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    min-height: 116px;
+  }
+  #explore-list .skeleton.row {
+    height: 116px;
+  }
+}
+
+/* ---- 비서 연결 -------------------------------------------------------------- */
+#view-connect .shell > * + * {
+  margin-top: 12px;
+}
+#view-connect .shell > :first-child {
+  margin-bottom: 24px;
+}
+#connect-notice:not(:empty) {
+  margin-top: 16px;
+}
+#view-connect #test-status {
+  background: var(--butter-soft);
+}
+#manage .rows > li:last-child {
+  border-bottom: 0;
 }
 
 /* ---- 떠 있는 것: 확인 창 · 하단 시트 · 알림 · 연결 끊김 ----------------------- */
@@ -1539,7 +1780,7 @@ dialog {
   box-shadow: var(--shadow);
 }
 dialog::backdrop {
-  background: rgb(10 16 13 / 0.5);
+  background: rgb(16 24 47 / 0.5);
 }
 .dialog {
   width: min(440px, calc(100vw - 32px));
@@ -1616,8 +1857,8 @@ dialog::backdrop {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: var(--t-sm);
   font-weight: 700;
 }
@@ -1633,7 +1874,7 @@ dialog::backdrop {
   max-width: 640px;
   max-height: 86dvh;
   margin: auto auto 0;
-  border-radius: 20px 20px 0 0;
+  border-radius: 28px 28px 0 0;
   overscroll-behavior: contain;
   transform: translateY(100%);
   transition: transform 320ms var(--ease-drawer);
@@ -1709,15 +1950,15 @@ dialog::backdrop {
 }
 .toast {
   position: fixed;
-  inset: auto auto calc(var(--tabbar) + 16px + env(safe-area-inset-bottom, 0px)) 50%;
+  inset: auto auto calc(var(--tabbar) + 8px + env(safe-area-inset-bottom, 0px)) 50%;
   align-items: center;
   gap: 4px;
   width: max-content;
   max-width: min(480px, calc(100vw - 32px));
   margin: 0;
-  padding: 4px 18px;
+  padding: 4px 22px;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: 26px;
   background: var(--ink);
   color: var(--bg);
   font-size: 0.9375rem;
@@ -1776,7 +2017,7 @@ body.bare .offline {
 
 /* ---- 개발자 안내 ------------------------------------------------------------ */
 .dev section + section {
-  margin-top: 56px;
+  margin-top: 14px;
 }
 .dev section > * + * {
   margin-top: 16px;
@@ -1914,7 +2155,7 @@ body.bare .offline {
   margin-top: 12px;
 }
 .prose > h2 {
-  margin-top: 40px;
+  margin-top: 32px;
 }
 .prose > .rows {
   margin-top: 28px;
@@ -1925,8 +2166,8 @@ body.bare .offline {
 .prose blockquote {
   padding: 16px 18px;
   border-radius: var(--r-sm);
-  background: var(--surface-2);
-  color: var(--ink-2);
+  background: var(--accent-soft);
+  color: var(--ink);
   white-space: pre-line;
 }
 /* 제목 링크를 줄 전체로 넓혀 어디를 눌러도 열리게 한다. */
@@ -1960,11 +2201,16 @@ body.bare .offline {
   gap: 4px;
   padding-block: 16px;
 }
+.prose > h2,
+.case h2 {
+  font-size: var(--t-lg);
+}
 
 /* ---- 마우스가 있을 때만 · 움직임 줄이기 ---------------------------------------- */
 @media (hover: hover) and (pointer: fine) {
-  .btn:hover {
-    background: var(--surface-2);
+  .btn:hover,
+  .idea:hover {
+    background: var(--accent-soft);
   }
   .btn.primary:hover {
     background: var(--accent-hover);
@@ -1972,7 +2218,10 @@ body.bare .offline {
   .btn.danger:hover {
     background: var(--danger-soft);
   }
-  .nav a:hover,
+  .link-tip .btn:hover {
+    background: var(--ink-2);
+  }
+  .nav a:not([aria-current]):hover,
   .back:hover {
     color: var(--ink);
   }
@@ -1982,7 +2231,7 @@ body.bare .offline {
   }
   .choice input:not(:checked):hover + span,
   .sheet-close:hover {
-    background: var(--surface-2);
+    background: var(--accent-soft);
   }
   .link:hover,
   .fold > summary:hover {
