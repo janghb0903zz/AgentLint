@@ -1,4 +1,4 @@
-import { $, el, loadHealth } from "/app.js";
+import { $, el, loadHealth } from "/app.js?v=v5";
 
 loadHealth();
 // 설정 복사·연결 확인은 홈의 연동 시트(/#setup)에서 한다. 이 페이지는 요청/응답 확인용이다.

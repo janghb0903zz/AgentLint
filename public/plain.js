@@ -71,10 +71,18 @@ export const PLAIN_PLAN_STATUS = {
 
 export const PLAIN_TASK_STATUS = {
   pending: { label: "부탁 대기 중", tone: "warn" },
-  in_progress: { label: "AI가 확인 중", tone: "info" },
-  done: { label: "확인 끝남", tone: "pass" },
+  in_progress: { label: "AI가 알아보는 중", tone: "info" },
+  needs_revision: { label: "자동 보완 요청 중", tone: "warn" },
+  done: { label: "검증 완료", tone: "pass" },
   dismissed: { label: "건너뜀", tone: "unv" },
 };
+
+export function plainVerificationBadge(v) {
+  if (!v || !v.next_action) return null;
+  if (v.next_action === "PROCEED") return { label: "자동 검증 · 안심", tone: "pass" };
+  if (v.next_action === "REVISE") return { label: "자동 검증 · 일부 확인 필요", tone: "warn" };
+  return { label: "자동 검증 · 직접 확인", tone: "unv" };
+}
 
 export function inferDomain(brand, purpose = "") {
   if (brand?.domain) return brand.domain;

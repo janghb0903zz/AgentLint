@@ -14,21 +14,27 @@
 <meta property="og:image" content="__ORIGIN__/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="/style.css?v=v5">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"다른 목적의 근거로 내 목적을 채우는 패턴","description":"가성비 맛집으로 자주 언급되는 곳을 기념일 데이트 코스에 넣는 것처럼, 목적과 다른 맥락의 근거로 추천하는 경우입니다.","inLanguage":"ko","url":"__ORIGIN__/cases/intent-mismatch","image":"__ORIGIN__/og.png","publisher":{"@type":"Organization","name":"AgentLint"},"isBasedOn":"https://www.genrank.com","about":"목적 근거"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AgentLint","item":"__ORIGIN__/"},{"@type":"ListItem","position":2,"name":"패턴 도감","item":"__ORIGIN__/cases"},{"@type":"ListItem","position":3,"name":"다른 목적의 근거로 내 목적을 채우는 패턴","item":"__ORIGIN__/cases/intent-mismatch"}]}]}</script>
-<script type="module" src="/cases.js"></script>
+<script type="module" src="/cases.js?v=v5"></script>
 </head>
 <body>
-<header class="topbar"><div class="wrap">
-  <a class="brand" href="/">AgentLint</a>
-  <nav class="nav" aria-label="주 메뉴"><a href="/">연동</a><a href="/#try">체험</a><a href="/cases" aria-current="page">패턴 도감</a><a href="/connect">개발자</a></nav>
+<header class="topbar"><div class="wrap topbar-inner">
+  <a class="brand" href="/">
+    <span class="brand-mark" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+    </span>
+    <span class="brand-name-text">계획 수첩</span>
+  </a>
+  <nav class="nav" aria-label="주 메뉴"><a href="/#/start">시작하기</a><a href="/#/board">내 계획 수첩</a><a href="/cases" aria-current="page">알아두면 좋은 사례</a><a href="/connect">개발자 안내</a></nav>
 </div></header>
-<main><div class="wrap">
-  <p class="crumbs"><a href="/cases">패턴 도감</a> / 목적 근거</p>
-  <p class="eyebrow">INTENT_EVIDENCE</p>
+<main class="workspace-stage"><div class="wrap">
+  <p class="crumbs"><a href="/cases">알아두면 좋은 사례</a> / 목적 근거</p>
   <h1>다른 목적의 근거로 내 목적을 채우는 패턴</h1>
   <p class="lead">가성비 맛집으로 자주 언급되는 곳을 기념일 데이트 코스에 넣는 것처럼, 목적과 다른 맥락의 근거로 추천하는 경우입니다.</p>
-  <h2>에이전트 초안 예시 <span class="tag">익명 예시</span></h2>
+  <h2>에이전트 초안 예시 (익명)</h2>
   <blockquote>기념일 저녁은 **식당 B**에서 드세요. 분위기가 좋아서 데이트에 딱이에요.</blockquote>
   <h2>AgentLint가 보는 신호</h2>
   <p>식당 B는 데이트 목적 질문군에서는 관측 근거가 확인되지 않고, 다른 목적의 질문에서만 관측됩니다. 목적 근거 축이 확인 필요로 표시됩니다.</p>
@@ -41,12 +47,14 @@
   <h2>한계</h2>
   <p class="muted">목적 질문군이 없는 분야는 판정 불가로 남깁니다. 관측되지 않았다고 목적에 맞지 않는다는 뜻은 아닙니다.</p>
   <hr>
-  <p><a href="/#setup">에이전트가 실행 전에 스스로 검수하게 연결하기 →</a> · <a href="/#try">붙여넣어 검수하기</a></p>
-  <p class="small"><a href="/cases">← 패턴 도감 목록</a></p>
+  <p><a href="/#/start">내 계획도 바로 확인해 보기 →</a></p>
+  <p class="small"><a href="/cases">← 사례 목록으로</a></p>
 </div></main>
-<footer class="foot"><div class="wrap">
-  <p><strong>출처: GenRank.com</strong> · 측정 주 <span data-week>확인 중</span></p>
-  <p>패턴 도감은 실제 브랜드를 다루지 않는 익명 예시입니다. AgentLint는 GenRank 원천 순위·점수를 표시하지 않으며 대체 브랜드를 제안하지 않습니다.</p>
+<footer class="foot"><div class="wrap foot-inner">
+  <div class="foot-copy">
+    <p><strong>출처: GenRank.com</strong> · 기준 주 <span data-week>확인 중</span></p>
+    <p>패턴 도감은 실제 브랜드를 다루지 않는 익명 예시입니다. AgentLint는 GenRank 원천 순위·점수를 표시하지 않으며 대체 브랜드를 제안하지 않습니다.</p>
+  </div>
 </div></footer>
 </body>
 </html>

@@ -41,7 +41,7 @@ function buildDoneNode(task) {
   const strong = document.createElement("strong");
   strong.textContent = task.title;
   const pill = document.createElement("span");
-  pill.className = "pill pass";
+  pill.className = "status-inline pass";
   pill.textContent = "완료됨";
   top.append(strong, pill);
   li.append(top);
@@ -52,13 +52,13 @@ function buildDoneNode(task) {
     row.className = "row mt-sm";
     if (meta.price_hours) {
       const p1 = document.createElement("span");
-      p1.className = "pill";
+      p1.className = "status-tag";
       p1.textContent = `가격·시간: ${meta.price_hours}`;
       row.append(p1);
     }
     if (meta.reservation_stock) {
       const p2 = document.createElement("span");
-      p2.className = "pill";
+      p2.className = "status-tag";
       p2.textContent = `예약·재고: ${meta.reservation_stock}`;
       row.append(p2);
     }
@@ -102,7 +102,20 @@ for (const form of document.querySelectorAll(".report-form")) {
         proof_url: String(fd.get("proof_url") || ""),
         status: "done",
       });
-      // 제출 즉시 완료한 일 섹션으로 이동
+      if (data.needs_revision) {
+        let revBox = card?.querySelector(".warn-note");
+        if (!revBox && card) {
+          revBox = document.createElement("div");
+          revBox.className = "warn-note";
+          form.before(revBox);
+        }
+        if (revBox) revBox.textContent = `포탈 자동 검증 보완 요청: ${data.revision_prompt || "확인 필요 항목을 한 번 더 살펴봐 주세요."}`;
+        msg.textContent = "포탈 자동 검증에서 한 번 더 확인할 부분이 나왔어요. 위 안내를 보고 보완 결과를 다시 올려 주세요.";
+        btn.textContent = "보완 결과 다시 올리기";
+        btn.disabled = false;
+        return;
+      }
+      // 제출 + 검증 완료 즉시 완료한 일 섹션으로 이동
       const doneList = document.getElementById("ar-done-list");
       if (doneList && data.task) doneList.prepend(buildDoneNode(data.task));
       if (card) card.remove();

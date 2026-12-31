@@ -26,21 +26,30 @@ function layout({ title, description, path, jsonld, body }) {
 <meta property="og:image" content="__ORIGIN__/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="/style.css?v=v5">
 <script type="application/ld+json">${ld(jsonld)}</script>
-<script type="module" src="/cases.js"></script>
+<script type="module" src="/cases.js?v=v5"></script>
 </head>
 <body>
-<header class="topbar"><div class="wrap">
-  <a class="brand" href="/">AgentLint</a>
-  <nav class="nav" aria-label="주 메뉴"><a href="/">연동</a><a href="/#try">체험</a><a href="/cases" aria-current="page">패턴 도감</a><a href="/connect">개발자</a></nav>
+<header class="topbar"><div class="wrap topbar-inner">
+  <a class="brand" href="/">
+    <span class="brand-mark" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+    </span>
+    <span class="brand-name-text">계획 수첩</span>
+  </a>
+  <nav class="nav" aria-label="주 메뉴"><a href="/#/start">시작하기</a><a href="/#/board">내 계획 수첩</a><a href="/cases" aria-current="page">알아두면 좋은 사례</a><a href="/connect">개발자 안내</a></nav>
 </div></header>
-<main><div class="wrap">
+<main class="workspace-stage"><div class="wrap">
 ${body}
 </div></main>
-<footer class="foot"><div class="wrap">
-  <p><strong>출처: GenRank.com</strong> · 측정 주 <span data-week>확인 중</span></p>
-  <p>패턴 도감은 실제 브랜드를 다루지 않는 익명 예시입니다. AgentLint는 GenRank 원천 순위·점수를 표시하지 않으며 대체 브랜드를 제안하지 않습니다.</p>
+<footer class="foot"><div class="wrap foot-inner">
+  <div class="foot-copy">
+    <p><strong>출처: GenRank.com</strong> · 기준 주 <span data-week>확인 중</span></p>
+    <p>패턴 도감은 실제 브랜드를 다루지 않는 익명 예시입니다. AgentLint는 GenRank 원천 순위·점수를 표시하지 않으며 대체 브랜드를 제안하지 않습니다.</p>
+  </div>
 </div></footer>
 </body>
 </html>
@@ -73,11 +82,10 @@ function casePage(c) {
       },
     ],
   };
-  const body = `  <p class="crumbs"><a href="/cases">패턴 도감</a> / ${esc(c.axisLabel)}</p>
-  <p class="eyebrow">${esc(c.axis)}</p>
+  const body = `  <p class="crumbs"><a href="/cases">알아두면 좋은 사례</a> / ${esc(c.axisLabel)}</p>
   <h1>${esc(c.title)}</h1>
   <p class="lead">${esc(c.summary)}</p>
-  <h2>에이전트 초안 예시 <span class="tag">익명 예시</span></h2>
+  <h2>에이전트 초안 예시 (익명)</h2>
   <blockquote>${esc(c.example)}</blockquote>
   <h2>AgentLint가 보는 신호</h2>
   <p>${esc(c.signal)}</p>
@@ -88,8 +96,8 @@ function casePage(c) {
   <h2>한계</h2>
   <p class="muted">${esc(c.limit)}</p>
   <hr>
-  <p><a href="/#setup">에이전트가 실행 전에 스스로 검수하게 연결하기 →</a> · <a href="/#try">붙여넣어 검수하기</a></p>
-  <p class="small"><a href="/cases">← 패턴 도감 목록</a></p>`;
+  <p><a href="/#/start">내 계획도 바로 확인해 보기 →</a></p>
+  <p class="small"><a href="/cases">← 사례 목록으로</a></p>`;
   return layout({ title: c.title, description: `${c.summary} 출처: GenRank.com`, path, jsonld, body });
 }
 
@@ -106,11 +114,10 @@ function indexPage() {
       itemListElement: CASES.map((c, i) => ({ "@type": "ListItem", position: i + 1, url: `__ORIGIN__/cases/${c.slug}`, name: c.title })),
     },
   };
-  const body = `  <p class="eyebrow">pattern catalog</p>
-  <h1>AI 에이전트 계획의 빈틈 패턴 도감</h1>
+  const body = `  <h1>AI 에이전트 계획의 빈틈 패턴 도감</h1>
   <p class="lead">AI 에이전트가 짠 계획에서 자주 보이는 근거의 빈틈을 익명 예시로 정리했습니다. 실제 브랜드는 다루지 않습니다.</p>
   <ul class="case-list">
-${CASES.map((c) => `    <li><span class="reason">${esc(c.axisLabel)}</span><br><a href="/cases/${c.slug}">${esc(c.title)}</a><p>${esc(c.summary)}</p></li>`).join("\n")}
+${CASES.map((c) => `    <li><span class="case-axis">${esc(c.axisLabel)}</span><a href="/cases/${c.slug}">${esc(c.title)}</a><p>${esc(c.summary)}</p></li>`).join("\n")}
   </ul>`;
   return layout({
     title: "AI 에이전트 계획의 빈틈 패턴 도감",

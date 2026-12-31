@@ -1,6 +1,6 @@
-// 내 계획 수첩 (AgentLint v2) — 초심플 시작 화면 · 2단 보드 · 브랜드 탐색기 · 통합 AI 비서 드로어.
-import { $, copyText, el, loadHealth, toast } from "/app.js?v=v3";
-import { MergeError, cliCommand, cursorDeepLink, fullConfig, mergeConfig } from "/config.js?v=v3";
+// 내 계획 수첩 (AgentLint) — 초심플 시작 화면 · 2단 보드 · 브랜드 탐색기 · 통합 AI 비서 드로어.
+import { $, copyText, el, loadHealth, toast } from "/app.js?v=v5";
+import { MergeError, cliCommand, cursorDeepLink, fullConfig, mergeConfig } from "/config.js?v=v5";
 import {
   PLAIN_AXIS,
   PLAIN_NEXT,
@@ -14,8 +14,9 @@ import {
   inferDomain,
   mapLinksForBrand,
   plainCheckSentence,
+  plainVerificationBadge,
   relativeTimeKo,
-} from "/plain.js?v=v3";
+} from "/plain.js?v=v5";
 
 const ORIGIN = location.origin;
 const WS_STORAGE_KEY = "agentlint:workspace:v2";
@@ -79,6 +80,7 @@ const appState = {
   key: "",
   route: "start", // start | board | explore
   snapshot: null,
+  lastSnapshotJson: "",
   selectedPlanId: "",
   selectedPurpose: "",
   tone: readSavedTone(),
@@ -121,6 +123,7 @@ function navigate(route, { planId = "", replace = false } = {}) {
 }
 
 function applyRoute(route, planId = "") {
+  const routeChanged = appState.route !== route || (planId && appState.selectedPlanId !== planId);
   appState.route = route;
   if (planId) appState.selectedPlanId = planId;
 
@@ -136,6 +139,7 @@ function applyRoute(route, planId = "") {
     renderPlanViewer();
   }
   if (route === "explore") initExplore();
+  if (routeChanged) window.scrollTo(0, 0);
 }
 
 // ---- 워크스페이스 초기화 & 동기화 -----------------------------------------
@@ -185,15 +189,18 @@ async function refreshWorkspace({ silent = true } = {}) {
   if (!appState.code) return;
   try {
     const snap = await api(`/api/w/${encodeURIComponent(appState.code)}`);
-    applySnapshot(snap);
+    const sig = JSON.stringify(snap);
+    if (silent && sig === appState.lastSnapshotJson) return;
+    applySnapshot(snap, sig);
     if (!silent) toast("최신 상태로 새로고침했어요.");
   } catch (e) {
     if (!silent) toast(e.message);
   }
 }
 
-function applySnapshot(snap) {
+function applySnapshot(snap, sig = JSON.stringify(snap)) {
   appState.snapshot = snap;
+  appState.lastSnapshotJson = sig;
   if (!appState.selectedPlanId || !snap.plans.some((p) => p.id === appState.selectedPlanId)) {
     appState.selectedPlanId = snap.plans[0]?.id || "";
   }
@@ -210,7 +217,7 @@ function renderStartContinue() {
   const btn = $("#btn-go-board");
   if (!box || !btn) return;
   box.hidden = plans.length === 0;
-  btn.textContent = `저장된 내 계획 수첩 바로 보기 (${plans.length}건) →`;
+  btn.textContent = `내 수첩 보기 (${plans.length}건) →`;
 }
 
 // ---- 상단 단일 AI 비서 버튼 -----------------------------------------------
@@ -221,7 +228,11 @@ function renderHeaderAgentPill() {
   const label = $("#agent-pill-label");
   if (!ws || !label) return;
   const openN = counts?.pending_tasks ?? 0;
-  if (ws.last_agent_name && ws.last_agent_at) {
+  pill.classList.toggle("has-tasks", openN > 0);
+  if (ws.monitoring_active) {
+    pill.classList.add("is-live");
+    label.textContent = openN > 0 ? `AI 감시 중 · 부탁 ${openN}건` : "AI 감시 중";
+  } else if (ws.last_agent_name && ws.last_agent_at) {
     pill.classList.add("is-live");
     label.textContent = openN > 0 ? `내 AI 비서 · 부탁 ${openN}건` : `${ws.last_agent_name} 연결됨`;
   } else if (openN > 0) {
@@ -260,7 +271,7 @@ function renderPlanListItems(ul, items) {
         el(
           "span",
           { class: "plan-item-meta" },
-          el("span", { class: `pill ${st.tone}` }, st.label),
+          el("span", { class: `status-inline ${st.tone}` }, st.label),
           el("span", {}, formatBrandSummary(p.result?.brands))
         )
       );
@@ -286,6 +297,9 @@ function reportPageUrl() {
 
 function renderPlanViewer() {
   const box = $("#plan-viewer");
+  const openIds = new Set(
+    [...box.querySelectorAll("details[open]")].map((d) => d.id || d.dataset.foldKey).filter(Boolean)
+  );
   const plan = (appState.snapshot?.plans ?? []).find((p) => p.id === appState.selectedPlanId);
   if (!plan) {
     box.replaceChildren(
@@ -293,7 +307,7 @@ function renderPlanViewer() {
         "div",
         { class: "empty-state" },
         el("p", {}, "아직 열어 본 계획이 없어요."),
-        el("button", { type: "button", class: "btn", onclick: () => navigate("start") }, "새 계획 확인하기")
+        el("button", { type: "button", class: "btn primary", onclick: () => navigate("start") }, "새 계획 확인하기")
       )
     );
     return;
@@ -352,9 +366,9 @@ function renderPlanViewer() {
     { class: `verdict-banner ${next.tone}` },
     el(
       "div",
-      { class: "row-between" },
-      el("span", { class: "small muted" }, `${plan.title} · 총 ${brands.length}곳`),
-      el("span", { class: `pill ${planSt.tone}` }, planSt.label)
+      { class: "verdict-meta" },
+      el("span", { class: "verdict-plan-name" }, `${plan.title} · 총 ${brands.length}곳`),
+      el("span", { class: `status-tag ${planSt.tone}` }, planSt.label)
     ),
     el("h2", { class: "verdict-title" }, next.headline),
     el("p", { class: "verdict-sub" }, next.sub),
@@ -373,48 +387,56 @@ function renderPlanViewer() {
     el(
       "div",
       { class: "verdict-controls" },
-      purposeSelect,
-      plan.region ? el("span", { class: "pill" }, `동네: ${REGIONS[plan.region] || plan.region}`) : null,
-      canEdit && plan.status !== "approved"
-        ? el(
-            "button",
-            {
-              type: "button",
-              class: "btn soft sm",
-              onclick: async () => {
-                await api(`/api/w/${appState.code}/plans/${plan.id}`, { method: "PATCH", body: { status: "approved" }, auth: true });
-                toast("준비 완료로 표시했어요.");
-                await refreshWorkspace();
-              },
-            },
-            "준비 완료"
-          )
-        : null,
       el(
-        "button",
-        {
-          type: "button",
-          class: "btn ghost sm",
-          onclick: (e) => copyText(shareUrl, "읽기 전용 링크가 복사됐어요 (카카오톡에 붙여넣기)", e.currentTarget),
-        },
-        "가족·지인에게 결과 보내기"
+        "div",
+        { class: "verdict-controls-left" },
+        purposeSelect,
+        plan.region ? el("span", { class: "meta-note" }, `동네 · ${REGIONS[plan.region] || plan.region}`) : null
       ),
-      el("a", { class: "btn ghost sm", href: shareUrl, target: "_blank", rel: "noopener" }, "공유 미리보기"),
-      canEdit
-        ? el(
-            "button",
-            {
-              type: "button",
-              class: "btn danger sm",
-              onclick: async () => {
-                await api(`/api/w/${appState.code}/plans/${plan.id}`, { method: "DELETE", auth: true });
-                toast("수첩에서 지웠어요.");
-                await refreshWorkspace();
+      el(
+        "div",
+        { class: "verdict-controls-right" },
+        canEdit && plan.status !== "approved"
+          ? el(
+              "button",
+              {
+                type: "button",
+                class: "btn soft sm",
+                onclick: async () => {
+                  await api(`/api/w/${appState.code}/plans/${plan.id}`, { method: "PATCH", body: { status: "approved" }, auth: true });
+                  toast("준비 완료로 표시했어요.");
+                  await refreshWorkspace();
+                },
               },
-            },
-            "삭제"
-          )
-        : null
+              "준비 완료"
+            )
+          : null,
+        el(
+          "button",
+          {
+            type: "button",
+            class: "btn ghost sm",
+            onclick: (e) => copyText(shareUrl, "읽기 전용 링크가 복사됐어요 (카카오톡에 붙여넣기)", e.currentTarget),
+          },
+          "가족·지인에게 결과 보내기"
+        ),
+        el("a", { class: "inline-link", href: shareUrl, target: "_blank", rel: "noopener" }, "미리보기 ↗"),
+        canEdit
+          ? el(
+              "button",
+              {
+                type: "button",
+                class: "text-action danger-action",
+                onclick: async () => {
+                  await api(`/api/w/${appState.code}/plans/${plan.id}`, { method: "DELETE", auth: true });
+                  toast("수첩에서 지웠어요.");
+                  await refreshWorkspace();
+                },
+              },
+              "삭제"
+            )
+          : null
+      )
     )
   );
 
@@ -427,7 +449,7 @@ function renderPlanViewer() {
       "div",
       { class: "missing-box" },
       names
-        ? el("p", { class: "mt-0 mb-sm" }, el("strong", {}, "기록이 없어 직접 확인이 필요한 곳: "), `${names} — 아직 추천 데이터에 등록되지 않아 ‘직접 확인’으로 표시했어요.`)
+        ? el("p", { class: "mt-0 mb-sm" }, el("strong", {}, "기록이 없어 직접 확인이 필요한 곳: "), `${names} · 아직 추천 데이터에 등록되지 않아 ‘직접 확인’으로 표시했어요.`)
         : null,
       r.notice ? el("p", { class: "mt-0" }, r.notice) : null
     );
@@ -455,7 +477,7 @@ function renderPlanViewer() {
           return el(
             "li",
             { class: "check-row" },
-            el("span", { class: `pill ${cSt.tone}` }, cSt.short),
+            el("span", { class: `status-inline ${cSt.tone}` }, cSt.short),
             el(
               "div",
               {},
@@ -471,7 +493,7 @@ function renderPlanViewer() {
         "button",
         {
           type: "button",
-          class: b.status === "PASS" ? "btn ghost sm" : "btn sm",
+          class: b.status === "PASS" ? "btn ghost sm" : "btn primary sm",
           onclick: (e) => {
             const singlePrompt = buildSingleTaskCopyPrompt({
               brandName: b.name,
@@ -529,7 +551,7 @@ function renderPlanViewer() {
               { class: "brand-title-line" },
               el("span", { class: "brand-name" }, b.name),
               b.category_label ? el("span", { class: "brand-cat" }, b.category_label) : null,
-              el("span", { class: `pill ${bSt.tone}` }, bSt.label)
+              el("span", { class: `status-inline ${bSt.tone}` }, bSt.label)
             ),
             b.verdict_reason ? el("p", { class: "brand-reason" }, b.verdict_reason) : null
           ),
@@ -542,7 +564,7 @@ function renderPlanViewer() {
           el(
             "div",
             { class: "row mt-sm" },
-            b.genrank_link ? el("a", { class: "small", href: b.genrank_link, target: "_blank", rel: "noopener" }, "GenRank 원문 보기 →") : null
+            b.genrank_link ? el("a", { class: "inline-link", href: b.genrank_link, target: "_blank", rel: "noopener" }, "GenRank 원문 보기 ↗") : null
           )
         )
       );
@@ -555,9 +577,12 @@ function renderPlanViewer() {
           el(
             "div",
             { class: "brand-quick-actions" },
-            copySingleBtn,
-            queueBtn,
-            ...maps.map((m) => el("a", { class: "btn ghost sm", href: m.href, target: "_blank", rel: "noopener" }, m.label))
+            el("div", { class: "brand-primary-actions" }, copySingleBtn, queueBtn),
+            el(
+              "div",
+              { class: "brand-link-actions" },
+              ...maps.map((m) => el("a", { class: "inline-link", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`))
+            )
           )
         )
       );
@@ -579,6 +604,7 @@ function renderPlanViewer() {
         { class: "report-compare-grid" },
         ...planReports.map((t) => {
           const meta = t.report_meta || {};
+          const vBadge = plainVerificationBadge(t.verification);
           return el(
             "article",
             { class: "report-card" },
@@ -586,7 +612,13 @@ function renderPlanViewer() {
               "div",
               { class: "row-between" },
               el("strong", {}, t.brand_name || t.title),
-              el("span", { class: "pill pass" }, `${t.assigned_agent || "AI 비서"} · ${relativeTimeKo(t.updated_at)}`)
+              el(
+                "div",
+                { class: "row" },
+                vBadge ? el("span", { class: `status-inline ${vBadge.tone}` }, vBadge.label) : null,
+                t.attempt > 1 ? el("span", { class: "status-tag info" }, "보완 완료") : null,
+                el("span", { class: "small muted" }, `${t.assigned_agent || "AI 비서"} · ${relativeTimeKo(t.updated_at)}`)
+              )
             ),
             meta.price_hours || meta.reservation_stock
               ? el(
@@ -635,7 +667,7 @@ function renderPlanViewer() {
     }
     sourceFold = el(
       "details",
-      { class: "fold" },
+      { class: "fold", "data-fold-key": "source" },
       el("summary", {}, "원래 계획 글 보기"),
       el(
         "div",
@@ -657,7 +689,7 @@ function renderPlanViewer() {
   if (r.patch?.reask_prompt) {
     checklistFold = el(
       "details",
-      { class: "fold" },
+      { class: "fold", "data-fold-key": "checklist" },
       el("summary", {}, "체크리스트 문구 복사하기"),
       el(
         "div",
@@ -684,6 +716,12 @@ function renderPlanViewer() {
     ...(sourceFold ? [sourceFold] : []),
     ...(checklistFold ? [checklistFold] : [])
   );
+  if (openIds.size) {
+    for (const d of box.querySelectorAll("details")) {
+      const k = d.id || d.dataset.foldKey;
+      if (k && openIds.has(k)) d.open = true;
+    }
+  }
 }
 
 /** CSP-safe SVG 요약 막대 (style 속성 없이 viewBox 비율로 렌더) */
@@ -697,25 +735,27 @@ function buildKpiSvg(passN, warnN, unvN, totalN) {
   svg.setAttribute("aria-hidden", "true");
   const bg = document.createElementNS(NS, "rect");
   bg.setAttribute("width", "300");
-  bg.setAttribute("height", "10");
-  bg.setAttribute("rx", "5");
-  bg.setAttribute("fill", "#efebe2");
+  bg.setAttribute("height", "8");
+  bg.setAttribute("rx", "4");
+  bg.setAttribute("fill", "#e5e9f0");
+  svg.setAttribute("viewBox", "0 0 300 8");
+  svg.setAttribute("height", "8");
   svg.append(bg);
 
   let x = 0;
   for (const [n, color] of [
-    [passN, "#195432"],
-    [warnN, "#c27803"],
-    [unvN, "#8e887a"],
+    [passN, "#10b981"],
+    [warnN, "#f59e0b"],
+    [unvN, "#94a3b8"],
   ]) {
     if (!n) continue;
     const w = (n / totalN) * 300;
     const r = document.createElementNS(NS, "rect");
     r.setAttribute("x", String(x));
     r.setAttribute("y", "0");
-    r.setAttribute("width", String(Math.max(2, w - 1)));
-    r.setAttribute("height", "10");
-    r.setAttribute("rx", "3");
+    r.setAttribute("width", String(Math.max(2, w - 1.5)));
+    r.setAttribute("height", "8");
+    r.setAttribute("rx", "4");
     r.setAttribute("fill", color);
     svg.append(r);
     x += w;
@@ -770,12 +810,12 @@ function renderExploreList() {
       ...appState.exploreUnlisted.map((u) =>
         el(
           "li",
-          { class: "panel-body" },
+          { class: "sheet-body" },
           el(
             "div",
             { class: "row-between mb-sm" },
             el("div", {}, el("strong", {}, u.name), el("span", { class: "small muted" }, ` · ${u.category_label}`)),
-            el("span", { class: "pill unv" }, "직접 확인")
+            el("span", { class: "status-inline unv" }, "직접 확인")
           ),
           el("p", { class: "small muted mt-0 mb-sm" }, u.reason),
           el(
@@ -785,7 +825,7 @@ function renderExploreList() {
               "button",
               {
                 type: "button",
-                class: "btn sm",
+                class: "btn primary sm",
                 onclick: async () => {
                   if (!appState.key) return toast("보기 전용 수첩에서는 부탁을 추가할 수 없어요.");
                   await api(`/api/w/${appState.code}/tasks`, {
@@ -805,7 +845,7 @@ function renderExploreList() {
               "AI 비서에게 부탁"
             ),
             ...mapLinksForBrand(u.name, { domain: u.domain }).map((m) =>
-              el("a", { class: "btn ghost sm", href: m.href, target: "_blank", rel: "noopener" }, m.label)
+              el("a", { class: "inline-link", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`)
             )
           )
         )
@@ -832,7 +872,7 @@ function renderExploreList() {
             onclick: () => inspectExploreBrand(b.id),
           },
           el("div", {}, el("strong", {}, b.name), el("div", { class: "small muted" }, b.category_label)),
-          el("span", { class: `pill ${b.trend_tone}` }, b.trend_short)
+          el("span", { class: `status-inline ${b.trend_tone}` }, b.trend_short)
         )
       )
     )
@@ -859,7 +899,7 @@ async function inspectExploreBrand(id) {
       renderExploreList();
     }
 
-    modePill.className = `pill ${b.data_mode === "live" ? "pass" : "unv"}`;
+    modePill.className = `status-inline ${b.data_mode === "live" ? "pass" : "unv"}`;
     modePill.textContent = b.data_mode === "live" ? "실시간 확인됨" : "사전 기준";
 
     const s = b.summary;
@@ -880,7 +920,7 @@ async function inspectExploreBrand(id) {
       "button",
       {
         type: "button",
-        class: "btn sm",
+        class: "btn primary sm",
         onclick: async () => {
           if (!appState.key) return toast("보기 전용 수첩에서는 담을 수 없어요.");
           const pid = planSel.value;
@@ -943,7 +983,7 @@ async function inspectExploreBrand(id) {
         "div",
         { class: "row-between mb-sm" },
         el("div", {}, el("h3", { class: "detail-brand-title" }, b.name), el("span", { class: "small muted" }, b.category_label)),
-        el("span", { class: `pill ${s.trend_tone}` }, s.trend_short)
+        el("span", { class: `status-inline ${s.trend_tone}` }, s.trend_short)
       ),
       el("div", { class: "detail-row" }, el("h4", {}, "여러 AI가 같이 추천하나요?"), el("p", {}, s.scope_text)),
       el("div", { class: "detail-row" }, el("h4", {}, "요즘도 꾸준히 추천되나요?"), el("p", {}, s.trend_label)),
@@ -957,7 +997,8 @@ async function inspectExploreBrand(id) {
       el(
         "div",
         { class: "row mt-sm" },
-        ...maps.map((m) => el("a", { class: "btn ghost sm", href: m.href, target: "_blank", rel: "noopener" }, m.label))
+        ...maps.map((m) => el("a", { class: "inline-link", href: m.href, target: "_blank", rel: "noopener" }, `${m.label} ↗`)),
+        el("a", { class: "inline-link", href: b.genrank_link, target: "_blank", rel: "noopener" }, "GenRank 원문 ↗")
       ),
       el(
         "div",
@@ -969,7 +1010,7 @@ async function inspectExploreBrand(id) {
             "button",
             {
               type: "button",
-              class: "btn sm",
+              class: "btn primary sm",
               onclick: async () => {
                 if (!appState.key) return toast("보기 전용 수첩에서는 부탁을 추가할 수 없어요.");
                 const sug = buildQuickTaskForBrand(
@@ -999,8 +1040,7 @@ async function inspectExploreBrand(id) {
             },
             "내 수첩에 담기 ▾"
           )
-        ),
-        el("a", { class: "small", href: b.genrank_link, target: "_blank", rel: "noopener" }, "GenRank 원문 →")
+        )
       ),
       pickerBox
     );
@@ -1036,15 +1076,31 @@ function buildBatchPrompt() {
   ].join("\n");
 }
 
+function buildMonitorPrompt() {
+  const keyQ = appState.key ? `&key=${encodeURIComponent(appState.key)}` : "";
+  const inboxUrl = `${ORIGIN}/api/w/${appState.code}/inbox?claim=1${keyQ}`;
+  const rUrl = reportPageUrl();
+  return [
+    "매 5분마다 내 계획 수첩을 확인하는 반복 작업을 실행해 줘.",
+    `1) 먼저 아래 감시 주소를 확인해 새 부탁이나 자동 보완 요청이 있는지 봐 줘: ${inboxUrl}`,
+    "2) 새 부탁이 없으면(has_work가 false면) 조용히 끝내고 다음 차례에 다시 확인해 줘.",
+    `3) 부탁이 있으면 직접 조사해서 가격·영업시간·예약/재고·출처 링크를 정리한 뒤 결과 보고 화면(${rUrl}) 또는 API로 올려 줘.`,
+    "4) 포탈 자동 검증에서 보완 요청이 돌아오면 한 번 더 교차 확인해서 다시 올려 줘.",
+  ].join("\n");
+}
+
 function renderDrawerContent() {
   if (!appState.code) return;
   const ws = appState.snapshot?.workspace;
   const tasks = appState.snapshot?.tasks ?? [];
-  const open = tasks.filter((t) => t.status === "pending" || t.status === "in_progress");
+  const open = tasks.filter((t) => t.status === "pending" || t.status === "in_progress" || t.status === "needs_revision");
   const done = tasks.filter((t) => t.status === "done");
 
   $("#dtab-open").textContent = `부탁한 일 (${open.length})`;
   $("#dtab-done").textContent = `완료된 결과 (${done.length})`;
+
+  const autoRev = $("#toggle-auto-revise");
+  if (autoRev) autoRev.checked = ws?.auto_revise !== false;
 
   // 톤 선택 버튼 동기화
   for (const b of document.querySelectorAll("#tone-picker [data-tone]")) {
@@ -1085,16 +1141,20 @@ function renderDrawerContent() {
     );
   }
 
-  // 실시간 연결 상태 배지 (비서 연결 탭 상단)
+  // 실시간 감시·연결 상태 배지
   const connBar = $("#drawer-conn-status");
   const connTitle = $("#conn-status-title");
   const connSub = $("#conn-status-sub");
-  const connected = Boolean(ws?.last_agent_at || ws?.last_tools_list_at || ws?.last_read_at);
+  const connected = Boolean(ws?.monitoring_active || ws?.last_agent_at || ws?.last_tools_list_at || ws?.last_read_at);
   connBar.classList.toggle("is-live", connected);
-  if (connected) {
+  if (ws?.monitoring_active) {
+    connTitle.textContent = `AI 비서 감시 중 · ${relativeTimeKo(ws.last_poll_at)} 확인${ws.last_poll_agent ? ` (${ws.last_poll_agent})` : ""}`;
+    connSub.textContent = "새 부탁이나 자동 보완 요청이 올라오면 주기 감시로 자동 처리돼요.";
+  } else if (connected) {
     const lastAt = ws.last_agent_at || ws.last_read_at || ws.last_tools_list_at;
     connTitle.textContent = `최근 연결됨 · ${relativeTimeKo(lastAt)}${ws.last_agent_name ? ` (${ws.last_agent_name})` : ""}`;
     const details = [
+      ws.last_poll_at ? `최근 감시 ${relativeTimeKo(ws.last_poll_at)}` : null,
       ws.last_read_at ? `최근 읽기 ${relativeTimeKo(ws.last_read_at)}` : null,
       ws.last_agent_at ? `최근 쓰기 ${relativeTimeKo(ws.last_agent_at)}` : null,
       ws.last_tools_list_at ? "도구 목록 확인됨" : null,
@@ -1102,18 +1162,24 @@ function renderDrawerContent() {
     connSub.textContent = details.join(" · ") || "정상적으로 연결되어 있어요.";
   } else {
     connTitle.textContent = "대기 중 · 아직 AI 비서 연결 기록 없음";
-    connSub.textContent = "아래 부탁 문구를 보내거나 보고 페이지에 결과를 올리면 바로 연결됨으로 바뀝니다.";
+    connSub.textContent = "부탁 문구를 보내거나 ‘자동 감시 · 알림’을 설정하면 연결 상태가 바로 표시돼요.";
   }
+
+  // 웹훅 목록 렌더링
+  renderWebhookList();
 
   // URL들 갱신
   const keyQ = appState.key ? `?key=${encodeURIComponent(appState.key)}` : "";
   const rUrl = `${ORIGIN}/w/${appState.code}/report${keyQ}`;
   const briefUrl = `${ORIGIN}/w/${appState.code}/brief.md${keyQ}`;
+  const inboxUrl = `${ORIGIN}/api/w/${appState.code}/inbox?claim=1${appState.key ? `&key=${encodeURIComponent(appState.key)}` : ""}`;
   const mcpUrl = appState.key ? `${ORIGIN}/mcp?w=${appState.code}&key=${encodeURIComponent(appState.key)}` : `${ORIGIN}/mcp`;
   const personalWsUrl = `${ORIGIN}/w/${appState.code}${appState.key ? `#k=${encodeURIComponent(appState.key)}` : ""}`;
 
   $("#link-open-report").href = rUrl;
   $("#drawer-everyday-prompt").textContent = buildBatchPrompt();
+  $("#drawer-monitor-prompt").textContent = buildMonitorPrompt();
+  $("#drawer-inbox-url").textContent = inboxUrl;
   $("#drawer-report-url").textContent = rUrl;
   $("#drawer-report-open").href = rUrl;
   $("#drawer-mcp-url").textContent = mcpUrl;
@@ -1122,6 +1188,75 @@ function renderDrawerContent() {
   $("#drawer-cli-cmd").textContent = cliCommand(mcpUrl);
   $("#drawer-claude-json").textContent = fullConfig("claude", mcpUrl);
   $("#drawer-ws-url").textContent = personalWsUrl;
+}
+
+const WH_KIND_LABEL = { generic: "AI 비서 서버", discord: "디스코드", slack: "슬랙" };
+
+function renderWebhookList() {
+  const ul = $("#webhook-list");
+  if (!ul) return;
+  const hooks = appState.snapshot?.webhooks ?? [];
+  if (!hooks.length) {
+    ul.replaceChildren(el("li", { class: "small muted mt-sm" }, "아직 등록된 알림 주소가 없어요."));
+    return;
+  }
+  ul.replaceChildren(
+    ...hooks.map((h) => {
+      const okStatus = h.last_status >= 200 && h.last_status < 300;
+      const statusPill = h.last_fired_at
+        ? el("span", { class: `status-inline ${okStatus ? "pass" : "danger"}` }, okStatus ? `성공 (${h.last_status})` : `실패 (${h.last_error || h.last_status})`)
+        : el("span", { class: "status-inline unv" }, "미발송");
+      return el(
+        "li",
+        { class: "wh-item" },
+        el(
+          "div",
+          { class: "row-between" },
+          el("div", { class: "row" }, el("strong", {}, h.label), el("span", { class: "status-tag info" }, WH_KIND_LABEL[h.kind] || "웹훅")),
+          statusPill
+        ),
+        el("div", { class: "wh-url" }, h.url),
+        el(
+          "div",
+          { class: "row" },
+          el(
+            "button",
+            {
+              type: "button",
+              class: "btn soft sm",
+              onclick: async (e) => {
+                const btn = e.currentTarget;
+                btn.disabled = true;
+                try {
+                  const res = await api(`/api/w/${appState.code}/webhooks/${h.id}/test`, { method: "POST", auth: true });
+                  await refreshWorkspace();
+                  toast(res.delivery.ok ? `테스트 알림 전송 성공 (HTTP ${res.delivery.status})` : `전송 실패: ${res.delivery.error}`);
+                } catch (err) {
+                  toast(err.message);
+                } finally {
+                  btn.disabled = false;
+                }
+              },
+            },
+            "테스트 보내기"
+          ),
+          el(
+            "button",
+            {
+              type: "button",
+              class: "btn ghost sm",
+              onclick: async () => {
+                await api(`/api/w/${appState.code}/webhooks/${h.id}`, { method: "DELETE", auth: true });
+                toast("알림 주소를 삭제했어요.");
+                await refreshWorkspace();
+              },
+            },
+            "삭제"
+          )
+        )
+      );
+    })
+  );
 }
 
 function renderTaskCard(t) {
@@ -1133,7 +1268,7 @@ function renderTaskCard(t) {
   const priceIn = el("input", { type: "text", placeholder: "가격 · 영업시간 또는 성분 (선택)" });
   const resvIn = el("input", { type: "text", placeholder: "예약 · 재고 여부 (선택)" });
   const manualTa = el("textarea", { placeholder: "핵심 확인 내용을 짧게 적어 주세요.", required: true });
-  const manualSave = el("button", { type: "submit", class: "btn sm" }, "완료로 저장");
+  const manualSave = el("button", { type: "submit", class: "btn primary sm" }, "완료로 저장");
   manualForm.append(priceIn, resvIn, manualTa, manualSave);
   manualForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1159,12 +1294,29 @@ function renderTaskCard(t) {
     }
   });
 
+  const vBadge = plainVerificationBadge(t.verification);
+  const statusText = t.status === "in_progress" && t.claimed_by ? `${t.claimed_by} 확인 중` : st.label;
+
   return el(
     "li",
     { class: `task-item${isDone ? " is-done" : ""}` },
-    el("div", { class: "row-between" }, el("span", { class: `pill ${st.tone}` }, st.label), t.brand_name ? el("span", { class: "pill" }, t.brand_name) : null),
+    el(
+      "div",
+      { class: "row-between" },
+      el(
+        "div",
+        { class: "row" },
+        el("span", { class: `status-inline ${st.tone}` }, statusText),
+        vBadge && isDone ? el("span", { class: `status-inline ${vBadge.tone}` }, vBadge.label) : null,
+        t.attempt > 1 && isDone ? el("span", { class: "status-tag info" }, "보완 완료") : null
+      ),
+      t.brand_name ? el("span", { class: "small muted" }, t.brand_name) : null
+    ),
     el("p", { class: "task-title" }, t.title),
     el("p", { class: "task-desc" }, t.instruction),
+    t.status === "needs_revision" && t.revision_note
+      ? el("div", { class: "warn-note" }, el("strong", {}, "포탈 자동 검증 보완 요청: "), t.revision_note)
+      : null,
     isDone
       ? el(
           "div",
@@ -1273,6 +1425,14 @@ async function openSample(sampleKey) {
 
 // ---- 이벤트 바인딩 --------------------------------------------------------
 function bindEvents() {
+  // 스크롤 시 헤더 음영 분리
+  const topbar = $("#topbar");
+  if (topbar) {
+    const onScroll = () => topbar.classList.toggle("is-scrolled", window.scrollY > 8);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+  }
+
   window.addEventListener("hashchange", () => {
     const loc = parseLocation();
     if (loc.route) applyRoute(loc.route, loc.planId);
@@ -1430,6 +1590,55 @@ function bindEvents() {
       await refreshWorkspace();
     } catch (err) {
       toast(err.message);
+    }
+  });
+
+  // 자동 1회 보완 요청 토글
+  $("#toggle-auto-revise").addEventListener("change", async (e) => {
+    if (!appState.key) {
+      e.target.checked = !e.target.checked;
+      return toast("보기 전용 수첩에서는 설정을 바꿀 수 없어요.");
+    }
+    try {
+      await api(`/api/w/${appState.code}`, { method: "PATCH", auth: true, body: { auto_revise: e.target.checked } });
+      await refreshWorkspace();
+      toast(e.target.checked ? "자동 1회 보완 요청을 켰어요." : "자동 보완 요청을 껐어요. 첫 답변에 검증 표시만 바로 붙여 드려요.");
+    } catch (err) {
+      e.target.checked = !e.target.checked;
+      toast(err.message);
+    }
+  });
+
+  // 주기 감시 문구 & 감시 주소 복사 + 웹훅 등록 폼
+  $("#btn-copy-monitor-prompt").addEventListener("click", (e) =>
+    copyText(buildMonitorPrompt(), "주기 감시 문구를 복사했어요. AI 비서 예약 작업에 붙여넣어 보세요.", e.currentTarget)
+  );
+  $("#btn-copy-inbox-url").addEventListener("click", (e) =>
+    copyText($("#drawer-inbox-url").textContent, "비공개 감시 주소를 복사했어요.", e.currentTarget)
+  );
+  $("#webhook-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errEl = $("#wh-error");
+    const submitBtn = $("#wh-submit");
+    errEl.textContent = "";
+    if (!appState.key) {
+      errEl.textContent = "보기 전용 수첩에서는 알림 주소를 등록할 수 없어요.";
+      return;
+    }
+    submitBtn.disabled = true;
+    try {
+      const res = await api(`/api/w/${appState.code}/webhooks`, {
+        method: "POST",
+        auth: true,
+        body: { label: $("#wh-label").value.trim() || "내 알림", url: $("#wh-url").value.trim() },
+      });
+      $("#webhook-form").reset();
+      await refreshWorkspace();
+      toast(`‘${res.webhook.label}’ 알림 주소를 등록했어요. 테스트 보내기를 눌러 확인해 보세요.`);
+    } catch (err) {
+      errEl.textContent = err.message;
+    } finally {
+      submitBtn.disabled = false;
     }
   });
 

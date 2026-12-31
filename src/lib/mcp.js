@@ -18,9 +18,11 @@ import {
   createOrUpdatePlan,
   getWorkspaceSnapshot,
   listTasks,
+  pollInbox,
   recordAgentEvent,
   touchWorkspaceTelemetry,
 } from "./workspace.js";
+import { dispatchWorkspaceWebhooks } from "./webhook.js";
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
@@ -188,7 +190,24 @@ export const COMPLETE_TASK_TOOL = {
   annotations: { readOnlyHint: false, openWorldHint: false },
 };
 
-export const ALL_TOOLS = [VERIFY_PLAN_TOOL, GET_WORKSPACE_TOOL, LIST_TASKS_TOOL, SUBMIT_PLAN_TOOL, COMPLETE_TASK_TOOL];
+export const CLAIM_NEXT_TASK_TOOL = {
+  name: "claim_next_task",
+  title: "주기 모니터링 · 다음 부탁 선점하기",
+  description:
+    "포탈을 주기적으로 모니터링할 때 호출합니다. 생존 신호(하트비트)를 기록하고, 대기 중이거나 자동 검증 보완 요청이 들어온 다음 부탁 1건을 선점(in_progress)해 돌려줍니다. 새 일이 없으면 has_work: false를 반환합니다. " +
+    SOURCE,
+  inputSchema: {
+    type: "object",
+    properties: {
+      ...WS_AUTH_PROPS,
+      agent_name: { type: "string", maxLength: 40, description: "모니터링 중인 AI 비서 이름 (예: Muse, Claude, Pickle)." },
+      auto_claim: { type: "boolean", description: "기본값 true. true면 가져온 작업을 바로 내 이름으로 선점(10분 잠금)합니다." },
+    },
+  },
+  annotations: { readOnlyHint: false, openWorldHint: false },
+};
+
+export const ALL_TOOLS = [VERIFY_PLAN_TOOL, GET_WORKSPACE_TOOL, LIST_TASKS_TOOL, CLAIM_NEXT_TASK_TOOL, SUBMIT_PLAN_TOOL, COMPLETE_TASK_TOOL];
 
 function rpcResult(id, result) {
   return { jsonrpc: "2.0", id, result };
@@ -261,7 +280,7 @@ function okTool(payload) {
 /**
  * JSON-RPC 메시지 하나를 처리한다. 알림(id 없음)이면 null을 돌려준다(HTTP 202).
  */
-export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = null } = {}) {
+export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = null, ctx = null } = {}) {
   if (!msg || typeof msg !== "object" || Array.isArray(msg) || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
     return rpcError(msg?.id ?? null, -32600, "Invalid Request");
   }
@@ -357,6 +376,16 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
           return rpcResult(id, okTool({ workspace_code: code, tasks, portal_url: `${origin}/w/${code}` }));
         }
 
+        if (name === "claim_next_task") {
+          await authorizeWorkspace(env, code, key);
+          const inbox = await pollInbox(env, code, {
+            agent_name: args.agent_name || "연결된 AI 비서",
+            auto_claim: args.auto_claim !== false,
+            origin,
+          });
+          return rpcResult(id, okTool(inbox));
+        }
+
         if (name === "submit_plan") {
           await authorizeWorkspace(env, code, key);
           if (typeof args.plan_text !== "string" || !args.plan_text.trim()) {
@@ -400,15 +429,31 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
           if (typeof args.agent_report !== "string" || !args.agent_report.trim()) {
             throw new InputError("REPORT_REQUIRED", "agent_report 내용을 적어 주세요.");
           }
-          const task = await completeTask(env, code, args.task_id, {
-            status: args.status || "done",
-            agent_name: args.agent_name || "연결된 AI 비서",
-            agent_report: args.agent_report,
-            price_hours: args.price_hours,
-            reservation_stock: args.reservation_stock,
-            proof_url: args.proof_url,
+          const outcome = await completeTask(
+            env,
+            code,
+            args.task_id,
+            {
+              status: args.status || "done",
+              agent_name: args.agent_name || "연결된 AI 비서",
+              agent_report: args.agent_report,
+              price_hours: args.price_hours,
+              reservation_stock: args.reservation_stock,
+              proof_url: args.proof_url,
+            },
+            { origin }
+          );
+          const evType = outcome.needs_revision ? "task.revision_requested" : "task.verified";
+          const fire = dispatchWorkspaceWebhooks(env, code, evType, {
+            task: outcome.task,
+            verification: outcome.verification,
+            revision_note: outcome.revision_prompt,
+            portal_url: `${origin}/w/${code}#/board`,
+            inbox_url: `${origin}/api/w/${code}/inbox`,
           });
-          return rpcResult(id, okTool({ task, portal_url: `${origin}/w/${code}` }));
+          if (ctx?.waitUntil) ctx.waitUntil(fire);
+          else await fire;
+          return rpcResult(id, okTool({ ...outcome, portal_url: `${origin}/w/${code}` }));
         }
       } catch (e) {
         if (e instanceof InputError) {

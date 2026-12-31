@@ -14,28 +14,36 @@ import { isValidId, loadResult, saveResult } from "./lib/store.js";
 import {
   appendBrandToPlan,
   authorizeWorkspace,
+  claimTask,
   completeTask,
   createOrUpdatePlan,
   createTask,
+  createWebhook,
   createWorkspace,
   deletePlan,
   deleteTask,
+  deleteWebhook,
   findExistingSamplePlan,
+  getWebhookRaw,
   getWorkspaceSnapshot,
   isValidAgentKey,
   isValidWorkspaceCode,
   listTasks,
+  listWebhooksPublic,
+  pollInbox,
   rotateWorkspaceKey,
   updatePlanStatus,
+  updateWebhookDelivery,
   updateWorkspace,
 } from "./lib/workspace.js";
+import { deliverWebhook, detectWebhookKind, dispatchWorkspaceWebhooks, validateWebhookUrl } from "./lib/webhook.js";
 
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
 };
 const HTML_CSP =
-  "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'";
+  "default-src 'self'; img-src 'self' data:; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'";
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "POST, GET, PATCH, DELETE, OPTIONS",
@@ -142,7 +150,7 @@ async function apiConnectStatus(request, env, origin) {
 }
 
 // ---- 워크스페이스 API (/api/workspaces, /api/w/:code/*) -------------------
-async function handleWorkspaceApi(request, env, origin, path) {
+async function handleWorkspaceApi(request, env, origin, path, ctx) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
 
   if (path === "/api/workspaces") {
@@ -267,6 +275,58 @@ async function handleWorkspaceApi(request, env, origin, path) {
     }
   }
 
+  // GET /api/w/:code/inbox (에이전트 주기 모니터링 하트비트 + 다음 작업 선점)
+  if (rest === "inbox" && request.method === "GET") {
+    const key = extractAgentKey(request);
+    await authorizeWorkspace(env, code, key);
+    const sp = new URL(request.url).searchParams;
+    const inbox = await pollInbox(env, code, {
+      agent_name: sp.get("agent") || sp.get("agent_name") || "모니터링 AI",
+      auto_claim: sp.get("claim") === "1" || sp.get("claim") === "true",
+      origin,
+    });
+    return json({ ...inbox, source: SOURCE }, 200, CORS);
+  }
+
+  // GET / POST /api/w/:code/webhooks
+  if (rest === "webhooks") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    if (request.method === "GET") {
+      const webhooks = await listWebhooksPublic(env, code);
+      return json({ webhooks, source: SOURCE }, 200, CORS);
+    }
+    if (request.method === "POST") {
+      const body = await readJson(request);
+      const url = validateWebhookUrl(body?.url);
+      const kind = detectWebhookKind(url, body?.kind || "auto");
+      const webhook = await createWebhook(env, code, { label: body?.label, url, kind });
+      return json({ webhook, source: SOURCE }, 201, CORS);
+    }
+  }
+
+  // POST /api/w/:code/webhooks/:whId/test
+  const whTest = rest.match(/^webhooks\/([^/]+)\/test$/);
+  if (whTest && request.method === "POST") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    const hook = await getWebhookRaw(env, code, whTest[1]);
+    if (!hook) return errorJson("NOT_FOUND", "웹훅을 찾을 수 없습니다.", 404, CORS);
+    const delivery = await deliverWebhook(hook, "webhook.test", {
+      workspace_code: code,
+      portal_url: `${origin}/w/${code}#/board`,
+      inbox_url: `${origin}/api/w/${code}/inbox`,
+    });
+    await updateWebhookDelivery(env, code, hook.id, delivery);
+    return json({ delivery, source: SOURCE }, 200, CORS);
+  }
+
+  // DELETE /api/w/:code/webhooks/:whId
+  const whDel = rest.match(/^webhooks\/([^/]+)$/);
+  if (whDel && request.method === "DELETE") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    await deleteWebhook(env, code, whDel[1]);
+    return json({ ok: true, source: SOURCE }, 200, CORS);
+  }
+
   // GET / POST /api/w/:code/tasks
   if (rest === "tasks") {
     if (request.method === "GET") {
@@ -278,17 +338,43 @@ async function handleWorkspaceApi(request, env, origin, path) {
       await authorizeWorkspace(env, code, extractAgentKey(request));
       const body = await readJson(request);
       const task = await createTask(env, code, body);
+      const fire = dispatchWorkspaceWebhooks(env, code, "task.created", {
+        task,
+        portal_url: `${origin}/w/${code}#/board`,
+        inbox_url: `${origin}/api/w/${code}/inbox`,
+      });
+      if (ctx?.waitUntil) ctx.waitUntil(fire);
+      else await fire;
       return json({ task, source: SOURCE }, 201, CORS);
     }
   }
 
-  // POST /api/w/:code/tasks/:taskId/report
+  // POST /api/w/:code/tasks/:taskId/claim
+  const tcm = rest.match(/^tasks\/([^/]+)\/claim$/);
+  if (tcm && request.method === "POST") {
+    await authorizeWorkspace(env, code, extractAgentKey(request));
+    const body = await readJson(request);
+    const task = await claimTask(env, code, tcm[1], { agent_name: body?.agent_name });
+    return json({ task, source: SOURCE }, 200, CORS);
+  }
+
+  // POST /api/w/:code/tasks/:taskId/report (제출 + 포탈 자동 GenRank 검증 + 필요 시 1회 보완 웹훅)
   const trm = rest.match(/^tasks\/([^/]+)\/report$/);
   if (trm && request.method === "POST") {
     await authorizeWorkspace(env, code, extractAgentKey(request));
     const body = await readJson(request);
-    const task = await completeTask(env, code, trm[1], body);
-    return json({ task, source: SOURCE }, 200, CORS);
+    const outcome = await completeTask(env, code, trm[1], body, { origin });
+    const evType = outcome.needs_revision ? "task.revision_requested" : "task.verified";
+    const fire = dispatchWorkspaceWebhooks(env, code, evType, {
+      task: outcome.task,
+      verification: outcome.verification,
+      revision_note: outcome.revision_prompt,
+      portal_url: `${origin}/w/${code}#/board`,
+      inbox_url: `${origin}/api/w/${code}/inbox`,
+    });
+    if (ctx?.waitUntil) ctx.waitUntil(fire);
+    else await fire;
+    return json({ ...outcome, source: SOURCE }, 200, CORS);
   }
 
   // DELETE /api/w/:code/tasks/:taskId
@@ -333,7 +419,7 @@ async function handleBrandsApi(request, env, path) {
 }
 
 // ---- Remote MCP ----------------------------------------------------------
-async function mcpEndpoint(request, env, origin) {
+async function mcpEndpoint(request, env, origin, ctx) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (request.method !== "POST") {
     return new Response("Method Not Allowed: this MCP server is stateless and accepts POST only.", {
@@ -358,7 +444,7 @@ async function mcpEndpoint(request, env, origin) {
   const kParam = sp.get("key") ?? request.headers.get("x-agent-key") ?? "";
   const wsCtx = isValidWorkspaceCode(wParam) ? { code: wParam, key: isValidAgentKey(kParam) ? kParam : "" } : null;
 
-  const reply = await handleRpc(msg, { env, origin, sid, wsCtx });
+  const reply = await handleRpc(msg, { env, origin, sid, wsCtx, ctx });
   if (reply === null) return new Response(null, { status: 202, headers: CORS });
   return json(reply, 200, CORS);
 }
@@ -399,19 +485,19 @@ async function serveAsset(request, env, origin, pathOverride) {
   return new Response(body, { status: res.status, headers });
 }
 
-export async function handleRequest(request, env = {}) {
+export async function handleRequest(request, env = {}, ctx = null) {
   const url = new URL(request.url);
   const origin = url.origin;
   const path = url.pathname;
   try {
-    if (path === "/mcp") return await mcpEndpoint(request, env, origin);
+    if (path === "/mcp") return await mcpEndpoint(request, env, origin, ctx);
     if (path === "/api/health" && request.method === "GET") return apiHealth(env);
     if (path === "/api/connect-status") {
       if (request.method !== "GET") return errorJson("METHOD_NOT_ALLOWED", "GET만 허용합니다.", 405);
       return await apiConnectStatus(request, env, origin);
     }
     if (path === "/api/workspaces" || path.startsWith("/api/w/")) {
-      return await handleWorkspaceApi(request, env, origin, path);
+      return await handleWorkspaceApi(request, env, origin, path, ctx);
     }
     if (path === "/api/brands" || path.startsWith("/api/brands/")) {
       return await handleBrandsApi(request, env, path);
@@ -466,7 +552,7 @@ export async function handleRequest(request, env = {}) {
 }
 
 export default {
-  fetch(request, env) {
-    return handleRequest(request, env);
+  fetch(request, env, ctx) {
+    return handleRequest(request, env, ctx);
   },
 };

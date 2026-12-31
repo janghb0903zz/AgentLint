@@ -71,7 +71,7 @@ test("workspace lifecycle: create with starter demos, auth guard, plan CRUD, tas
   const reportRes = await req(`/api/w/${code}/tasks/${task.id}/report`, {
     method: "POST",
     key,
-    body: { agent_name: "피클", status: "done", agent_report: "주말 오후에는 자리가 조금 붐비지만 2층 좌석이 넓어요.", proof_url: "https://example.com/map" },
+    body: { agent_name: "피클", status: "done", skip_verify: true, agent_report: "주말 오후에는 자리가 조금 붐비지만 2층 좌석이 넓어요.", proof_url: "https://example.com/map" },
   });
   assert.equal(reportRes.status, 200);
   const { task: doneTask } = await reportRes.json();
@@ -283,4 +283,122 @@ test("v2 audit fixes: natural sentence, sample dedupe, key rotation, append bran
   const okNew = await req(`/api/w/${code}/tasks`, { method: "POST", key: newKey, body: { instruction: "새 키로 부탁" } });
   assert.equal(okNew.status, 201);
   assert.ok(SAMPLES["sample-parents-supplement"]);
+});
+
+test("closed-loop monitoring: inbox heartbeat, claim, auto GenRank verification + 1-time auto-revise, webhooks", async () => {
+  resetRateLimit();
+  resetWorkspacesMemory();
+  const { validateWebhookUrl, detectWebhookKind, formatWebhookPayload, signWebhookPayload, deliverWebhook } = await import("../src/lib/webhook.js");
+
+  // 1. 웹훅 SSRF 가드 & 포맷 자동 감지
+  assert.throws(() => validateWebhookUrl("http://example.com/hook"));
+  assert.throws(() => validateWebhookUrl("https://localhost:3000/hook"));
+  assert.throws(() => validateWebhookUrl("https://192.168.0.1/hook"));
+  assert.equal(detectWebhookKind("https://discord.com/api/webhooks/123/abc"), "discord");
+  assert.equal(detectWebhookKind("https://hooks.slack.com/services/T0/B0/XX"), "slack");
+  assert.equal(detectWebhookKind("https://my-agent.example.com/wakeup"), "generic");
+
+  const sig = await signWebhookPayload("whsec_test", "1700000000", '{"ok":true}');
+  assert.match(sig, /^sha256=[a-f0-9]{64}$/);
+
+  const disc = formatWebhookPayload("discord", "task.created", { task: { title: "매장 확인", instruction: "영업시간 확인" }, portal_url: ORIGIN });
+  assert.ok(Array.isArray(disc.embeds) && disc.embeds.length === 1);
+  const slk = formatWebhookPayload("slack", "task.created", { task: { title: "매장 확인", instruction: "영업시간 확인" }, portal_url: ORIGIN });
+  assert.match(slk.text, /매장 확인/);
+
+  // 2. 워크스페이스 생성 + 웹훅 등록 + 주기 인박스 폴링(Heartbeat & Claim)
+  const created = await (await req("/api/workspaces", { method: "POST", body: { seed_demo: false } })).json();
+  const { code } = created.workspace;
+  const key = created.agent_key;
+  assert.equal(created.workspace.auto_revise, true);
+
+  const whRes = await req(`/api/w/${code}/webhooks`, {
+    method: "POST",
+    key,
+    body: { label: "내 디스코드", url: "https://discord.com/api/webhooks/999/fake" },
+  });
+  assert.equal(whRes.status, 201);
+  const { webhook } = await whRes.json();
+  assert.equal(webhook.kind, "discord");
+
+  // 모킹 fetch로 deliverWebhook 정상 검증
+  let captured = null;
+  const mockFetch = async (url, init) => {
+    captured = { url, headers: init.headers, body: JSON.parse(init.body) };
+    return new Response("ok", { status: 200 });
+  };
+  const deliv = await deliverWebhook({ url: "https://agent.example.com/hook", kind: "generic", secret: "whsec_abc" }, "task.created", { workspace_code: code, task: { title: "테스트" } }, { fetchImpl: mockFetch });
+  assert.equal(deliv.ok, true);
+  assert.match(captured.headers["x-agentlint-signature"], /^sha256=/);
+
+  // 인박스 비어있을 때 폴링 → has_work: false + monitoring_active: true
+  const emptyInbox = await (await req(`/api/w/${code}/inbox?agent=Muse&claim=1`, { key })).json();
+  assert.equal(emptyInbox.has_work, false);
+  const snapMon = await (await req(`/api/w/${code}`)).json();
+  assert.equal(snapMon.workspace.monitoring_active, true);
+  assert.equal(snapMon.workspace.last_poll_agent, "Muse");
+
+  // 3. 새 부탁 등록(스타벅스 — 시드 모드에서 DOWN=WARN 발생!) → MCP claim_next_task 선점
+  const taskRes = await req(`/api/w/${code}/tasks`, {
+    method: "POST",
+    key,
+    body: { brand_name: "스타벅스", title: "스타벅스 확인", instruction: "영업시간 확인해 줘." },
+  });
+  const { task } = await taskRes.json();
+
+  const claimRpc = await handleRequest(
+    new Request(`${ORIGIN}/mcp?w=${code}&key=${key}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "claim_next_task", arguments: { agent_name: "Meta Muse" } } }),
+    }),
+    env
+  );
+  const claimed = (await claimRpc.json()).result.structuredContent;
+  assert.equal(claimed.has_work, true);
+  assert.equal(claimed.task.id, task.id);
+  assert.equal(claimed.task.status, "in_progress");
+  assert.equal(claimed.task.claimed_by, "Meta Muse");
+
+  // 4. 1차 답변 제출 → 포탈 자동 GenRank 검증에서 WARN 감지 → 자동 1회 보완(needs_revision) 전환!
+  const firstRep = await (
+    await req(`/api/w/${code}/tasks/${task.id}/report`, {
+      method: "POST",
+      key,
+      body: { agent_name: "Meta Muse", agent_report: "스타벅스 강남점 영업 중이에요." },
+    })
+  ).json();
+  assert.equal(firstRep.needs_revision, true, "WARN detected on attempt 1 must trigger 1-time auto-revision");
+  assert.equal(firstRep.task.status, "needs_revision");
+  assert.equal(firstRep.task.attempt, 2);
+  assert.ok(firstRep.revision_prompt.includes("출처: GenRank.com"));
+
+  // 인박스 재폴링 시 needs_revision 작업이 바로 최우선으로 잡힘
+  const revInbox = await (await req(`/api/w/${code}/inbox?agent=Meta+Muse&claim=1`, { key })).json();
+  assert.equal(revInbox.has_work, true);
+  assert.equal(revInbox.task.id, task.id);
+
+  // 5. 2차 보완 답변 제출 → 최대 1회 보완 후 검증 결과 붙여서 최종 done (무한루프 방지!)
+  const secondRep = await (
+    await req(`/api/w/${code}/tasks/${task.id}/report`, {
+      method: "POST",
+      key,
+      body: {
+        agent_name: "Meta Muse",
+        price_hours: "07:00~22:00 / 아메리카노 4,700원",
+        reservation_stock: "예약 불필요",
+        agent_report: "스타벅스 공식 앱과 최근 후기까지 교차 확인했고 정상 영업 중이에요.",
+      },
+    })
+  ).json();
+  assert.equal(secondRep.needs_revision, false, "attempt 2 must finalize cleanly without infinite loop");
+  assert.equal(secondRep.task.status, "done");
+  assert.ok(secondRep.verification && secondRep.verification.brands.length >= 1);
+
+  // 6. auto_revise 끄기 토글 시 1차 답변에서 바로 완료
+  await req(`/api/w/${code}`, { method: "PATCH", key, body: { auto_revise: false } });
+  const t2 = (await (await req(`/api/w/${code}/tasks`, { method: "POST", key, body: { brand_name: "스타벅스", title: "바로 완료 테스트", instruction: "확인" } })).json()).task;
+  const noRev = await (await req(`/api/w/${code}/tasks/${t2.id}/report`, { method: "POST", key, body: { agent_name: "Meta Muse", agent_report: "스타벅스 확인 완료" } })).json();
+  assert.equal(noRev.needs_revision, false);
+  assert.equal(noRev.task.status, "done");
 });
