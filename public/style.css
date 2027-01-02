@@ -498,7 +498,7 @@ body.bare main {
   min-height: var(--tap);
   padding: 6px 14px 6px 16px;
   border: 1.5px solid color-mix(in srgb, var(--accent) 22%, transparent);
-  border-radius: 22px;
+  border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
@@ -509,7 +509,11 @@ body.bare main {
   transition:
     transform 140ms var(--ease-out),
     background-color 140ms ease,
-    border-color 140ms ease;
+    border-color 140ms ease,
+    color 140ms ease;
+}
+.link:focus-visible {
+  outline-offset: 3px;
 }
 .link::after {
   content: "";
@@ -526,11 +530,32 @@ body.bare main {
 }
 .link:active {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
   transform: scale(0.97);
 }
 .link .icon {
   width: 14px;
   height: 14px;
+}
+/* 휴대폰: 알약은 38px로 낮추고, 위아래 3px의 보이지 않는 누르는 자리를 더해 44px을 지킨다. */
+@media (max-width: 759px) {
+  .link {
+    position: relative;
+    gap: 4px;
+    min-height: calc(var(--tap) - 6px);
+    padding: 4px 12px 4px 14px;
+    font-size: var(--t-sm);
+  }
+  .link::before {
+    content: "";
+    position: absolute;
+    inset: -3px 0;
+  }
+  .link::after,
+  .link .icon {
+    width: 12px;
+    height: 12px;
+  }
 }
 p > a:not([class]) {
   color: var(--accent);
@@ -601,9 +626,10 @@ p > a:not([class]) {
   gap: 8px;
   min-height: var(--tap);
   padding: 8px 20px;
-  border: 1.5px solid var(--accent);
-  border-radius: 24px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 999px;
   background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--accent);
   font-size: 0.9375rem;
   font-weight: 600;
@@ -616,24 +642,46 @@ p > a:not([class]) {
   -webkit-touch-callout: none;
   transition:
     transform 140ms var(--ease-out),
-    background-color 140ms ease;
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
+/* 손가락으로 눌렀을 때도 바탕이 바뀌어 눌린 것이 보인다 */
 .btn:active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: none;
   transform: scale(0.97);
+}
+.btn:focus-visible {
+  outline-offset: 3px;
 }
 .btn.primary {
   border-color: var(--accent);
   background: var(--accent);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--accent) 30%, transparent),
+    0 6px 16px -6px color-mix(in srgb, var(--accent) 55%, transparent);
   color: var(--on-accent);
 }
+.btn.primary:active {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
 .btn.danger {
-  border-color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
   color: var(--danger);
+}
+.btn.danger:active {
+  border-color: var(--danger);
+  background: var(--danger-soft);
 }
 .btn.quiet {
   padding-inline: 14px;
   border-color: transparent;
   background: none;
+  box-shadow: none;
   color: var(--accent);
   font-size: var(--t-sm);
 }
@@ -641,6 +689,7 @@ p > a:not([class]) {
   color: var(--danger);
 }
 .btn.quiet:active {
+  border-color: transparent;
   background: var(--surface-2);
 }
 .btn[aria-busy="true"] {
@@ -676,6 +725,13 @@ p > a:not([class]) {
 .actions.end {
   justify-content: flex-end;
 }
+/* 휴대폰: 높이(누르는 자리 44px)는 그대로 두고 좌우 여백과 글자만 줄인다 */
+@media (max-width: 759px) {
+  .btn {
+    padding-inline: 16px;
+    font-size: var(--t-sm);
+  }
+}
 
 /* ---- 입력 ---------------------------------------------------------------- */
 label,
@@ -695,9 +751,22 @@ legend {
   min-height: 48px;
   padding: 10px 14px;
   border: 1.5px solid var(--line-strong);
-  border-radius: var(--r-sm);
+  border-radius: 14px;
   background-color: var(--surface);
-  font-size: var(--t-md);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
+  font-size: var(--t-md); /* 16px 아래로 내리면 아이폰이 초점을 줄 때 화면을 확대한다 */
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
+}
+/* 초점은 파란 테두리와 옅은 파란 띠로 보인다. 고대비 모드에서는 투명한 윤곽선이 대신 그려진다. */
+.field :is(input, textarea, select):focus-visible,
+.composer :is(textarea, select):focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .field textarea {
   min-height: 120px;
@@ -715,6 +784,11 @@ legend {
 .field input[aria-invalid="true"],
 .field textarea[aria-invalid="true"] {
   border-color: var(--danger);
+}
+.field :is(input, textarea)[aria-invalid="true"]:focus-visible,
+.composer textarea[aria-invalid="true"]:focus-visible {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 16%, transparent);
 }
 ::placeholder {
   color: var(--muted);
@@ -750,14 +824,20 @@ legend {
   }
 }
 
+/* 요청 칸은 옅은 테두리와 그림자로 바탕 위에 살짝 떠 있다. 초점은 칸 안의 입력창에만 그린다. */
 .composer {
-  border: 0;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   border-radius: var(--r-md);
   background: var(--surface);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent),
+    0 10px 28px -12px color-mix(in srgb, var(--ink) 18%, transparent);
+  transition: box-shadow 160ms ease;
 }
-.composer:has(textarea:focus-visible) {
-  outline: 3px solid var(--accent);
-  outline-offset: 0;
+.composer:has(textarea:focus) {
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent),
+    0 14px 36px -14px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .composer > * {
   padding-inline: 24px;
@@ -767,14 +847,16 @@ legend {
   gap: 8px;
   padding-top: 22px;
 }
-/* 적는 칸임이 한눈에 보이게 옅은 바탕과 테두리로 칸을 그린다 */
+/* 적는 칸임이 한눈에 보이게 옅은 바탕과 테두리로 칸을 그린다.
+   글에 맞춰 늘어나지 않는 브라우저나 빈 칸의 예시 글이 잘리지 않게, 줄 높이(lh)로 최소 두 줄을 잡는다. */
 .composer textarea {
   width: 100%;
-  min-height: 84px;
-  padding: 12px 14px;
+  min-height: 86px;
+  min-height: calc(2lh + 27px);
+  padding: 12px 16px;
   border: 1.5px solid var(--line);
-  border-radius: var(--r-sm);
-  outline: none;
+  border-radius: 16px;
+  outline: 2px solid transparent; /* 초점은 아래 테두리와 띠로 그린다. 고대비 모드에서만 윤곽선이 보인다. */
   background: var(--surface-2);
   font-size: var(--t-lg);
   line-height: 1.55;
@@ -783,25 +865,30 @@ legend {
   max-height: 320px;
   transition:
     background-color 140ms ease,
-    border-color 140ms ease;
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 .composer textarea:focus {
-  border-color: var(--line-strong);
+  border-color: var(--accent);
   background: var(--surface);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .composer textarea[aria-invalid="true"] {
   border-color: var(--danger);
+}
+.composer textarea::placeholder {
+  color: color-mix(in srgb, var(--muted) 85%, var(--surface-2));
 }
 .composer-text .label-note {
   margin-left: 6px;
   color: var(--muted);
   font-weight: 400;
 }
-/* 글에 맞춰 늘어나지 않는 브라우저에서는 처음부터 네 줄로 두고 직접 늘릴 수 있게 한다 */
+/* 글에 맞춰 늘어나지 않는 브라우저에서는 처음부터 세 줄로 두고 직접 늘릴 수 있게 한다 */
 @supports not (field-sizing: content) {
-  .composer textarea,
-  #ask-prompt {
+  .composer textarea {
     min-height: 118px;
+    min-height: calc(3lh + 27px);
     resize: vertical;
   }
 }
@@ -831,9 +918,34 @@ legend {
   min-height: 48px;
   font-size: var(--t-md);
 }
-@media (max-width: 479px) {
+/* 지역 칸은 입력창과 같은 옅은 바탕으로 맞춘다 */
+.composer-foot select {
+  border-color: var(--line);
+  background-color: var(--surface-2);
+}
+/* 휴대폰: 지역과 요청하기를 한 줄에 둔다. 버튼이 화면 폭을 다 차지하지 않는다. */
+@media (max-width: 759px) {
   .composer-foot .btn {
-    flex: 1 1 100%;
+    min-width: 112px;
+    min-height: var(--tap);
+    padding-inline: 20px;
+    font-size: 0.9375rem;
+  }
+  .composer-foot select {
+    min-height: var(--tap);
+  }
+}
+@media (max-width: 479px) {
+  .composer-foot {
+    flex-wrap: nowrap;
+  }
+  .composer-foot .field {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .composer-foot .btn {
+    flex: none;
+    min-width: 0;
   }
 }
 .choices {
@@ -861,18 +973,23 @@ legend {
   min-height: var(--tap);
   padding-inline: 16px;
   border: 1.5px solid transparent;
-  border-radius: 22px;
+  border-radius: 999px;
   background: var(--surface-2);
   color: var(--ink-2);
   font-size: 0.9375rem;
   font-weight: 500;
   user-select: none;
   -webkit-user-select: none;
-  transition: background-color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 140ms var(--ease-out);
 }
 .choice input:checked + span {
   border-color: var(--accent);
   background: var(--accent-soft);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 22%, transparent);
   color: var(--accent);
   font-weight: 700;
 }
@@ -882,14 +999,21 @@ legend {
 }
 .choice input:active + span {
   background: var(--accent-soft);
+  transform: scale(0.97);
 }
 
-@media (max-width: 479px) {
-  .composer .choices {
-    gap: 6px;
+/* 휴대폰: 고르는 칸은 38px로 보이지만, 위아래 3px씩 누르는 자리를 더해 손가락이 닿는 곳은 44px 그대로다. */
+@media (max-width: 759px) {
+  .choices:not(.halves) {
+    gap: 0 6px;
   }
-  .composer .choice span {
-    padding-inline: 12px;
+  .choices:not(.halves) .choice {
+    padding-block: 3px;
+  }
+  .choices:not(.halves) .choice span {
+    min-height: calc(var(--tap) - 6px);
+    padding-inline: 13px;
+    font-size: var(--t-sm);
   }
 }
 
@@ -1446,16 +1570,34 @@ legend {
 .idea {
   min-height: var(--tap);
   padding: 8px 18px;
-  border: 1.5px solid var(--accent);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 40%, var(--line));
   border-radius: 22px 22px 6px 22px;
-  background: none;
+  background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--accent);
   font-size: 0.9375rem;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    transform 140ms var(--ease-out),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 .idea:active {
+  border-color: var(--accent);
   background: var(--accent-soft);
+  box-shadow: none;
+  transform: scale(0.97);
+}
+@media (max-width: 759px) {
+  .ideas {
+    gap: 6px;
+  }
+  .idea {
+    padding: 6px 14px;
+    font-size: var(--t-sm);
+  }
 }
 /* 내 요청이 몇 개인지는 첫 그림 전에 안다. 그만큼 자리를 잡아 두어 아래 내용이 밀리지 않게 한다. */
 #mine {
@@ -1513,6 +1655,10 @@ legend {
   background: var(--ink);
   color: var(--surface);
 }
+.link-tip .btn:active {
+  border-color: var(--ink-2);
+  background: var(--ink-2);
+}
 :root[data-rows] #mine,
 #mine.on {
   display: block;
@@ -1549,11 +1695,19 @@ legend {
   #view-ask .lead {
     margin-bottom: 18px;
   }
+  .composer > * {
+    padding-inline: 18px;
+  }
   .composer-text {
     padding-top: 18px;
   }
+  /* 예시 글이 360px 폭에서 두 줄이 된다. 세 줄 높이를 잡아 잘리지 않게 하고, 글자는 16px(아이폰 확대 방지선)에 맞춘다. */
   .composer textarea {
-    min-height: 60px;
+    min-height: 100px;
+    min-height: calc(3lh + 27px);
+    padding-inline: 14px;
+    font-size: var(--t-md);
+    line-height: 1.5;
   }
   .composer .composer-status {
     min-height: 24px;
@@ -2490,16 +2644,34 @@ body.bare .offline {
 @media (hover: hover) and (pointer: fine) {
   .btn:hover,
   .idea:hover {
+    border-color: var(--accent);
     background: var(--accent-soft);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 10%, transparent);
   }
   .btn.primary:hover {
+    border-color: var(--accent-hover);
     background: var(--accent-hover);
+    box-shadow:
+      0 1px 2px color-mix(in srgb, var(--accent) 30%, transparent),
+      0 8px 20px -6px color-mix(in srgb, var(--accent) 60%, transparent);
   }
   .btn.danger:hover {
+    border-color: var(--danger);
     background: var(--danger-soft);
   }
+  .btn.quiet:hover {
+    border-color: transparent;
+    box-shadow: none;
+  }
   .link-tip .btn:hover {
+    border-color: var(--ink-2);
     background: var(--ink-2);
+  }
+  .field :is(input, textarea, select):not(:focus, [aria-invalid="true"]):hover {
+    border-color: var(--ink-2);
+  }
+  .composer :is(textarea, select):not(:focus, [aria-invalid="true"]):hover {
+    border-color: color-mix(in srgb, var(--line-strong) 55%, var(--line));
   }
   .nav a:not([aria-current]):hover,
   .back:hover {
@@ -2527,6 +2699,8 @@ body.bare .offline {
 @media (prefers-reduced-motion: reduce) {
   .btn:active,
   .link:active,
+  .idea:active,
+  .choice input:active + span,
   .link:hover::after,
   .dialog,
   .dialog[open],
