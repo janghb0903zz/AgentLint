@@ -124,10 +124,52 @@ export const AXES = [
   ["LOCAL_MATCH", "지역 매칭"],
 ];
 export const AXIS = Object.fromEntries(AXES);
+/** 네 가지 이름 옆에 함께 적는 일상어. 이름(관측 범위 등)은 그대로 두고 뜻을 바로 알 수 있게 한다. */
+export const AXIS_PLAIN = {
+  OBSERVATION_SCOPE: "여러 AI 추천",
+  INTENT_EVIDENCE: "분위기·목적 일치",
+  WEEKLY_TREND: "최근 인기",
+  LOCAL_MATCH: "지역 일치",
+};
+
+// ---- 답에 적힌 구체적인 주장 ----------------------------------------------------
+// 핀셋이 확인하는 것은 브랜드의 추천 기록(여러 AI 추천·목적·최근 흐름·지역)뿐이다. 영업시간·예약·메뉴·가격 같은 말은 확인하지 않으므로 따로 알린다.
+const CLAIM_KINDS = [
+  ["영업시간", /영업|오픈|문을?\s?(열|닫)|[0-9]\s?시|시까지|휴무|쉬는 날|연중무휴|브레이크|늦게까지|일찍/],
+  ["예약·대기", /예약|웨이팅|대기|기다리|줄 서|주문/],
+  ["메뉴·가격", /메뉴|가격|[0-9][0-9,]*\s?원|만\s?원|저렴|할인|비싸|양이|세트|구성/],
+  ["좌석·시설", /좌석|자리|룸|단체석|주차|창가|테라스|콘센트|포장/],
+  ["재고·배송", /재고|품절|배송|택배/],
+];
+
+/**
+ * 답의 문장 가운데 영업시간·예약·메뉴 같은 구체적인 주장을 찾는다. 한 문장에 여러 종류가 있으면 모두 붙인다.
+ * @param text 비서가 준 답 그대로
+ * @param names 답에서 찾은 후보 이름. 문장에 이름이 있으면 그 이름으로 검색 링크를 만든다.
+ * @returns [{ text, kinds: ["영업시간", …], name }] 최대 max개
+ */
+export function answerClaims(text, names = [], max = 6) {
+  const out = [];
+  const find = (s) => names.find((n) => n && s.includes(n)) ?? "";
+  for (const raw of String(text ?? "").split(/\n+/)) {
+    const line = raw.replace(/\*\*|__|^\s*(?:[-*•]|\d+[.)])\s*/g, "").trim();
+    // 같은 줄의 문장은 그 줄의 이름을 잇는다. "스타벅스 — 좌석이 넓어요. 앱으로 주문하면…"의 둘째 문장. 다른 줄의 이름은 잇지 않는다.
+    const owner = find(line);
+    for (const sentence of line.replace(/([.!?。])\s+/g, "$1\n").split("\n")) {
+      const s = sentence.trim();
+      if (s.length < 4) continue;
+      const kinds = CLAIM_KINDS.filter(([, re]) => re.test(s)).map(([kind]) => kind);
+      if (!kinds.length) continue;
+      out.push({ text: s.length > 90 ? `${s.slice(0, 88).trim()}…` : s, kinds, name: find(s) || owner });
+      if (out.length >= max) return out;
+    }
+  }
+  return out;
+}
 
 /** 기록이 없어 확인하지 못한 항목은 한 줄로 모은다. 후보마다 '기록 없음'이 줄줄이 되풀이되지 않는다. */
 export function unknownLabel(checks) {
-  return `확인 못 함: ${checks.map((c) => AXIS[c.axis] || "그 밖의 항목").join(", ")}`;
+  return `확인 못 함: ${checks.map((c) => (AXIS[c.axis] ? `${AXIS[c.axis]}(${AXIS_PLAIN[c.axis]})` : "그 밖의 항목")).join(", ")}`;
 }
 
 /** 확인 항목 하나를 풀어 쓴 문장 */

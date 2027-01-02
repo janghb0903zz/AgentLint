@@ -28,11 +28,26 @@ test("sample ids resolve via GET and via one-click POST", async () => {
   for (const id of Object.keys(SAMPLES)) {
     const r = await (await handleRequest(new Request(`http://localhost/api/lint/${id}`), env)).json();
     assert.equal(r.id, id);
-    assert.equal(r.data_mode, "sample");
+    // 가상 샘플은 샘플 스냅샷으로, 실제 브랜드 샘플은 실데이터(키가 없으면 시드)로 판정한다
+    assert.equal(r.data_mode, SAMPLES[id].real ? "seed" : "sample", id);
     assert.ok(r.segments);
   }
   const one = await (await lint({ sample: "sample-gangnam-dinner" })).json();
   assert.equal(one.id, "sample-gangnam-dinner");
+});
+
+test("the real-brand sample uses real records: every name is listed and the verdicts differ", async () => {
+  resetRateLimit();
+  const real = Object.keys(SAMPLES).filter((id) => SAMPLES[id].real);
+  assert.ok(real.length >= 1, "실제 브랜드 예시가 하나 이상 있다");
+  for (const id of real) {
+    const r = await (await handleRequest(new Request(`http://localhost/api/lint/${id}`), env)).json();
+    assert.equal(r.real_sample, true, id);
+    assert.ok(r.brands.length >= 3, id);
+    assert.ok(r.brands.every((b) => b.matched), `${id}: 실제 브랜드는 모두 GenRank 목록에 있다`);
+    assert.ok(new Set(r.brands.map((b) => b.status)).size > 1, `${id}: 가상 가게처럼 모두 기록 없음으로 몰리지 않는다`);
+    assert.ok(r.decision.total_candidates > 0 && r.decision.top_picks.length > 0, id);
+  }
 });
 
 test("input validation: required, brand-only, too long", async () => {

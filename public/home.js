@@ -2,7 +2,7 @@
 import { $, announce, api, confirmDialog, copyButton, copyText, el, focusHeading, icon, loadHealth, renderInto, toast, whileBusy } from "./app.js";
 import { createExplore } from "./explore.js";
 import { carryRecord, openInstallGuide, welcomeInstall } from "./install.js";
-import { AGENTS, PURPOSES, REGIONS, findingText, josa, relativeTimeKo } from "./plain.js";
+import { AGENTS, PURPOSES, REGIONS, findingText, josa, relativeTimeKo, weekLabel } from "./plain.js";
 import { CHECK_EVERY, linksFor, monitorPrompt, pingPrompt, renamePrompt, requestPrompt, revisionPrompt } from "./prompts.js";
 import { renderResult } from "./result.js";
 import { createSession, isRequest, parseUrl } from "./session.js";
@@ -70,6 +70,7 @@ function go(hash) {
 function moveTo() {
   const before = here;
   here = parseUrl(location);
+  pickMode();
   const back = forward ? null : (scrolls.get(location.hash) ?? 0);
   forward = false;
   if (before.route === "explore" && here.route !== "explore") explore.leave();
@@ -175,7 +176,9 @@ function renderAsk() {
   const lost = s.state === "missing";
   document.documentElement.toggleAttribute("data-only", viewOnly);
   if (s.keyRejected) $("#ask-only-text").textContent = "링크에 든 열쇠가 바뀌어서 보기 전용으로 열었어요. 새 전용 링크로 다시 열어 주세요.";
-  $("#ask-form").hidden = $("#ask-next").hidden = $("#ask-link").hidden = $(".ideas").hidden = lost && Boolean(here.code);
+  const blocked = lost && Boolean(here.code);
+  $("#ask-next").hidden = $("#ask-more").hidden = $(".ideas").hidden = blocked;
+  showMode(blocked);
 
   renderInto($("#ask-notice"), [lost, here.code], () => {
     if (lost && here.code) {
@@ -184,9 +187,12 @@ function renderAsk() {
     return lost ? el("p", { class: "note warn" }, "저장해 둔 기록을 서버에서 찾지 못했어요. 새로 요청하면 빈 기록으로 시작해요.") : null;
   });
 
-  $("#ask-next").textContent = live()
-    ? `${josa(agentName(), "이", "가")} ${CHECK_EVERY} 새 요청을 확인하고 있어요. 조건을 적으면 스스로 가져가서 검수까지 이어져요.`
-    : "누르면 AI에게 보낼 질문을 만들어 드려요. 가입하지 않아도 돼요.";
+  $("#ask-next").textContent =
+    mode === "check"
+      ? "요청문을 복사하지 않아도 돼요. 붙여 넣은 답을 바로 추천 기록과 맞춰 봐요. 가입하지 않아도 돼요."
+      : live()
+        ? `${josa(agentName(), "이", "가")} ${CHECK_EVERY} 새 요청을 확인하고 있어요. 조건을 적으면 스스로 가져가서 검수까지 이어져요.`
+        : "누르면 AI에게 보낼 질문을 만들어 드려요. 가입하지 않아도 돼요.";
 
   $("#mine-title").textContent = viewOnly ? "요청" : "내 요청";
   const list = plans();
@@ -266,6 +272,7 @@ function prefill({ prompt = "", purpose = "", region = "" }) {
   $("#ask-form").elements.purpose.value = purpose in PURPOSES ? purpose : "";
   $("#ask-region").value = region in REGIONS ? region : "";
   showRequestCount();
+  mode = "ask"; // 조건을 채운 칸이 보이게 '질문 만들기' 갈래로 연다
   go("#/ask");
   $("#ask-prompt").focus();
 }
@@ -290,6 +297,83 @@ $("#ask-form").addEventListener("submit", async (e) => {
       s.snapshot.plans.unshift(plan);
       s.snapshot.tasks.unshift(task);
       go(`#/plan/${plan.id}`);
+      session.load();
+    } catch (err) {
+      error.textContent = err.message;
+    }
+  });
+});
+
+// ---- 시작하는 두 갈래: 조건으로 질문 만들기(ask) · 받은 답 바로 검수하기(check) -----------
+// 이미 AI 답을 받은 사람은 조건 적기와 요청문 복사를 건너뛴다. 주소 #/ask?mode=check로도 바로 연다.
+let mode = "ask";
+const modeTabs = [...document.querySelectorAll("[data-mode]")];
+
+/** 주소에 mode가 있으면 그 갈래로 연다. 화면을 옮길 때만 읽으므로, 탭을 바꾼 뒤 주기 새로고침이 와도 되돌리지 않는다. */
+function pickMode() {
+  if (here.route === "ask" && here.params.has("mode")) mode = here.params.get("mode") === "check" ? "check" : "ask";
+}
+
+/** 고른 갈래의 탭과 입력 칸만 보인다. 바로 검수에서는 세 단계 중 '실행 전 검수'가 지금 할 단계다. */
+function showMode(blocked = false) {
+  for (const t of modeTabs) {
+    const on = t.dataset.mode === mode;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1;
+  }
+  $("#ask-modes").hidden = blocked;
+  $("#ask-form").hidden = blocked || mode !== "ask";
+  $("#direct-form").hidden = blocked || mode !== "check";
+  const now = mode === "check" ? 2 : 0;
+  document.querySelectorAll(".flow li").forEach((li, i) => (i === now ? li.setAttribute("aria-current", "step") : li.removeAttribute("aria-current")));
+}
+
+function setMode(next) {
+  mode = next === "check" ? "check" : "ask";
+  renderAsk();
+}
+for (const t of modeTabs) {
+  t.addEventListener("click", () => setMode(t.dataset.mode));
+  // 탭 목록은 화살표로 옮겨 다닌다
+  t.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const i = modeTabs.indexOf(t);
+    const next = modeTabs[e.key === "Home" ? 0 : e.key === "End" ? modeTabs.length - 1 : (i + step + modeTabs.length) % modeTabs.length];
+    setMode(next.dataset.mode);
+    next.focus();
+  });
+}
+
+/** 다른 답을 바로 검수하러 요청 화면으로 간다 */
+function startCheck() {
+  mode = "check";
+  go("#/ask");
+  $("#direct-text").focus();
+}
+
+// 붙여 넣은 답을 요청 없이 바로 확인한다. 기존 붙여 넣기와 같은 주소(/plans, manual)를 쓰고, 결과는 요청 하나의 화면이 그대로 그린다.
+const directArea = $("#direct-text");
+const showDirectCount = countChars(directArea, $("#direct-count"), MAX_ANSWER);
+directArea.addEventListener("input", () => $("#direct-error").textContent && fieldError(directArea, $("#direct-error"), ""));
+$("#direct-region").append(...Object.entries(REGIONS).map(([value, label]) => el("option", { value }, label)));
+$("#direct-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const error = $("#direct-error");
+  const text = directArea.value.trim();
+  if (!text) return fieldError(directArea, error, "AI에게 받은 답을 붙여 넣어 주세요.");
+  if (text.length > MAX_ANSWER) return fieldError(directArea, error, "글이 길어요. 후보 이름과 설명이 있는 부분만 남겨 주세요.");
+  fieldError(directArea, error, "");
+  await whileBusy($("#direct-submit"), async () => {
+    try {
+      const s = await session.ensure();
+      const { plan } = await api(`/api/w/${s.code}/plans`, { method: "POST", key: s.key, body: { text, purpose: e.target.elements.purpose.value, region: $("#direct-region").value, manual: true } });
+      e.target.reset();
+      showDirectCount();
+      s.snapshot.plans.unshift(plan);
+      go(`#/plan/${plan.id}`);
+      announce(findingText(plan.decision));
       session.load();
     } catch (err) {
       error.textContent = err.message;
@@ -417,6 +501,10 @@ function renderPlan() {
     renderInto($("#plan-result"), "", () => null);
     renderWait(plan, openTasks(plan.id)[0] ?? null);
   }
+  // 요청 없이 답만 붙여 넣은 결과(바로 검수)에는 보낼 요청문이 없다. 요청문 복사와 보내기 단계를 숨기고 붙여 넣기만 남긴다.
+  const direct = !plan.request_prompt;
+  $("#step-copy").hidden = $("#step-send").hidden = direct;
+  $("#wait-summary").textContent = direct ? "받은 답 다시 붙여 넣기" : "직접 보내거나 받은 답 붙여 넣기";
   showPaste(plan.id, found);
   renderSide(plan);
 }
@@ -494,15 +582,32 @@ $("#paste-form").addEventListener("submit", async (e) => {
   });
 });
 
+/** 공유할 때 링크와 함께 보내는 한 줄 요약. 받은 사람이 링크를 열기 전에 무엇을 확인했는지 안다. */
+function shareLine(title, decision) {
+  const picks = [...(decision?.top_picks ?? []), ...(decision?.extra_passed ?? [])].map((b) => b.name);
+  const picked = picks.length ? ` (${decision.unit === "개" ? "고른 것" : "고른 곳"}: ${picks.slice(0, 3).join(", ")}${picks.length > 3 ? " 외" : ""})` : "";
+  return `[핀셋 검수] ${title} · ${findingText(decision)}${picked} · 출처: GenRank.com`;
+}
+
+/** 공유하기(한 줄 요약 + 링크 복사)와 링크만 복사. 복사하면 알림(토스트)이 뜬다. */
+function shareActions(url, line, { primary = true } = {}) {
+  return [
+    copyButton("공유하기", { class: primary ? "btn primary" : "btn", "data-focus": "share", text: `${line}\n${url}`, message: "한 줄 요약과 링크를 복사했어요. 메신저에 붙여 넣어 보내세요." }),
+    copyButton("링크만 복사", { class: "btn quiet", "data-focus": "share-link", text: url, message: "공유 링크를 복사했어요." }),
+  ];
+}
+
 function renderSide(plan) {
   const input = plan.result?.input;
   const purpose = input ? choiceText(PURPOSES[input.purpose], input.purpose_source) : PURPOSES[plan.purpose];
   const region = input ? choiceText(REGIONS[input.region], input.region_source) : REGIONS[plan.region];
   const done = plan.stage === "done";
   const shareUrl = plan.result?.report_url || `${location.origin}/lint/${plan.id}`;
+  const line = done && plan.decision?.total_candidates > 0 ? shareLine(fullTitle(plan), plan.decision) : "";
   const when = relativeTimeKo(plan.updated_at);
   const request = plan.request_prompt === fullTitle(plan) ? "" : plan.request_prompt; // 말풍선과 같은 글을 되풀이하지 않는다
-  renderInto($("#plan-side"), [plan.id, request, purpose, region, done, when, shareUrl, canEdit()], () => [
+  const direct = !plan.request_prompt; // 요청 없이 답만 붙여 넣은 결과
+  renderInto($("#plan-side"), [plan.id, request, purpose, region, done, when, shareUrl, line, canEdit()], () => [
     el("h2", { class: "sr-only" }, "요청 정보"),
     facts([
       ["요청", request && requestText(request)],
@@ -513,8 +618,11 @@ function renderSide(plan) {
     el(
       "div",
       { class: "actions" },
-      done && plan.decision?.total_candidates > 0 && copyButton("공유 링크 복사", { "data-focus": "share", text: shareUrl, message: "공유 링크를 복사했어요." }),
-      canEdit() && el("button", { type: "button", class: "btn", "data-focus": "again", onclick: () => prefill({ prompt: plan.request_prompt, purpose: plan.purpose, region: plan.region }) }, "조건 바꿔 다시 요청")
+      line ? shareActions(shareUrl, line) : null,
+      canEdit() &&
+        (direct
+          ? el("button", { type: "button", class: "btn", "data-focus": "again", onclick: startCheck }, "다른 답 검수하기")
+          : el("button", { type: "button", class: "btn", "data-focus": "again", onclick: () => prefill({ prompt: plan.request_prompt, purpose: plan.purpose, region: plan.region }) }, "조건 바꿔 다시 요청"))
     ),
     done && plan.decision?.total_candidates > 0 && el("p", { class: "small muted" }, "공유 링크에는 확인 결과만 있어요. 요청한 글과 비서의 답은 보이지 않고, 요청을 지우면 링크도 닫혀요."),
     canEdit() && el("button", { type: "button", class: "btn quiet danger", "data-focus": "delete", onclick: (e) => removePlan(plan, e.detail === 0) }, "이 요청 지우기"),
@@ -577,6 +685,8 @@ function noticeArrivals() {
 
 // ---- 예시 ------------------------------------------------------------------
 const EXAMPLES = {
+  // real: 실제 브랜드를 실제 추천 기록으로 확인한 예시. 가상 가게 예시와 달리 지도·검색 링크를 단다.
+  "sample-real-coffee": { title: "가성비 커피 프랜차이즈", prompt: "가성비 좋은 커피 프랜차이즈 추천해 줘", purpose: "value", region: "", real: true },
   "sample-gangnam-dinner": { title: "강남 팀 회식 장소", prompt: "강남에서 팀 회식하기 좋은 곳 찾아 줘", purpose: "team", region: "gangnam" },
   "sample-seongsu-date": { title: "성수 데이트 코스", prompt: "이번 주말 성수 데이트 코스 추천해 줘", purpose: "date", region: "seongsu" },
   "sample-parents-supplement": { title: "부모님 영양제 선물", prompt: "부모님께 선물할 영양제 추천해 줘", purpose: "gift", region: "" },
@@ -611,23 +721,33 @@ function renderExample() {
   $("#plan-title").textContent = ex.title;
   setTitle(`예시 ${ex.title}`);
   showWait("");
+  const real = Boolean(ex.real);
   renderInto($("#plan-result"), ["example", id, Boolean(data)], () =>
     data
       ? [
-          el("div", { class: "note sample-note" }, el("p", { class: "sample-badge" }, "예시 데이터"), el("p", {}, "가게와 제품 이름은 지어낸 것이라 실제로는 없어요. 그래서 지도나 GenRank 링크도 달지 않았어요.")),
+          real
+            ? el("div", { class: "note sample-note" }, el("p", { class: "sample-badge real" }, "실제 브랜드"), el("p", {}, "가상 가게가 아니에요. 실제로 있는 브랜드 이름을 GenRank의 실제 추천 기록과 맞춰 본 결과예요. AI 답 문장은 예시로 만든 것이라, 영업시간이나 가격 같은 내용은 직접 확인해 주세요."))
+            : el("div", { class: "note sample-note" }, el("p", { class: "sample-badge" }, "예시 데이터"), el("p", {}, "가게와 제품 이름은 지어낸 것이라 실제로는 없어요. 그래서 지도나 GenRank 링크도 달지 않았어요.")),
           originAnswer(data),
-          ...renderResult(data, data.decision, { example: true }),
+          ...(real ? renderResult(data, data.decision) : renderResult(data, data.decision, { example: true })),
         ]
       : skeleton()
   );
-  renderInto($("#plan-side"), ["example", id], () => [
+  const shareUrl = `${location.origin}/lint/${id}`;
+  renderInto($("#plan-side"), ["example", id, Boolean(data)], () => [
     el("h2", { class: "sr-only" }, "예시 요청 정보"),
     facts([
       ["예시 요청", ex.prompt],
       ["목적", PURPOSES[ex.purpose]],
       ["지역", REGIONS[ex.region]],
+      ["추천 기록 기준", real && data ? weekLabel(data.data_week) : ""],
     ]),
-    el("div", { class: "actions" }, el("button", { type: "button", class: "btn primary", onclick: () => prefill(ex) }, "이 조건으로 직접 해 보기")),
+    el(
+      "div",
+      { class: "actions" },
+      el("button", { type: "button", class: "btn primary", onclick: () => prefill(ex) }, "이 조건으로 직접 해 보기"),
+      data?.decision?.total_candidates > 0 ? shareActions(shareUrl, shareLine(`예시 ${ex.title}`, data.decision), { primary: false }) : null
+    ),
   ]);
 }
 
@@ -672,6 +792,7 @@ function renderConnect() {
   const name = AGENTS[picked.value];
   $("#monitor-sub").textContent = `${name} 채팅창에 붙여 넣으면 ${CHECK_EVERY} 새 요청을 확인하기 시작해요.`;
   $("#monitor-prompt").textContent = monitorPrompt(links(), agentKey());
+  $("#ping-prompt").textContent = pingPrompt(links(), agentKey()); // 3단계 '확인 문장 복사'로 보내는 글을 미리 볼 수 있게 한다
   if (!revising) $("#toggle-revise").checked = ws.auto_revise !== false;
 
   // 주소를 한 번 연 것(opened)과 정해진 시간마다 확인하는 것(active)은 다르다. 한 번 열었다고 스스로 가져가지는 않는다.
@@ -895,6 +1016,7 @@ function firstScreen() {
 
 async function start() {
   loadHealth();
+  pickMode();
   const { code, key } = here;
   const opening = session.open({ code, key }); // 먼저 상태를 '불러오는 중'으로 바꾼 뒤에 그린다
   update();

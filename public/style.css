@@ -1479,6 +1479,62 @@ legend {
 .axes .muted {
   margin-top: 4px;
 }
+/* 네 가지 이름 옆의 일상어: 관측 범위 · 여러 AI 추천 */
+.axes-list > .axis-pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.axis-pair small {
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-weight: 500;
+}
+/* 답에 적힌 영업시간·예약·메뉴 같은 주장: 핀셋이 확인한 범위와 나눠서 보여 준다 */
+.claims .scope {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 0.9375rem;
+}
+.claims .scope > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.claims .scope dt {
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-weight: 700;
+}
+@media (min-width: 640px) {
+  .claims .scope {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.claims-list {
+  display: grid;
+  gap: 10px;
+}
+.claims-list > li {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-size: 0.9375rem;
+}
+.claim-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.claims-list .links {
+  margin-top: 6px;
+  font-size: var(--t-sm);
+}
 .checks li,
 .reasons li {
   display: flex;
@@ -1595,7 +1651,7 @@ legend {
 
 /* ---- 요청 화면 -------------------------------------------------------------- */
 /* 열쇠 없이 연 기록은 볼 수만 있다. boot.js가 첫 그림 전에 표시한다. */
-:root[data-only] :is(#ask-form, #ask-next, .ideas),
+:root[data-only] :is(#ask-form, #direct-form, #ask-modes, #ask-next, .ideas),
 :root:not([data-only]) #ask-only {
   display: none;
 }
@@ -1647,6 +1703,74 @@ legend {
 }
 #ask-next {
   margin-top: 14px;
+}
+/* 시작하는 두 갈래: 조건으로 질문 만들기 / 받은 AI 답변 바로 검수하기. 고른 쪽만 흰 바탕으로 떠 보인다. */
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.mode {
+  min-height: var(--tap);
+  padding: 8px 12px;
+  border: 0;
+  border-radius: calc(var(--r-md) - 4px);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+.mode[aria-selected="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--accent);
+  font-weight: 700;
+}
+.mode:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 479px) {
+  .mode {
+    padding-inline: 8px;
+    font-size: var(--t-sm);
+  }
+}
+/* 실제 브랜드 예시 표시. 지어낸 가게의 '예시 데이터'(먹색 바탕)와 헷갈리지 않게 흰 바탕에 먹색 테두리를 쓴다. */
+.sample-badge.real,
+.idea-tag {
+  border: 1px solid var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+}
+.idea-tag {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  line-height: 1.6;
+  vertical-align: 1px;
+}
+/* 비서 연결 안내는 첫 화면 입력 아래에 접어 둔다 */
+.more-ways {
+  margin-top: 18px;
+  text-align: center;
+}
+.more-ways > .link-tip {
+  margin-top: 8px;
+  text-align: left;
 }
 .ideas {
   display: flex;
@@ -1709,7 +1833,7 @@ legend {
 }
 /* 비서 연결 안내: 비서가 지금 스스로 확인하고 있거나(yes, 메뉴의 점이 켜진 것과 같은 기준) 연결 없이 쓰기로 했으면(alone) 보이지 않는다.
    첫 그림 전에 boot.js가, 그다음에는 home.js의 update()가 정한다. '연결됐어요'(.tip-done)는 #ask-link.done일 때만 보인다. */
-:root:is([data-linked], [data-only]) #ask-link,
+:root:is([data-linked], [data-only]) #ask-more,
 :root[data-linked] #alone,
 :root[data-linked="yes"] #carry,
 :root:not([data-app]) #carry,
@@ -2718,6 +2842,19 @@ body.bare .offline {
 @media (min-width: 640px) {
   .spec > li {
     grid-template-columns: 184px minmax(0, 1fr);
+  }
+}
+/* HTTP 주소 표: 행마다 복사 버튼. 좁은 화면에서는 주소 아래에 놓인다. */
+.spec.copyable > li > .btn {
+  justify-self: start;
+}
+@media (min-width: 640px) {
+  .spec.copyable > li {
+    grid-template-columns: 184px minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .spec.copyable > li > .btn {
+    justify-self: end;
   }
 }
 .diff {

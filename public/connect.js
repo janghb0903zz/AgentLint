@@ -1,7 +1,7 @@
 // 개발자 안내(/connect): 내 기록에 연결하는 주소와 도구별 설정, 웹훅, 실제 요청·응답.
-import { $, api, confirmDialog, copyButton, el, loadHealth, renderInto, toast, whileBusy } from "./app.js";
+import { $, api, confirmDialog, copyButton, copyText, el, loadHealth, renderInto, toast, whileBusy } from "./app.js";
 import { CONFIG_PATHS, MergeError, cliCommand, cursorDeepLink, fullConfig, mergeConfig } from "./config.js";
-import { relativeTimeKo } from "./plain.js";
+import { koCount, relativeTimeKo } from "./plain.js";
 import { linksFor } from "./prompts.js";
 import { createSession } from "./session.js";
 
@@ -13,7 +13,7 @@ const session = createSession({
 const tool = () => $("input[name=tool]:checked").value;
 const mcpUrl = () => linksFor({ origin: location.origin, code: session.get().code, key: session.get().key }).mcp;
 /** 화면에는 열쇠 대신 '열쇠'라고 적는다. 화면을 캡처하거나 함께 보아도 새지 않는다. */
-const hide = (text) => text.replaceAll(session.get().key, "열쇠");
+const hide = (text) => (session.get().key ? text.replaceAll(session.get().key, "열쇠") : text); // 열쇠가 없을 때 빈 글자로 바꾸면 글자마다 '열쇠'가 끼어든다
 
 // ---- 내 기록에 연결하기 -------------------------------------------------------
 const codeBox = (text) => el("pre", { class: "code", tabindex: "0" }, hide(text));
@@ -23,7 +23,15 @@ const paths = (name) =>
 const SETUP = {
   cli: (url) => [el("p", {}, "터미널에서 이 명령을 실행해 주세요."), codeBox(cliCommand(url)), el("div", {}, copyButton("명령 복사", { class: "btn primary", text: cliCommand(url), message: "명령을 복사했어요." }))],
   claude: (url) => [
-    el("p", {}, "설정 파일에 아래 내용을 넣고 앱을 다시 켜 주세요."),
+    el("p", {}, "설정 파일에 아래 내용을 넣고 앱을 다시 켜 주세요. 쓰던 설정 파일이 있으면 아래 '쓰던 설정 파일에 안전하게 합치기'를 써 주세요."),
+    // 클로드 데스크톱은 npx로 mcp-remote 브리지를 띄운다. Node.js가 없으면 설정을 넣어도 연결되지 않는다.
+    el(
+      "div",
+      { class: "note" },
+      el("p", {}, el("strong", {}, "Node.js가 필요해요")),
+      el("p", {}, "클로드 데스크톱은 이 설정의 npx mcp-remote로 핀셋에 이어져요. 컴퓨터에 Node.js(LTS 버전)가 깔려 있어야 해요. 터미널에서 node -v를 실행해 버전이 나오면 준비된 거예요. 나오지 않으면 Node.js를 설치한 뒤 앱을 다시 켜 주세요."),
+      el("p", {}, el("a", { class: "link", href: "https://nodejs.org/", target: "_blank", rel: "noopener" }, "Node.js 내려받기"))
+    ),
     paths("claude"),
     codeBox(fullConfig("claude", url)),
     el("div", {}, copyButton("설정 복사", { class: "btn primary", text: fullConfig("claude", url), message: "설정을 복사했어요." })),
@@ -44,7 +52,8 @@ const SETUP = {
 function renderSetup() {
   const s = session.get();
   const usable = s.state === "ready" && Boolean(s.key);
-  $("#merge-fold").hidden = !usable || !["claude", "cursor"].includes(tool());
+  // 병합기는 내 기록이 없어도 쓸 수 있다. 그때는 공용 주소(계획 확인 전용)를 넣고 그렇다고 알린다.
+  $("#merge-fold").hidden = !["claude", "cursor"].includes(tool());
   if (s.state === "loading") return;
   renderInto($("#tool-setup"), [s.state, s.key, s.error?.message, tool()], () => {
     if (usable) return el("div", { class: "stack" }, SETUP[tool()](mcpUrl()));
@@ -73,6 +82,7 @@ function renderSetup() {
 $("#tool-picker").addEventListener("change", () => {
   $("#merge-out").replaceChildren();
   $("#merge-error").textContent = "";
+  if (tool() === "claude") $("#merge-fold").open = true; // 클로드 데스크톱은 쓰던 설정 파일이 있는 경우가 많아 병합기를 펼쳐 둔다
   renderSetup();
 });
 
@@ -92,7 +102,8 @@ $("#merge-form").addEventListener("submit", (e) => {
         {},
         merged.replaced ? "전에 넣은 핀셋 설정을 새 주소로 바꿨어요." : "핀셋을 더했어요.",
         merged.kept.length ? ` 원래 있던 서버(${merged.kept.join(", ")})는 그대로 두었어요.` : "",
-        merged.fixes.length ? ` 형식도 바로잡았어요(${merged.fixes.join(", ")}).` : ""
+        merged.fixes.length ? ` 형식도 바로잡았어요(${merged.fixes.join(", ")}).` : "",
+        session.get().key ? "" : " 아직 내 기록이 없어 공용 주소(계획 확인 전용)를 넣었어요. 위에서 내 기록을 만든 뒤 다시 합치면 내 기록 주소로 바뀌어요."
       ),
       codeBox(merged.json),
       el("div", {}, copyButton("합친 설정 복사", { class: "btn primary", text: merged.json, message: "합친 설정을 복사했어요." }))
@@ -104,6 +115,29 @@ $("#merge-form").addEventListener("submit", (e) => {
     area.focus();
   }
 });
+
+// ---- HTTP 주소: 행마다 복사 ----------------------------------------------------
+// API 주소는 헤더로 열쇠를 보내므로 주소에 넣지 않는다. 브라우저로 여는 작업 지시서·보고 화면만 열쇠를 넣는다.
+function httpUrl(kind) {
+  const { code, key } = session.get();
+  const base = location.origin;
+  const c = code || "<code>";
+  const k = key ? encodeURIComponent(key) : "<key>";
+  return {
+    ping: `${base}/api/w/${c}/ping?agent=<name>`,
+    inbox: `${base}/api/w/${c}/inbox?claim=true`,
+    report: `${base}/api/w/${c}/tasks/<task_id>/report`,
+    brief: `${base}/w/${c}/brief.md?key=${k}`,
+    page: `${base}/w/${c}/report?key=${k}`,
+  }[kind];
+}
+for (const row of document.querySelectorAll("#http-rows [data-http]")) {
+  const kind = row.dataset.http;
+  const secret = kind === "brief" || kind === "page";
+  // 누르는 때의 기록으로 주소와 알림 글을 정한다. 기록은 이 화면을 연 뒤에 만들어질 수 있다.
+  const message = () => (!session.get().code ? "주소 모양을 복사했어요. 내 기록을 만들면 실제 주소로 복사돼요." : secret ? "열쇠가 든 주소를 복사했어요. 내 비서에게만 주세요." : "주소를 복사했어요. 열쇠는 헤더로 보내 주세요.");
+  row.append(copyButton("복사", { class: "btn quiet", "aria-label": `${row.firstElementChild.textContent} 주소 복사`, run: (button) => copyText(httpUrl(kind), message(), button) }));
+}
 
 // ---- 웹훅 -----------------------------------------------------------------
 const KIND = { generic: "내 서버", discord: "디스코드", slack: "슬랙" };
@@ -212,26 +246,50 @@ $("#hook-form").addEventListener("submit", async (e) => {
 });
 
 // ---- 요청 시험 ---------------------------------------------------------------
-// 가게 이름은 지어낸 것이다.
-const BEFORE = `토요일 성수 데이트 코스를 짜 봤어요.
+// GenRank 목록에 있는 실제 브랜드로 쓴 초안이다. 그 주 실제 추천 기록에 따라 PROCEED·REVISE·ASK_USER가 갈린다.
+// 계획 문장은 예시로 만든 것이라 가격·영업시간 같은 구체적인 숫자는 넣지 않는다.
+// 지역을 넣으면 전국 체인은 동네 매장 확인이 남아 모두 REVISE가 되기 쉬워서, 분기 차이가 보이게 목적(가성비)만 보낸다.
+const BEFORE = `가성비 카페 코스를 짜 봤어요.
 
-1. **카페 오르빗** — 오후에 브런치와 커피로 시작해요. 창가 자리가 예뻐서 사진 찍기 좋아요.
-2. **갤러리 뷰** — 걸어서 갈 수 있는 전시 공간이에요. 요즘 성수에서 가장 인기 있는 곳이에요.
-3. **모노키친 성수** — 저녁은 여기서 드세요. 분위기가 좋아서 기념일 데이트에 딱이에요.
-4. **레코드바 소리** — 마무리는 LP 음악이 나오는 바에서 한잔하면 완벽해요.
+1. **스타벅스** — 아침에 커피 한 잔으로 시작해요. 매장이 넓어 오래 머물기 좋아요.
+2. **이디야** — 점심 뒤에 가볍게 들르기 좋아요.
+3. **컴포즈커피** — 큰 사이즈 아메리카노가 부담 없어요.
+4. **메가커피** — 오후에는 달달한 음료로 마무리해요.
 
-예약은 미리 해 두는 걸 추천해요!`;
+가까운 매장은 지도에서 확인해 주세요.`;
 
-const AFTER = `토요일 성수 데이트 코스를 확인 결과에 맞춰 다시 정리했어요.
+const ARGS = { author_ai: "chatgpt", purpose: "value" };
+const ITEMS = [{ brand: "컴포즈커피" }, { brand: "메가커피" }, { brand: "빽다방" }];
 
-1. **카페 오르빗** — 오후에 브런치와 커피로 시작해요. 창가 자리가 예뻐서 사진 찍기 좋아요.
-2. **갤러리 뷰** — 걸어서 갈 수 있는 전시 공간이에요. 최근 추천이 줄었다고 하니 이번 주에 문을 여는지 확인해 주세요.
-3. 저녁 식사 — 처음 추천한 곳은 데이트에 어울린다는 근거와 성수 매장을 확인하지 못해 뺐어요. 고를 기준(데이트 후기, 성수 매장, 예약 가능 여부)만 남길게요.
-4. 마무리 — 처음 추천한 곳은 기록에서 찾지 못해 '확인 불가'로 두었어요. 원하시면 근거를 찾아볼게요.
+/** 초안을 실제로 확인한 결과와, 그 결과대로 고친 수정안. 수정안은 늘 실제 응답에서 만든다. */
+let draft = null;
 
-예약하기 전에 남은 항목은 직접 확인해 주세요.`;
+/**
+ * 초안의 확인 결과(structuredContent)대로 고친 수정안. 확인 필요(WARN)가 나온 곳은 빼고, 기록이 모자란 곳(UNVERIFIED)은 '확인 불가'로 표시한다.
+ * 뺀 곳은 번호 목록에 남기지 않는다. 남기면 그 줄 머리가 새 후보 이름으로 읽힌다.
+ */
+function reviseDraft(sc) {
+  const out = ["가성비 카페 코스를 확인 결과에 맞춰 다시 정리했어요.", ""];
+  let n = 0;
+  let kept = 0;
+  let dropped = 0;
+  for (const line of BEFORE.split("\n")) {
+    const m = /^\d+\. \*\*([^*]+)\*\* — (.*)$/.exec(line);
+    if (!m) continue;
+    const brand = sc.brands.find((b) => b.name && (b.name.includes(m[1]) || m[1].includes(b.name))) ?? sc.brands[n];
+    n += 1;
+    if (brand?.status === "WARN") {
+      dropped += 1;
+      continue;
+    }
+    kept += 1;
+    out.push(`${kept}. **${m[1]}** — ${m[2]}${brand?.status === "UNVERIFIED" ? " 다만 추천 기록이 모자라 '확인 불가'로 표시해요." : ""}`);
+  }
+  if (dropped) out.push("", `처음 추천한 곳 가운데 ${koCount(dropped, "곳")}은 확인이 필요하다고 나와서 뺐어요. 최근 후기와 가까운 매장을 기준으로 다시 고를게요.`);
+  out.push("", "가기 전에 남은 항목은 직접 확인해 주세요.");
+  return out.join("\n");
+}
 
-const ARGS = { author_ai: "chatgpt", purpose: "date", region: "seongsu" };
 let seq = 0;
 function request(kind) {
   seq += 1;
@@ -239,7 +297,8 @@ function request(kind) {
     return { jsonrpc: "2.0", id: seq, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "agentlint-inspector", version: "0.1.0" } } };
   }
   if (kind === "tools/list") return { jsonrpc: "2.0", id: seq, method: "tools/list", params: {} };
-  return { jsonrpc: "2.0", id: seq, method: "tools/call", params: { name: "verify_plan", arguments: { plan_text: kind === "after" ? AFTER : BEFORE, ...ARGS } } };
+  const args = kind === "items" ? { items: ITEMS, ...ARGS } : { plan_text: kind === "after" ? draft.after : BEFORE, ...ARGS };
+  return { jsonrpc: "2.0", id: seq, method: "tools/call", params: { name: "verify_plan", arguments: args } };
 }
 
 /** 인스펙터는 오류 응답도 그대로 보여 줘야 하므로 api()를 거치지 않는다. */
@@ -257,14 +316,25 @@ async function send(body) {
   return { status: res.status, statusText: res.statusText, data, text };
 }
 
+/** 초안을 실제로 확인하고, 그 응답대로 수정안을 만든다. */
+async function checkDraft() {
+  const sc = (await send(request("before"))).data?.result?.structuredContent;
+  if (!sc) throw new Error("no result");
+  draft = { sc, after: reviseDraft(sc) };
+  return draft;
+}
+
 for (const b of document.querySelectorAll("[data-rpc]")) {
   b.addEventListener("click", () =>
     whileBusy(b, async () => {
-      const body = request(b.dataset.rpc);
-      $("#rpc-req").textContent = JSON.stringify(body, null, 2);
       try {
+        // 수정안은 초안의 실제 응답에서 만든다. 아직 초안을 확인하지 않았으면 먼저 확인한다.
+        if (b.dataset.rpc === "after" && !draft) await checkDraft();
+        const body = request(b.dataset.rpc);
+        $("#rpc-req").textContent = JSON.stringify(body, null, 2);
         const r = await send(body);
-        $("#rpc-status").textContent = `HTTP ${r.status} ${r.statusText}`.trim();
+        const verdict = r.data?.result?.structuredContent?.next_action;
+        $("#rpc-status").textContent = [`HTTP ${r.status} ${r.statusText}`.trim(), verdict && `next_action ${verdict}`].filter(Boolean).join(" · ");
         $("#rpc-res").textContent = r.data ? JSON.stringify(r.data, null, 2) : r.text;
       } catch {
         $("#rpc-status").textContent = "";
@@ -294,7 +364,13 @@ function lineDiff(a, b) {
   return out;
 }
 const SPOKEN = { del: "뺀 줄: ", add: "더한 줄: " };
-$("#diff").replaceChildren(...lineDiff(BEFORE, AFTER).map(([kind, line]) => el("div", { class: kind }, SPOKEN[kind] && el("span", { class: "sr-only" }, SPOKEN[kind]), line || " ")));
+/** 수정안이 없으면 초안만 보인다. 수정안은 버튼을 눌러 실제 응답을 받은 뒤에만 만든다. */
+function showDiff(after) {
+  const rows = after ? lineDiff(BEFORE, after) : BEFORE.split("\n").map((line) => ["same", line]);
+  $("#diff").setAttribute("aria-label", after ? "고친 부분" : "초안");
+  $("#diff").replaceChildren(...rows.map(([kind, line]) => el("div", { class: kind }, SPOKEN[kind] && el("span", { class: "sr-only" }, SPOKEN[kind]), line || " ")));
+}
+showDiff(null);
 
 function comparePane(title, out) {
   return el(
@@ -304,7 +380,7 @@ function comparePane(title, out) {
     el(
       "dl",
       { class: "facts-list panel" },
-      el("div", {}, el("dt", {}, "next_action"), el("dd", {}, out.next_action_label || out.next_action)),
+      el("div", {}, el("dt", {}, "next_action"), el("dd", {}, el("code", {}, out.next_action), out.next_action_label ? ` ${out.next_action_label}` : "")),
       el("div", {}, el("dt", {}, "issue_summary"), el("dd", {}, out.issue_summary)),
       el("div", {}, el("dt", {}, "brands"), el("dd", {}, out.brands.length ? el("ul", {}, out.brands.map((b) => el("li", {}, el("code", {}, b.status), ` ${b.name}`))) : "없음"))
     )
@@ -314,8 +390,11 @@ $("#run-diff").addEventListener("click", (e) =>
   whileBusy(e.currentTarget, async () => {
     $("#diff-error").textContent = "";
     try {
-      const [before, after] = (await Promise.all([send(request("before")), send(request("after"))])).map((r) => r.data?.result?.structuredContent);
-      if (!before || !after) throw new Error("no result");
+      // 초안을 먼저 확인하고, 그 응답대로 만든 수정안을 다시 확인한다. 비교와 결과가 모두 실제 응답과 같다.
+      const { sc: before, after: text } = await checkDraft();
+      const after = (await send(request("after"))).data?.result?.structuredContent;
+      if (!after) throw new Error("no result");
+      showDiff(text);
       $("#compare").replaceChildren(comparePane("초안", before), comparePane("수정안", after));
     } catch {
       $("#diff-error").textContent = "두 계획을 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.";

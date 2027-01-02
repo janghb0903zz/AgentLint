@@ -11,7 +11,8 @@ import { AXES as SERVER_AXES, LIMITS } from "../src/lib/constants.js";
 import { buildAgentReportHtml } from "../src/lib/brief.js";
 import { ASSETS } from "../scripts/dev.mjs";
 import { handleRequest } from "../src/worker.js";
-import { AXES, checkLabel, findingText, koCount, meterText, phoneOf } from "../public/plain.js";
+import { AXES, AXIS_PLAIN, answerClaims, checkLabel, findingText, koCount, meterText, phoneOf } from "../public/plain.js";
+import { curatedSeedBrands } from "../src/data/curation.js";
 import { MAX_CANDIDATES, manifestFor, monitorPrompt, linksFor, requestPrompt } from "../public/prompts.js";
 
 const root = new URL("../public/", import.meta.url);
@@ -236,6 +237,97 @@ test("the first screen says it checks AI answers, names the button by what it do
   // 예시는 예시라고 눈에 띄게 적는다
   assert.ok(home.match(/<section class="example[\s\S]*?<\/section>/)[0].includes('<p class="sample-badge">예시 데이터</p>'));
   for (const f of ["home.js", "lint.js"]) assert.ok((await read(f)).includes('"예시 데이터"'), `${f}의 예시 결과에도 배지가 있다`);
+});
+
+test("the first screen offers two starts: make a question, or check an answer you already have", async () => {
+  const home = await read("index.html");
+  const js = await read("home.js");
+  // 두 갈래 탭과, 각 탭이 가리키는 입력 칸
+  const tabs = [...home.matchAll(/<button type="button" class="mode" role="tab" id="([\w-]+)" data-mode="(\w+)" aria-selected="(\w+)" aria-controls="([\w-]+)"[^>]*>([^<]+)<\/button>/g)];
+  assert.deepEqual(tabs.map((m) => m[5]), ["원하는 조건으로 질문 만들기", "받은 AI 답변 바로 검수하기"]);
+  assert.deepEqual(tabs.map((m) => m[3]), ["true", "false"], "처음에는 질문 만들기가 골라져 있다");
+  for (const [, id, , , panel] of tabs) assert.match(home, new RegExp(`<form class="composer" id="${panel}" role="tabpanel" aria-labelledby="${id}"`));
+  // 바로 검수: 요청문 복사 없이 기존 붙여 넣기 주소(/plans, manual)로 보내고, 결과는 요청 하나의 화면이 그린다
+  assert.match(home, /<button class="btn primary" id="direct-submit" type="submit">답 확인하기<\/button>/);
+  assert.match(js, /api\(`\/api\/w\/\$\{s\.code\}\/plans`, \{ method: "POST", key: s\.key, body: \{ text, purpose: e\.target\.elements\.purpose\.value, region: \$\("#direct-region"\)\.value, manual: true \} \}\)/);
+  assert.ok(js.includes("go(`#/plan/${plan.id}`)"));
+  assert.ok(js.includes('$("#step-copy").hidden = $("#step-send").hidden = direct'), "요청 없이 붙여 넣은 결과에는 요청문 복사 단계가 없다");
+  // 비서 연결 안내는 접어 두고, 첫 화면 앞쪽에는 입력과 예시만 둔다
+  const ask = home.match(/<section class="view" id="view-ask"[\s\S]*?<div class="side">/)[0];
+  assert.match(ask, /<details class="fold more-ways" id="ask-more">[\s\S]*id="ask-link"[\s\S]*<\/details>/);
+  assert.ok(ask.indexOf('id="ask-more"') > ask.indexOf('class="ideas"'), "연결 안내는 예시 아래에 있다");
+  // 홈 화면 추가 안내는 지금처럼 휴대폰에서 요청 화면을 열 때 띄운다
+  assert.ok(js.includes('else if (here.route === "ask" && !here.code) welcomeInstall();'));
+});
+
+test("the four checks carry everyday words, and pasted answers split what Pincet checked from what to check yourself", async () => {
+  const box = (await read("index.html")).match(/<section class="example[\s\S]*?<\/section>/)[0];
+  const pairs = [...box.matchAll(/<span class="axis-pair"><span>([^<]+)<\/span><small>([^<]+)<\/small><\/span>/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(pairs, AXES.map(([axis, name]) => [name, AXIS_PLAIN[axis]]), "홈 예시와 결과 화면이 같은 일상어를 쓴다");
+  assert.deepEqual(Object.values(AXIS_PLAIN), ["여러 AI 추천", "분위기·목적 일치", "최근 인기", "지역 일치"]);
+
+  // 실제 브랜드 예시의 답에서 영업시간·예약·메뉴 같은 주장을 찾고, 문장에 든 이름을 잇는다
+  const real = SAMPLES["sample-real-coffee"];
+  const claims = answerClaims(real.text, ["컴포즈커피", "메가커피", "빽다방", "스타벅스"]);
+  const kinds = new Set(claims.flatMap((c) => c.kinds));
+  for (const k of ["영업시간", "예약·대기", "메뉴·가격", "좌석·시설"]) assert.ok(kinds.has(k), k);
+  assert.equal(claims.find((c) => c.kinds.includes("예약·대기"))?.name, "스타벅스", "같은 줄의 이름 없는 둘째 문장은 그 줄의 이름을 잇는다");
+  assert.equal(claims.find((c) => c.kinds.includes("영업시간"))?.name, "", "'대부분 매장'은 한 브랜드의 말이 아니다");
+  // 다른 줄의 이름은 잇지 않는다: 회식 예시의 마지막 줄 '미리 예약해 두세요'는 노래방 이야기가 아니다
+  const dinner = answerClaims(SAMPLES["sample-gangnam-dinner"].text, ["한우명가 소담", "이자카야 하루", "포차 빌리지", "노래연습장 별"]);
+  assert.equal(dinner.at(-1).name, "");
+  assert.deepEqual(answerClaims("1. **카페 오르빗** — 사진 찍기 좋아요.", ["카페 오르빗"]), [], "구체적인 주장이 없으면 안내도 없다");
+  const result = await read("result.js");
+  assert.ok(result.includes("핀셋이 확인한 것") && result.includes("직접 확인할 것"));
+});
+
+test("the real-brand example is marked as real, uses listed brands, and keeps the three fictional ones", async () => {
+  const home = await read("index.html");
+  const js = await read("home.js");
+  const listed = new Set(curatedSeedBrands().flatMap((b) => [b.name, ...b.aliases]));
+  const real = Object.entries(SAMPLES).filter(([, s]) => s.real);
+  assert.ok(real.length >= 1);
+  assert.equal(Object.keys(SAMPLES).length - real.length, 3, "가상 샘플 세 가지는 그대로다");
+  for (const [id, s] of real) {
+    assert.ok(home.includes(`data-start="${id}"`), `${id}: 첫 화면 예시 칩`);
+    for (const [, name] of s.text.matchAll(/\*\*([^*]+)\*\*/g)) assert.ok(listed.has(name), `${id}: ${name}은 GenRank 목록에 있는 실제 브랜드`);
+    assert.ok(!/\d/.test(s.text.replace(/^\d+\.\s/gm, "")), `${id}: 예시 답에 가격·시각 같은 숫자를 지어 넣지 않는다`);
+  }
+  assert.ok(js.includes('"실제 브랜드"') && (await read("lint.js")).includes('"실제 브랜드"'), "실제 브랜드 예시에는 가상이 아니라는 배지가 있다");
+  assert.ok(js.includes("renderResult(data, data.decision)"), "실제 브랜드 예시는 지도·검색 링크를 단다");
+});
+
+test("sharing a result copies a one-line summary with the link, and copy buttons show what they copy", async () => {
+  const js = await read("home.js");
+  assert.ok(js.includes('copyButton("공유하기"') && js.includes('copyButton("링크만 복사"'));
+  assert.match(js, /text: `\$\{line\}\\n\$\{url\}`/, "공유하기는 한 줄 요약과 링크를 함께 복사한다");
+  assert.ok(js.includes("출처: GenRank.com"), "한 줄 요약에도 출처가 있다");
+  // 3단계 '확인 문장 복사'에는 보낼 글을 미리 볼 수 있는 접힘이 있다
+  const home = await read("index.html");
+  assert.match(home, /<div class="actions" id="ping-copy"><\/div>\s*<details class="fold"><summary>확인 문장 보기<\/summary><pre class="quote-box" id="ping-prompt" tabindex="0"><\/pre><\/details>/);
+  assert.ok(js.includes('$("#ping-prompt").textContent = pingPrompt('));
+  // 개발자 안내의 HTTP 주소 표는 행마다 복사할 수 있다
+  const connect = await read("connect.html");
+  assert.deepEqual([...connect.matchAll(/<li data-http="(\w+)">/g)].map((m) => m[1]), ["ping", "inbox", "report", "brief", "page"]);
+  const cjs = await read("connect.js");
+  for (const k of ["ping", "inbox", "report", "brief", "page"]) assert.match(cjs, new RegExp(`\\b${k}: \`\\$\\{base\\}`), k);
+});
+
+test("the developer inspector sends real listed brands, and the before/after comparison is built from real replies", async () => {
+  const cjs = await read("connect.js");
+  const listed = new Set(curatedSeedBrands().flatMap((b) => [b.name, ...b.aliases]));
+  const before = cjs.match(/const BEFORE = `([\s\S]*?)`;/)[1];
+  const names = [...before.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]);
+  assert.ok(names.length >= 3);
+  for (const n of names) assert.ok(listed.has(n), `${n}은 실제 목록에 있는 브랜드`);
+  for (const [, n] of cjs.matchAll(/brand: "([^"]+)"/g)) assert.ok(listed.has(n), n);
+  assert.ok(!/const AFTER = `/.test(cjs), "수정안을 미리 적어 두지 않는다. 실제 응답과 어긋난다");
+  assert.ok(cjs.includes("draft = { sc, after: reviseDraft(sc) }"));
+  // 클로드 데스크톱: Node.js 안내와, 기록이 없어도 쓸 수 있는 안전 병합기
+  assert.ok(cjs.includes("Node.js가 필요해요"));
+  assert.ok(cjs.includes('$("#merge-fold").hidden = !["claude", "cursor"].includes(tool());'));
+  const connect = await read("connect.html");
+  assert.ok(connect.includes("이 브라우저 안에서만 처리하고 서버로 보내지 않아요"));
 });
 
 test("fictional example shops get no map or GenRank links, and every page links the source", async () => {

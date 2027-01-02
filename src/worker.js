@@ -111,9 +111,11 @@ async function apiLint(request, env, origin) {
   return json(result);
 }
 
+/** 가상 샘플은 샘플 스냅샷으로, 실제 브랜드 샘플(real)은 실데이터(시드 또는 GenRank API)로 판정한다. */
 async function sampleResult(id, env, origin) {
   const s = SAMPLES[id];
-  return runLint({ text: s.text, purpose: s.purpose, author_ai: s.author_ai, region: s.region }, { env, origin, id, forceSample: true });
+  const result = await runLint({ text: s.text, purpose: s.purpose, author_ai: s.author_ai, region: s.region }, { env, origin, id, forceSample: !s.real });
+  return s.real ? { ...result, real_sample: true } : result;
 }
 
 /** 공유 화면도 내 결과 화면과 같은 계산을 쓰도록 순서·개수 요약을 함께 보낸다. */
@@ -271,7 +273,7 @@ async function handleWorkspaceApi(request, env, origin, path, ctx) {
           purpose: s.purpose,
           region: s.region,
           author_ai: s.author_ai,
-          forceSample: true,
+          forceSample: !s.real,
           isSample: true,
           sampleKey: body.sample,
         },

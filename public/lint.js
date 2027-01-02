@@ -15,6 +15,8 @@ function showResult(data) {
   box.replaceChildren(
     ...[
       example && el("div", { class: "note sample-note" }, el("p", { class: "sample-badge" }, "예시 데이터"), el("p", {}, "가게와 제품 이름은 지어낸 것이라 실제로는 없어요. 그래서 지도나 GenRank 링크도 달지 않았어요.")),
+      // 실제 브랜드 예시(real_sample)는 가상이 아니라는 것을 알린다
+      data.real_sample && el("div", { class: "note sample-note" }, el("p", { class: "sample-badge real" }, "실제 브랜드"), el("p", {}, "실제로 있는 브랜드 이름을 GenRank의 실제 추천 기록과 맞춰 본 예시예요. AI 답 문장은 예시로 만든 것이에요.")),
       ...renderResult(data, decision, { example }),
     ].filter(Boolean)
   );

@@ -58,9 +58,9 @@
       </div>
     </fieldset>
     <div class="panel" id="tool-setup"><div class="stack-sm" aria-hidden="true"><div class="skeleton line"></div><div class="skeleton row"></div></div></div>
-    <details class="fold" id="merge-fold" hidden><summary>쓰던 설정 파일에 합치기</summary>
+    <details class="fold" id="merge-fold" hidden><summary>쓰던 설정 파일에 안전하게 합치기</summary>
       <form class="stack-sm" id="merge-form" novalidate>
-        <p class="muted">지금 쓰는 설정 파일 내용을 붙여 넣으면 다른 서버 설정은 그대로 두고 핀셋만 더해 드려요. 붙여 넣은 글은 이 브라우저 안에서만 처리하고 서버로 보내지 않아요.</p>
+        <p class="muted">지금 쓰는 설정 파일 내용을 붙여 넣으면 <code>mcpServers</code>에 있던 다른 서버와 나머지 설정은 그대로 두고 핀셋만 더해 드려요. 주석, 닫는 괄호 앞에 남은 쉼표, 둥근 따옴표(“ ”)도 바로잡아요. 붙여 넣은 글은 이 브라우저 안에서만 처리하고 서버로 보내지 않아요.</p>
         <div class="field"><label for="merge-in">지금 설정 파일 내용</label><textarea class="mono" id="merge-in" rows="6" spellcheck="false" aria-describedby="merge-error"></textarea></div>
         <p class="err" id="merge-error" role="alert"></p>
         <button class="btn" type="submit">합치기</button>
@@ -85,12 +85,13 @@
   <section aria-labelledby="http-title">
     <h2 id="http-title">HTTP 주소</h2>
     <p class="muted">주소에 열쇠를 넣으면 로그나 화면 캡처에 남을 수 있어요. 가능하면 헤더에 <code>Authorization: Bearer &lt;key&gt;</code>를 넣어 주세요. <code>x-agent-key</code> 헤더도 받아요.</p>
-    <ul class="rows spec">
-      <li><span>연결 확인</span><span><code>GET /api/w/&lt;code&gt;/ping?agent=&lt;name&gt;</code></span></li>
-      <li><span>새 요청 가져가기</span><span><code>GET /api/w/&lt;code&gt;/inbox?claim=true</code><br><span class="muted">마지막으로 확인한 때를 남기고 다음 요청을 맡아요.</span></span></li>
-      <li><span>결과 올리기</span><span><code>POST /api/w/&lt;code&gt;/tasks/&lt;task_id&gt;/report</code><br><span class="muted">응답의 <code>needs_revision</code>이 참이면 <code>revision_prompt</code>대로 한 번 더 확인해서 다시 올려 주세요.</span></span></li>
-      <li><span>작업 지시서</span><span><code>/w/&lt;code&gt;/brief.md?key=&lt;key&gt;</code></span></li>
-      <li><span>보고 화면</span><span><code>/w/&lt;code&gt;/report?key=&lt;key&gt;</code></span></li>
+    <p class="small muted">행마다 있는 복사 버튼은 내 기록의 주소를 채워 복사해요. API 주소에는 열쇠를 넣지 않고, 브라우저로 여는 작업 지시서와 보고 화면에만 열쇠를 넣어요.</p>
+    <ul class="rows spec copyable" id="http-rows">
+      <li data-http="ping"><span>연결 확인</span><span><code>GET /api/w/&lt;code&gt;/ping?agent=&lt;name&gt;</code></span></li>
+      <li data-http="inbox"><span>새 요청 가져가기</span><span><code>GET /api/w/&lt;code&gt;/inbox?claim=true</code><br><span class="muted">마지막으로 확인한 때를 남기고 다음 요청을 맡아요.</span></span></li>
+      <li data-http="report"><span>결과 올리기</span><span><code>POST /api/w/&lt;code&gt;/tasks/&lt;task_id&gt;/report</code><br><span class="muted">응답의 <code>needs_revision</code>이 참이면 <code>revision_prompt</code>대로 한 번 더 확인해서 다시 올려 주세요.</span></span></li>
+      <li data-http="brief"><span>작업 지시서</span><span><code>/w/&lt;code&gt;/brief.md?key=&lt;key&gt;</code></span></li>
+      <li data-http="page"><span>보고 화면</span><span><code>/w/&lt;code&gt;/report?key=&lt;key&gt;</code></span></li>
     </ul>
   </section>
 
@@ -115,12 +116,13 @@
 
   <section aria-labelledby="rpc-title">
     <h2 id="rpc-title">JSON-RPC 인스펙터</h2>
-    <p class="muted">공용 주소로 실제 요청을 보내고 응답을 그대로 보여 드려요. 가게 이름은 지어낸 것이에요.</p>
+    <p class="muted">공용 주소로 실제 요청을 보내고 응답을 그대로 보여 드려요. 스타벅스·이디야·컴포즈커피·메가커피·빽다방처럼 GenRank 목록에 있는 실제 브랜드로 보내서, 그 주의 실제 추천 기록에 따라 <code>next_action</code>이 <code>PROCEED</code>·<code>REVISE</code>·<code>ASK_USER</code>로 갈려요. 계획 문장은 예시로 만든 것이에요.</p>
     <div class="actions" role="group" aria-label="보낼 요청">
       <button class="btn mono" type="button" data-rpc="initialize">initialize</button>
       <button class="btn mono" type="button" data-rpc="tools/list">tools/list</button>
       <button class="btn mono" type="button" data-rpc="before">verify_plan 초안</button>
       <button class="btn mono" type="button" data-rpc="after">verify_plan 수정안</button>
+      <button class="btn mono" type="button" data-rpc="items">verify_plan 목록(items)</button>
     </div>
     <div class="pair">
       <div><p class="pane-title">보낸 요청</p><pre class="code" id="rpc-req" tabindex="0">위에서 보낼 요청을 골라 주세요.</pre></div>
@@ -130,7 +132,7 @@
 
   <section aria-labelledby="diff-title">
     <h2 id="diff-title">확인 전후 비교</h2>
-    <p class="muted">비서가 확인 결과를 받고 계획을 어떻게 고치는지 보여 주는 예시예요.</p>
+    <p class="muted">초안을 실제로 확인한 뒤, 그 응답에서 확인이 필요하다고 나온 곳은 빼고 기록이 모자란 곳은 '확인 불가'로 표시한 수정안을 만들어 다시 확인해요. 아래 비교와 두 결과는 모두 실제 응답으로 만들어요.</p>
     <div class="diff" id="diff" role="group" aria-label="고친 부분"></div>
     <div class="actions"><button class="btn" type="button" id="run-diff">두 계획 확인해 보기</button></div>
     <p class="err" id="diff-error" role="alert"></p>

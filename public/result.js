@@ -1,6 +1,6 @@
 // 확인 결과를 그리는 곳. 내 요청 화면·예시·공유 화면이 함께 쓴다. 순위는 서버가 계산한 decision을 그대로 따른다.
 import { copyButton, el, icon } from "./app.js";
-import { AXES, AXIS, checkLabel, checkSentence, findingNote, findingText, foundLabel, fromAnswer, inferDomain, koCount, mapLinks, meterText, missingSentence, unknownLabel } from "./plain.js";
+import { AXES, AXIS, AXIS_PLAIN, answerClaims, checkLabel, checkSentence, findingNote, findingText, foundLabel, fromAnswer, inferDomain, koCount, mapLinks, meterText, missingSentence, REGIONS, unknownLabel } from "./plain.js";
 import { MAX_CANDIDATES, recheckPrompt } from "./prompts.js";
 
 const TONE = { PASS: "pass", WARN: "warn", UNVERIFIED: "unv" };
@@ -112,13 +112,60 @@ function candidate(item, { checks, ctx, rank = 0, picked = true, example = false
   );
 }
 
-/** 확인하는 네 가지의 이름. 홈의 예시(index.html)와 같은 글이다. */
+/** 확인하는 네 가지의 이름과 그 옆의 일상어. 홈의 예시(index.html)와 같은 글이다. */
 function axesNote() {
   return el(
     "div",
     { class: "axes" },
-    el("p", { class: "axes-list" }, el("span", { class: "axes-title" }, "확인하는 네 가지"), AXES.map(([, name]) => el("span", {}, name))),
+    el("p", { class: "axes-list" }, el("span", { class: "axes-title" }, "확인하는 네 가지"), AXES.map(([axis, name]) => el("span", { class: "axis-pair" }, el("span", {}, name), el("small", {}, AXIS_PLAIN[axis])))),
     el("p", { class: "small muted" }, "동그라미 하나가 확인 항목 하나예요. 점수가 아니에요.")
+  );
+}
+
+// 주장 종류마다 검색할 말
+const CLAIM_QUERY = { 영업시간: "영업시간", "예약·대기": "예약", "메뉴·가격": "메뉴 가격", "좌석·시설": "좌석", "재고·배송": "재고" };
+
+/**
+ * 답에 적힌 영업시간·예약·메뉴 같은 구체적인 주장. 핀셋이 확인한 범위(추천 기록)와 나눠서, 직접 확인할 것으로 따로 보여 준다.
+ * 예시의 가게는 지어낸 것이라 검색·지도 링크를 달지 않는다.
+ */
+function claimsGroup(answer, { brands, ctx, decision, example }) {
+  const claims = answerClaims(answer, brands.map((b) => b.name));
+  if (!claims.length) return null;
+  const domain = decision.domain === "product" ? "product" : "place";
+  const near = REGIONS[ctx.region] ? `${REGIONS[ctx.region]} ` : "";
+  return el(
+    "section",
+    { class: "group claims" },
+    el("h2", {}, "답에 적힌 정보는 직접 확인해 주세요"),
+    el(
+      "dl",
+      { class: "scope" },
+      el("div", {}, el("dt", {}, "핀셋이 확인한 것"), el("dd", {}, "여러 AI가 추천하는지, 목적에 맞는지, 최근 인기, 지역 매장 같은 추천 기록")),
+      el("div", {}, el("dt", {}, "직접 확인할 것"), el("dd", {}, "영업시간·예약·메뉴·가격처럼 답에 적힌 구체적인 내용. 핀셋은 이 내용이 맞는지 확인하지 않아요."))
+    ),
+    el(
+      "ul",
+      { class: "claims-list" },
+      claims.map((c) =>
+        el(
+          "li",
+          {},
+          el("p", { class: "claim-kinds" }, c.kinds.map((k) => el("span", { class: "tag" }, k))),
+          el("p", {}, `“${c.text}”`),
+          !example &&
+            c.name &&
+            el(
+              "p",
+              { class: "links" },
+              outLink(`https://search.naver.com/search.naver?query=${encodeURIComponent(`${near}${c.name} ${CLAIM_QUERY[c.kinds[0]] ?? ""}`.trim())}`, `${c.name} ${CLAIM_QUERY[c.kinds[0]] ?? ""} 검색`.replace(/\s+/g, " ")),
+              mapLinks(c.name, { region: ctx.region, domain })
+                .slice(0, 1)
+                .map((m) => outLink(m.href, m.label))
+            )
+        )
+      )
+    )
   );
 }
 
@@ -167,6 +214,8 @@ export function renderResult(result, decision, { example = false } = {}) {
   const more = decision?.excluded ?? [];
   const skipped = result?.skipped ?? [];
   const total = decision?.total_candidates ?? 0;
+  // 비서가 준 답 그대로. 원문 조각(segments)을 이으면 답 전체다. 공유 화면에는 원문이 없어 주장 안내도 없다.
+  const answer = (result?.segments ?? []).map((s) => s.t).join("");
 
   if (!total) {
     return [
@@ -190,5 +239,6 @@ export function renderResult(result, decision, { example = false } = {}) {
     group(`그 밖에 고른 ${decision.unit === "개" ? "것" : "곳"}`, extra, { checks, ctx, example }),
     group(`확인이 더 필요한 ${decision.unit === "개" ? "것" : "곳"}`, more, { checks, ctx, picked: false, example }),
     skippedGroup(skipped, { decision, ctx, example }),
+    answer && claimsGroup(answer, { brands: result?.brands ?? [], ctx, decision, example }),
   ].filter(Boolean);
 }
