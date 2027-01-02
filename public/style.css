@@ -1451,39 +1451,37 @@ legend {
   font-size: var(--t-xs);
   font-weight: 600;
 }
-/* 확인하는 네 가지: 결과 화면과 홈 예시가 함께 쓴다 */
+/* 확인하는 네 가지: 결과 화면과 둘러보기의 예시가 함께 쓴다.
+   제목은 한 줄로 위에, 네 칸은 같은 너비로 두 개씩 두 줄. 휴대폰에서도 칸의 줄이 맞는다. */
 .axes {
   margin-top: 14px;
 }
 .axes-list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+  max-width: 560px;
   font-size: var(--t-sm);
   font-weight: 600;
 }
-.axes-list > span {
-  padding: 2px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-}
 .axes-list > .axes-title {
-  margin-right: 2px;
-  padding: 0;
-  border: 0;
-  background: none;
+  grid-column: 1 / -1;
   color: var(--muted);
+  font-size: var(--t-xs);
+  font-weight: 700;
 }
-.axes .muted {
-  margin-top: 4px;
-}
-/* 네 가지 이름 옆의 일상어: 관측 범위 · 여러 AI 추천 */
+/* 칸 하나: 위에 이름, 아래에 일상어(관측 범위 / 여러 AI 추천) */
 .axes-list > .axis-pair {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  line-height: 1.3;
+  text-align: center;
 }
 .axis-pair small {
   color: var(--muted);
@@ -1724,7 +1722,7 @@ legend {
 
 /* ---- 요청 화면 -------------------------------------------------------------- */
 /* 열쇠 없이 연 기록은 볼 수만 있다. boot.js가 첫 그림 전에 표시한다. */
-:root[data-only] :is(#ask-form, #direct-form, #ask-modes, #ask-next, .ideas),
+:root[data-only] :is(#ask-form, #direct-form, #ask-modes, #ask-next, #ask-start),
 :root:not([data-only]) #ask-only {
   display: none;
 }
@@ -1739,7 +1737,7 @@ legend {
 #view-ask .lead {
   margin-bottom: 12px;
 }
-/* 제목 아래 세 단계 한 줄 요약: 조건 적기 → AI 답 받기 → 실행 전 검수 */
+/* 제목 아래 세 단계 한 줄 요약: 방법 고르기 → 조건 적기(바로 검수면 답 붙여 넣기) → 실행 전 검수 */
 .flow {
   display: flex;
   flex-wrap: wrap;
@@ -1757,13 +1755,16 @@ legend {
   gap: 8px;
   color: var(--muted);
 }
-/* 지금 할 단계만 강조한다. 요청 화면에서는 늘 첫 단계 '조건 적기'다(index.html의 aria-current="step"). */
+/* 지금 할 단계만 강조한다. 처음 온 사람은 '방법 고르기'(index.html의 aria-current="step"), 고른 뒤에는 둘째 단계다(home.js의 showMode). */
 .flow [aria-current="step"] {
   padding: 3px 12px;
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 700;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
 }
 .flow li + li::before {
   content: "";
@@ -1813,6 +1814,28 @@ legend {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* 비서를 연결하고 돌아왔을 때 골라 둔 탭을 한 번 살짝 반짝인다(home.js의 toAsk) */
+.mode.nudge {
+  animation: nudge 900ms var(--ease-out) 2;
+}
+@keyframes nudge {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+/* 탭을 바꾸면 고른 입력 칸이 살짝 떠오르며 나타난다 */
+#view-ask .composer {
+  animation: rise 240ms var(--ease-out);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
 @media (max-width: 479px) {
   .mode {
     padding-inline: 8px;
@@ -1836,65 +1859,10 @@ legend {
   line-height: 1.6;
   vertical-align: 1px;
 }
-/* 비서 연결 안내는 첫 화면 입력 아래에 접어 둔다 */
-.more-ways {
-  margin-top: 18px;
+/* 예시로 둘러보기 다시 열기. 예시는 둘러보기 안에만 있다. */
+.tour-again {
+  margin-top: 6px;
   text-align: center;
-}
-.more-ways > .link-tip {
-  margin-top: 8px;
-  text-align: left;
-}
-.ideas {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 14px;
-}
-/* 예시 칩: 보이는 높이 38px, 위아래 3px의 보이지 않는 누르는 자리를 더해 44px */
-.idea {
-  position: relative;
-  min-height: calc(var(--tap) - 6px);
-  padding: 5px 15px;
-  border: 1.5px solid color-mix(in srgb, var(--accent) 40%, var(--line));
-  border-radius: 20px 20px 6px 20px;
-  background: var(--surface);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent);
-  color: var(--accent);
-  font-size: var(--t-sm);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    transform 140ms var(--ease-out),
-    background-color 140ms ease,
-    border-color 140ms ease,
-    box-shadow 140ms ease;
-}
-.idea::before {
-  content: "";
-  position: absolute;
-  inset: -3px 0;
-}
-.idea:active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: none;
-  transform: scale(0.97);
-}
-.ideas-note {
-  flex-basis: 100%;
-  color: var(--muted);
-  font-size: var(--t-sm);
-  text-align: center;
-}
-@media (max-width: 759px) {
-  .ideas {
-    gap: 6px;
-  }
-  .idea {
-    padding: 5px 13px;
-  }
 }
 /* 내 요청이 몇 개인지는 첫 그림 전에 안다. 그만큼 자리를 잡아 두어 아래 내용이 밀리지 않게 한다. */
 #mine {
@@ -1910,34 +1878,85 @@ legend {
 #mine-list {
   margin-top: 10px;
 }
-/* 비서 연결 안내: 비서가 지금 스스로 확인하고 있거나(yes, 메뉴의 점이 켜진 것과 같은 기준) 연결 없이 쓰기로 했으면(alone) 보이지 않는다.
+/* 1단계 방법 고르기(#ask-start): 처음 온 사람에게는 두 장(#ask-link)을 크게 펼쳐 둔다.
+   비서가 지금 스스로 확인하고 있거나(yes, 메뉴의 점이 켜진 것과 같은 기준) 연결 없이 쓰기로 했으면(alone) 한 줄(.start-line)로 줄인다.
    첫 그림 전에 boot.js가, 그다음에는 home.js의 update()가 정한다. '연결됐어요'(.tip-done)는 #ask-link.done일 때만 보인다. */
-:root:is([data-linked], [data-only]) #ask-more,
+:root[data-linked] #ask-link,
+:root:not([data-linked]) .start-line,
+.start-line > :is(.line-yes, .line-alone, .line-go),
 :root[data-linked] #alone,
 :root[data-linked="yes"] #carry,
 :root:not([data-app]) #carry,
 :root[data-app] #install-row {
   display: none;
 }
+:root[data-linked="yes"] .start-line > .line-yes,
+:root[data-linked="alone"] .start-line > .line-alone {
+  display: block;
+}
+:root[data-linked="alone"] .start-line > .line-go {
+  display: inline-flex;
+}
 #btn-alone {
   margin-top: 14px;
+}
+.start {
+  margin-bottom: 18px;
 }
 /* 두 안내를 겹쳐 둔다. 보고 있는 동안 연결되면 글만 바뀌고 아래의 요청 칸은 움직이지 않는다. */
 .link-tip {
   display: grid;
   align-items: center;
-  margin-bottom: 14px;
-  padding: 10px;
+  padding: 18px 14px 14px;
   border-radius: var(--r-md);
   background: var(--butter);
 }
 .link-tip > * {
   grid-area: 1 / 1;
 }
+.start-title {
+  margin-bottom: 12px;
+  font-size: var(--t-lg);
+  text-align: center;
+}
 .tip-done {
   padding: 10px 14px;
   font-weight: 600;
   text-align: center;
+}
+/* 고른 뒤의 한 줄: [✓] 비서와 연결돼 있어요 / 연결 없이 쓰는 중 [비서 연결하기] */
+.start-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-size: var(--t-sm);
+  animation: rise 240ms var(--ease-out);
+}
+.start-line strong {
+  margin-right: 4px;
+}
+.line-yes {
+  color: var(--muted);
+}
+.line-yes strong {
+  color: var(--ink);
+}
+.line-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.start-line > .line-go {
+  margin-left: auto;
 }
 /* 두 갈래: 비서 연결 / 연결 없이. 노란 판 위의 흰 카드 두 장. 카드마다 아이콘 · 제목 한 줄 · 설명 한 줄 · 작은 버튼.
    넓으면 나란히, 좁은 휴대폰에서는 위아래로 쌓되 카드 안은 [아이콘 제목 버튼] / [설명] 두 줄이다. */
@@ -1954,18 +1973,23 @@ legend {
     "text text"
     "go go";
   align-items: center;
-  gap: 8px 10px;
-  padding: 14px 16px 16px;
+  gap: 10px 12px;
+  padding: 18px 20px 20px;
   border-radius: var(--r-sm);
   background: var(--surface);
+  /* 처음 그릴 때 두 장이 차례로 살짝 떠오른다 */
+  animation: rise 420ms var(--ease-out) backwards;
+}
+.way + .way {
+  animation-delay: 90ms;
 }
 .way-icon {
   grid-area: icon;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -1975,21 +1999,21 @@ legend {
 }
 .way-title {
   grid-area: title;
-  font-size: var(--t-md);
+  font-size: var(--t-lg);
   font-weight: 700;
   line-height: 1.3;
 }
 .way-text {
   grid-area: text;
   color: var(--muted);
-  font-size: var(--t-sm);
+  font-size: 0.9375rem;
   line-height: 1.45;
 }
 .way-text .app {
   color: var(--ink-2);
   font-weight: 600;
 }
-/* 작은 알약 버튼. 보이는 높이는 34px, 위아래 5px의 보이지 않는 누르는 자리를 더해 44px을 지킨다. */
+/* 작은 알약 버튼. 보이는 높이는 36px, 위아래 5px의 보이지 않는 누르는 자리를 더해 44px을 넘긴다. */
 .way-go {
   grid-area: go;
   position: relative;
@@ -1997,8 +2021,8 @@ legend {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 34px;
-  padding: 5px 12px 5px 14px;
+  min-height: 36px;
+  padding: 6px 14px 6px 16px;
   border: 1.5px solid var(--ink);
   border-radius: 999px;
   background: var(--surface);
@@ -2055,12 +2079,15 @@ legend {
     grid-template-areas:
       "icon title go"
       "text text text";
-    padding: 12px 14px 14px;
+    padding: 16px 16px 18px;
   }
   .way-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .link-tip {
+    padding: 16px 10px 10px;
   }
   .way-go {
     justify-self: end;
@@ -2314,7 +2341,8 @@ legend {
   line-height: 1;
 }
 
-/* 예시 아래 작은 알약 버튼: '고른 이유 보기'(진한 알약)와 '다른 예시' 줄 */
+/* 예시 아래 작은 알약 버튼: '고른 이유 보기'(진한 알약)와 '다른 예시' 줄.
+   '다른 예시' 이름은 위에 두고, 알약 세 개는 휴대폰(360px)에서도 줄을 바꾸지 않고 한 줄에 놓는다. */
 .ex-more {
   display: flex;
   flex-direction: column;
@@ -2324,13 +2352,18 @@ legend {
 }
 .pills {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
   gap: 6px;
+  max-width: 100%;
+}
+.pills > .pill {
+  flex: none;
+  white-space: nowrap;
 }
 .pills-label {
-  margin-right: 2px;
+  margin-bottom: -4px;
   color: var(--muted);
   font-size: var(--t-xs);
   font-weight: 600;
@@ -2387,6 +2420,30 @@ legend {
 }
 .pill:focus-visible {
   outline-offset: 3px;
+}
+/* 좁은 휴대폰: 화살표를 빼고 여백을 줄여 세 알약이 한 줄에 든다 */
+@media (max-width: 479px) {
+  .pills {
+    gap: 5px;
+  }
+  .pills > .pill {
+    padding-inline: 9px;
+    font-size: var(--t-xs);
+  }
+  .pills > .pill::after {
+    display: none;
+  }
+  .pills .idea-tag {
+    margin-right: 0;
+    padding-inline: 6px;
+    font-size: 0.6875rem;
+  }
+}
+@media (max-width: 359px) {
+  .pills > .pill {
+    padding-inline: 7px;
+    font-size: 0.75rem;
+  }
 }
 
 /* ---- 요청 하나: 대화 --------------------------------------------------------- */
@@ -2872,6 +2929,257 @@ dialog::backdrop {
     font-size: 1.5rem;
   }
 }
+/* ---- 둘러보기(#tour): '비서 연결'을 고르면 연결하기 전에 두 단계를 예시로 본다 ------------ */
+.tour > .sheet-close {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.tour > .sheet-close:focus-visible {
+  outline-color: var(--accent);
+}
+.tour-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 56px 0 0;
+}
+/* 몇 번째 단계인지: 글(1 / 2)과 길어지는 점 */
+.tour-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tour-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.tour-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  transition:
+    width 240ms var(--ease-out),
+    background-color 240ms ease;
+}
+.tour-dots i.on {
+  width: 18px;
+  background: var(--accent);
+}
+.tour-step > * + * {
+  margin-top: 14px;
+}
+.tour-step h2 {
+  font-size: var(--t-xl);
+  line-height: 1.35;
+}
+.tour-step h2:focus {
+  outline: none;
+}
+.tour-say {
+  color: var(--ink-2);
+}
+/* 단계를 넘기면 옆에서 살짝 밀려 들어온다. 이전으로 가면 반대쪽에서. */
+.tour-step:not([hidden]) {
+  animation: step-in 320ms var(--ease-out);
+}
+.tour[data-dir="back"] .tour-step:not([hidden]) {
+  animation-name: step-back;
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes step-back {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+/* 첫째 단계 그림: 조건을 적고 → 목적·지역이 골라지고 → 버튼을 누르면 → 요청이 저장된다 */
+.tour-art {
+  display: grid;
+  gap: 10px;
+  padding: 18px 16px;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+}
+.mock {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.mock-label {
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  font-weight: 700;
+}
+.mock-box {
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--accent);
+  border-radius: 12px;
+  font-size: var(--t-sm);
+  line-height: 1.45;
+}
+.mock-type {
+  display: inline-block;
+  animation: type 1000ms linear 300ms backwards;
+}
+@keyframes type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.mock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mock-chip,
+.mock-btn {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  line-height: 1.6;
+}
+.mock-chip {
+  background: var(--accent-soft);
+  color: var(--accent);
+  animation: rise 300ms var(--ease-out) 1400ms backwards;
+}
+.mock-chip + .mock-chip {
+  animation-delay: 1520ms;
+}
+.mock-btn {
+  margin-left: auto;
+  background: var(--accent);
+  color: var(--on-accent);
+  animation: press 360ms ease 1900ms;
+}
+@keyframes press {
+  50% {
+    transform: scale(0.93);
+  }
+}
+.mock-saved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  animation: rise 360ms var(--ease-out) 2300ms backwards;
+}
+.mock-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+/* 둘째 단계: 비서가 가져가고 → 찾아 올리고 → 핀셋이 맞춰 본 뒤 결과 예시가 떠오른다 */
+.tour-line {
+  display: grid;
+  gap: 8px;
+}
+.tour-line > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  animation: rise 320ms var(--ease-out) backwards;
+}
+.tour-line > li + li {
+  animation-delay: 220ms;
+}
+.tour-line > li + li + li {
+  animation-delay: 440ms;
+}
+.tour-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.tour .example {
+  margin-inline: -8px;
+  padding: 16px 14px;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  animation: rise 360ms var(--ease-out) 650ms backwards;
+}
+.tour .example .ask {
+  margin-top: 12px;
+}
+.tour .example .result {
+  margin-top: 14px;
+  font-size: var(--t-lg);
+}
+.tour ol.cands {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tour .example .cand {
+  padding: 16px 18px;
+}
+.tour .example .cand h3 {
+  font-size: var(--t-lg);
+}
+/* 아래 버튼: [건너뛰기] [이전] [다음] */
+.tour-foot {
+  display: flex;
+  align-items: center;
+}
+.tour-foot .btn {
+  width: auto;
+}
+.tour-foot .btn.quiet {
+  padding-inline: 12px;
+}
+.tour-foot #tour-next {
+  flex: 1;
+}
+@media (max-width: 479px) {
+  .tour .guide-in {
+    padding-inline: 20px;
+  }
+  .tour-foot {
+    padding-inline: 20px;
+  }
+  .tour .example {
+    padding-inline: 12px;
+  }
+  .tour-step h2 {
+    font-size: 1.375rem;
+  }
+}
+/* 연결 화면: 연결이 확인되면 다음 단계(질문 만들러 가기) 버튼이 나타난다 */
+#test-status .next-step {
+  margin-top: 12px;
+}
+
 /* 두 방법을 겹쳐 둔다. 아이폰과 안드로이드를 바꿔 눌러도 창의 크기와 버튼 자리가 그대로다. */
 .how-stack {
   display: grid;
@@ -3093,7 +3401,7 @@ body.bare .offline {
   top: env(safe-area-inset-top, 0px);
 }
 
-/* ---- 개발자 안내 ------------------------------------------------------------ */
+/* ---- 개발자 페이지 ---------------------------------------------------------- */
 .dev section + section {
   margin-top: 14px;
 }
@@ -3299,8 +3607,7 @@ body.bare .offline {
 
 /* ---- 마우스가 있을 때만 · 움직임 줄이기 ---------------------------------------- */
 @media (hover: hover) and (pointer: fine) {
-  .btn:hover,
-  .idea:hover {
+  .btn:hover {
     border-color: var(--accent);
     background: var(--accent-soft);
     box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 10%, transparent);
@@ -3373,7 +3680,6 @@ body.bare .offline {
 @media (prefers-reduced-motion: reduce) {
   .btn:active,
   .link:active,
-  .idea:active,
   .way-go:active,
   .pill:active,
   .choice input:active + span,
@@ -3390,8 +3696,24 @@ body.bare .offline {
   .toast.on {
     transform: translate(-50%, 0);
   }
-  .guide-app {
+  .guide-app,
+  .way,
+  .start-line,
+  #view-ask .composer,
+  .mode.nudge,
+  .tour-step:not([hidden]),
+  .tour[data-dir] .tour-step:not([hidden]),
+  .mock-type,
+  .mock-chip,
+  .mock-btn,
+  .mock-saved,
+  .tour-line > li,
+  .tour .example {
     animation: none;
+  }
+  .flow [aria-current="step"],
+  .tour-dots i {
+    transition: none;
   }
   .sheet,
   .guide {

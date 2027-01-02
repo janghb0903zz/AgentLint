@@ -1,4 +1,4 @@
-// 개발자 안내(/connect): 내 기록에 연결하는 주소와 도구별 설정, 웹훅, 실제 요청·응답.
+// 개발자 페이지(/connect): 내 기록에 연결하는 주소와 도구별 설정, 웹훅, 실제 요청·응답.
 import { $, api, confirmDialog, copyButton, copyText, el, loadHealth, renderInto, toast, whileBusy } from "./app.js";
 import { CONFIG_PATHS, MergeError, cliCommand, cursorDeepLink, fullConfig, mergeConfig } from "./config.js";
 import { koCount, relativeTimeKo } from "./plain.js";

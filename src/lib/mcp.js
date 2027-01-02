@@ -268,7 +268,7 @@ function validateVerifyArgs(args) {
 function resolveWorkspaceAuth(args, wsCtx) {
   const code = args?.workspace_code || wsCtx?.code || "";
   const key = args?.agent_key || wsCtx?.key || "";
-  if (!code) throw new InputError("WORKSPACE_REQUIRED", "기록 코드(workspace_code)가 필요합니다. 핀셋의 '비서 연결'이나 '개발자 안내'에서 받은 주소를 사용해 주세요.");
+  if (!code) throw new InputError("WORKSPACE_REQUIRED", "기록 코드(workspace_code)가 필요합니다. 핀셋의 '비서 연결'이나 '개발자 페이지'에서 받은 주소를 사용해 주세요.");
   return { code, key };
 }
 

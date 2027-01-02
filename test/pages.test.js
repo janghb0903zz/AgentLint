@@ -190,27 +190,26 @@ test("the example on the first screen is the real result of that sample", async 
 
 test("the first screen names the four checks, and sample chips open an example that shows the AI's own answer", async () => {
   const home = await read("index.html");
-  // 네 가지 확인의 이름: 서버와 같은 순서, 홈 예시와 결과 화면(result.js가 쓰는 plain.js)이 같은 이름
+  // 네 가지 확인의 이름: 서버와 같은 순서, 둘러보기의 예시와 결과 화면(result.js가 쓰는 plain.js)이 같은 이름
   assert.deepEqual(AXES.map(([axis]) => axis), SERVER_AXES.map((a) => a.axis));
   const box = home.match(/<section class="example[\s\S]*?<\/section>/)[0];
   const axes = box.match(/<p class="axes-list">([\s\S]*?)<\/p>/)[1];
   assert.deepEqual([...axes.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]), AXES.map(([, name]) => name));
   assert.ok((await read("result.js")).includes("axesNote()"), "결과 화면에도 네 가지 이름을 보여 준다");
 
-  // 예시 칩 → 예시 결과. 예시의 원래 답은 원문 조각을 이은 것이라 샘플 답과 같아야 한다.
-  const chips = [...home.matchAll(/data-start="([\w-]+)"/g)].map((m) => m[1]);
-  assert.ok(chips.length > 0);
-  assert.ok((await read("home.js")).includes("go(`#/example/${b.dataset.start}`)"));
-  for (const id of chips) {
-    assert.ok(id in SAMPLES, id);
+  // 예시 알약 → 예시 결과(#/example/…). 예시의 원래 답은 원문 조각을 이은 것이라 샘플 답과 같아야 한다.
+  const chips = [...home.matchAll(/<a class="pill[^"]*" href="#\/example\/([\w-]+)" data-open-sample="([\w-]+)">/g)];
+  assert.deepEqual(chips.map((m) => m[2]).sort(), Object.keys(SAMPLES).sort(), "샘플마다 예시 결과로 가는 알약이 하나씩 있다");
+  for (const [, href, id] of chips) {
+    assert.equal(href, id);
     const data = await (await handleRequest(new Request(`https://x.example/api/lint/${id}`), {})).json();
     assert.equal(data.segments.map((s) => s.t).join("").trim(), SAMPLES[id].text.trim(), id);
   }
 
-  // 세 단계 요약과, 연결 안내의 두 갈래(비서 연결 / 연결 없이 붙여 넣기)
+  // 세 단계 요약(방법 고르기 → 조건 적기 → 실행 전 검수)과, 방법 고르기의 두 갈래(비서 연결 / 연결 없이 붙여 넣기)
   const flow = [...home.match(/<ol class="flow"[^>]*>([\s\S]*?)<\/ol>/)[1].matchAll(/<li([^>]*)>([^<]+)<\/li>/g)];
-  assert.deepEqual(flow.map((m) => m[2]), ["조건 적기", "AI 답 받기", "실행 전 검수"]);
-  assert.deepEqual(flow.map((m) => m[1].includes('aria-current="step"')), [true, false, false], "처음에는 첫 단계 '조건 적기'만 지금 할 단계로 보인다");
+  assert.deepEqual(flow.map((m) => m[2]), ["방법 고르기", "조건 적기", "실행 전 검수"]);
+  assert.deepEqual(flow.map((m) => m[1].includes('aria-current="step"')), [true, false, false], "처음에는 첫 단계 '방법 고르기'만 지금 할 단계로 보인다");
   const css = await read("style.css");
   assert.match(css, /\.flow \[aria-current="step"\] \{/, "지금 할 단계의 강조는 순서(nth-child)가 아니라 aria-current로 정한다");
   assert.ok(!/\.flow[^{]*:nth-(?:child|of-type)/.test(css), "단계 강조를 순서로 정하면 가운데 단계가 먼저인 것처럼 보일 수 있다");
@@ -223,7 +222,10 @@ test("the first screen names the four checks, and sample chips open an example t
     for (const part of ['class="way-icon"', 'class="way-title"', 'class="way-text"', 'class="way-go']) assert.equal(w.split(part).length - 1, 1, part);
     assert.ok(w.includes('class="app-logo"'), "카드마다 앱 로고가 있다");
   }
-  assert.ok((await read("home.js")).includes('$("#ask-check-go").addEventListener("click", startCheck)'), "'연결 없이' 카드의 버튼은 바로 검수 칸을 연다");
+  const js = await read("home.js");
+  assert.ok(js.includes('$("#ask-check-go").addEventListener("click", pickPaste)'), "'연결 없이' 카드의 버튼은 바로 검수 칸을 연다");
+  assert.match(js, /function pickPaste\(\) \{\n\s+chooseAlone\(\);\n\s+startCheck\(\);/, "연결 없이 쓰기로 정하고(다음에는 한 줄로) 붙여 넣는 칸을 연다");
+  assert.ok(js.includes('$("#flow-fill").textContent = fill'), "바로 검수면 둘째 단계가 '답 붙여 넣기'로 바뀐다");
 });
 
 test("the test-agent address shows the live connection check, not the setup steps", async () => {
@@ -289,12 +291,78 @@ test("the first screen offers two starts: make a question, or check an answer yo
   assert.match(js, /api\(`\/api\/w\/\$\{s\.code\}\/plans`, \{ method: "POST", key: s\.key, body: \{ text, purpose: e\.target\.elements\.purpose\.value, region: \$\("#direct-region"\)\.value, manual: true \} \}\)/);
   assert.ok(js.includes("go(`#/plan/${plan.id}`)"));
   assert.ok(js.includes('$("#step-copy").hidden = $("#step-send").hidden = direct'), "요청 없이 붙여 넣은 결과에는 요청문 복사 단계가 없다");
-  // 비서 연결 안내는 접어 두고, 첫 화면 앞쪽에는 입력과 예시만 둔다
+  // 1단계 방법 고르기: 두 장(비서 연결 / 연결 없이)을 접지 않고 제목 아래, 입력 칸보다 위에 펼쳐 둔다
   const ask = home.match(/<section class="view" id="view-ask"[\s\S]*?<div class="side">/)[0];
-  assert.match(ask, /<details class="fold more-ways" id="ask-more">[\s\S]*id="ask-link"[\s\S]*<\/details>/);
-  assert.ok(ask.indexOf('id="ask-more"') > ask.indexOf('class="ideas"'), "연결 안내는 예시 아래에 있다");
+  assert.ok(!ask.includes("<details"), "두 장을 접힌 칸 안에 숨기지 않는다");
+  const at = (s) => ask.indexOf(s);
+  assert.ok(at('id="ask-title"') < at('id="ask-start"'), "제목 아래");
+  assert.ok(at('id="ask-start"') < at('id="ask-modes"') && at('id="ask-link"') < at('id="ask-form"'), "탭과 입력 칸보다 위");
+  assert.ok(at('id="ask-link-go"') > 0 && at('id="ask-check-go"') > 0);
+  // 고른 뒤(비서가 확인하고 있음 yes / 연결 없이 alone)에는 두 장이 첫 화면을 차지하지 않고 한 줄로 줄어든다
+  const css = await read("style.css");
+  assert.match(css, /:root\[data-linked\] #ask-link,\n:root:not\(\[data-linked\]\) \.start-line,/);
+  assert.match(ask, /<div class="start-line" id="start-line">[\s\S]*class="line-yes"[\s\S]*class="line-alone"[\s\S]*id="start-link"/);
+  // 예시는 요청 화면에 늘 펼쳐 두지 않고 둘러보기 안에만 둔다. 내 요청은 그대로 있다.
+  const view = home.match(/<section class="view" id="view-ask"[\s\S]*?<\/div><\/section>/)[0];
+  assert.ok(!view.includes('class="example'), "요청 화면 옆의 상시 예시는 없앴다");
+  assert.ok(view.includes('<section id="mine"'), "내 요청은 남는다");
+  assert.ok(!view.includes('class="ideas"') && !js.includes("data-start"), "예시 칩 줄은 둘러보기로 바뀌었다");
+  assert.match(view, /<button type="button" class="btn quiet" id="tour-open">예시로 둘러보기<\/button>/, "둘러보기를 다시 볼 수 있다");
   // 홈 화면 추가 안내는 지금처럼 휴대폰에서 요청 화면을 열 때 띄운다
   assert.ok(js.includes('else if (here.route === "ask" && !here.code) welcomeInstall();'));
+});
+
+test("choosing 'connect an assistant' shows a two-step tour first, with skip, then the connect screen, then the question tab", async () => {
+  const home = await read("index.html");
+  const js = await read("home.js");
+  // 둘러보기: 접근성 있는 대화 상자, 두 단계, 단계 표시, 건너뛰기·이전·다음
+  const tour = home.match(/<dialog class="dialog guide tour" id="tour" aria-labelledby="tour-label">[\s\S]*?<\/dialog>/)?.[0];
+  assert.ok(tour, "둘러보기는 dialog다");
+  const steps = [...tour.matchAll(/<section class="tour-step" aria-labelledby="(tour-\w+)"( hidden)?>/g)];
+  assert.deepEqual(steps.map((m) => m[1]), ["tour-one", "tour-two"]);
+  assert.deepEqual(steps.map((m) => Boolean(m[2])), [false, true], "처음에는 첫째 단계만 보인다");
+  for (const [, id] of steps) assert.match(tour, new RegExp(`<h2 id="${id}" tabindex="-1"><span class="sr-only">두 단계 중 [^<]+</span>`), "단계마다 제목에 몇 번째인지 읽어 준다");
+  assert.match(tour, /id="tour-count"/);
+  for (const [id, label] of [["tour-skip", "건너뛰기"], ["tour-prev", "이전"], ["tour-next", "다음"]]) assert.match(tour, new RegExp(`<button type="button" class="btn[\\w ]*" id="${id}"( hidden)?>${label}</button>`), id);
+  assert.match(tour, /id="tour-close" aria-label="닫기"/);
+  // 첫째 단계는 조건으로 질문 만들기, 둘째 단계는 비서가 가져가서 검수 결과가 오는 예시(홈 예시를 그대로 옮김)
+  assert.ok(tour.indexOf("원하는 조건") < tour.indexOf('class="example"'));
+  // '비서 연결' → 둘러보기 → (다 보거나 건너뛰면) 연결 화면 → 연결이 확인되면 질문 만들기 탭
+  assert.ok(js.includes('$("#ask-link-go").addEventListener("click", () => openTour("connect"))'));
+  assert.ok(js.includes('$("#tour-skip").addEventListener("click", finishTour)'));
+  assert.match(js, /function finishTour\(\) \{[\s\S]*?tour\.close\(\);\n\s+if \(then === "connect"\) goConnect\(\);/);
+  assert.match(js, /function goConnect\(\) \{[\s\S]*?setAfterLink\(true\);\n\s+go\("#\/connect-agent"\);/);
+  assert.match(js, /function toAsk\(\) \{\n\s+setAfterLink\(false\);\n\s+mode = "ask";/, "연결 뒤에는 '원하는 조건으로 질문 만들기' 탭을 골라 둔다");
+  assert.ok(js.includes('if (state === "active" && afterLink && !test && !document.hidden && !moving)'), "연결이 확인되면 저절로 이어 준다");
+  assert.ok(js.includes('"질문 만들러 가기"'), "연결 화면에 다음 단계 버튼이 나타난다");
+  // 예시 결과로 가는 링크를 누르면 둘러보기를 닫는다. Esc·바깥 누르기·닫기 버튼으로도 닫힌다.
+  assert.ok(js.includes(`if (e.target.closest?.('a[href^="#/"]')) tour.close();`));
+  // 움직임은 짧게, 움직임 줄이기 설정이면 끈다
+  const css = await read("style.css");
+  const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+  for (const sel of [".way", ".start-line", "#view-ask .composer", ".mode.nudge", ".tour-step:not([hidden])", ".tour .example"]) assert.ok(reduced.includes(sel), `움직임 줄이기: ${sel}`);
+});
+
+test("the four checks sit in a two-by-two grid, the other examples fit one row, and the old note about dots is gone", async () => {
+  const css = await read("style.css");
+  const rule = (sel) => css.match(new RegExp(`\\n${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
+  assert.match(rule(".axes-list"), /display: grid;\s+grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/, "같은 너비 두 칸씩");
+  assert.match(rule(".axes-list > .axes-title"), /grid-column: 1 \/ -1;/, "제목은 한 줄로 위에");
+  assert.match(rule(".pills"), /flex-wrap: nowrap;/, "다른 예시 알약은 줄을 바꾸지 않는다");
+  assert.match(rule(".pills > .pill"), /white-space: nowrap;/);
+  const home = await read("index.html");
+  assert.match(home, /<p class="pills-label" id="pills-label">다른 예시<\/p>\s*<p class="pills" role="group" aria-labelledby="pills-label">/, "이름은 위에, 알약 세 개는 한 줄");
+  for (const f of ["index.html", "result.js"]) assert.ok(!(await read(f)).includes("동그라미 하나가 확인 항목 하나예요"), `${f}: 아래 설명 문장은 없앴다`);
+});
+
+test("the developer link is called the developer page everywhere", async () => {
+  const old = ["개발자", "안내"].join(" "); // 예전 이름. 이 파일도 grep에 걸리지 않게 나눠 적는다.
+  const files = [...PAGES, ...SCRIPTS, "SKILL.md", "style.css", "../README.md", "../src/lib/mcp.js", "../scripts/build-cases.mjs"];
+  for (const f of files) assert.ok(!(await read(f)).includes(old), `${f}: 예전 이름이 남아 있다`);
+  for (const p of PAGES) assert.ok((await read(p)).includes('<a class="link" href="/connect">개발자 페이지</a>'), `${p}: 꼬리말`);
+  const connect = await read("connect.html");
+  assert.match(connect, /<h1 id="dev-title">개발자 페이지<\/h1>/);
+  assert.match(connect, /<title>개발자 페이지 · /);
 });
 
 test("the four checks carry everyday words, and pasted answers split what Pincet checked from what to check yourself", async () => {
@@ -326,7 +394,7 @@ test("the real-brand example is marked as real, uses listed brands, and keeps th
   assert.ok(real.length >= 1);
   assert.equal(Object.keys(SAMPLES).length - real.length, 3, "가상 샘플 세 가지는 그대로다");
   for (const [id, s] of real) {
-    assert.ok(home.includes(`data-start="${id}"`), `${id}: 첫 화면 예시 칩`);
+    assert.ok(home.includes(`data-open-sample="${id}"`), `${id}: 둘러보기의 예시 알약`);
     for (const [, name] of s.text.matchAll(/\*\*([^*]+)\*\*/g)) assert.ok(listed.has(name), `${id}: ${name}은 GenRank 목록에 있는 실제 브랜드`);
     assert.ok(!/\d/.test(s.text.replace(/^\d+\.\s/gm, "")), `${id}: 예시 답에 가격·시각 같은 숫자를 지어 넣지 않는다`);
   }
@@ -343,7 +411,7 @@ test("sharing a result copies a one-line summary with the link, and copy buttons
   const home = await read("index.html");
   assert.match(home, /<div class="actions" id="ping-copy"><\/div>\s*<details class="fold"><summary>확인 문장 보기<\/summary><pre class="quote-box" id="ping-prompt" tabindex="0"><\/pre><\/details>/);
   assert.ok(js.includes('$("#ping-prompt").textContent = pingPrompt('));
-  // 개발자 안내의 HTTP 주소 표는 행마다 복사할 수 있다
+  // 개발자 페이지의 HTTP 주소 표는 행마다 복사할 수 있다
   const connect = await read("connect.html");
   assert.deepEqual([...connect.matchAll(/<li data-http="(\w+)">/g)].map((m) => m[1]), ["ping", "inbox", "report", "brief", "page"]);
   const cjs = await read("connect.js");

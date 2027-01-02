@@ -122,13 +122,12 @@ function candidate(item, { checks, ctx, rank = 0, picked = true, example = false
   );
 }
 
-/** 확인하는 네 가지의 이름과 그 옆의 일상어. 홈의 예시(index.html)와 같은 글이다. */
+/** 확인하는 네 가지의 이름과 그 옆의 일상어. 둘러보기의 예시(index.html)와 같은 글이다. 두 개씩 두 줄로 줄을 맞춘다(style.css). */
 function axesNote() {
   return el(
     "div",
     { class: "axes" },
-    el("p", { class: "axes-list" }, el("span", { class: "axes-title" }, "확인하는 네 가지"), AXES.map(([axis, name]) => el("span", { class: "axis-pair" }, el("span", {}, name), el("small", {}, AXIS_PLAIN[axis])))),
-    el("p", { class: "small muted" }, "동그라미 하나가 확인 항목 하나예요. 점수가 아니에요.")
+    el("p", { class: "axes-list" }, el("span", { class: "axes-title" }, "확인하는 네 가지"), AXES.map(([axis, name]) => el("span", { class: "axis-pair" }, el("span", {}, name), el("small", {}, AXIS_PLAIN[axis]))))
   );
 }
 

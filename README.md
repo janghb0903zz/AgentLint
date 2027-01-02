@@ -62,7 +62,7 @@ npm run build         # /cases·404 정적 페이지와 공유 이미지·아이
 | `/w/:code/report?key=` | AI 비서가 결과를 올리는 비공개 보고 화면 |
 | `/w/:code/brief.md?key=` | AI 비서용 작업 지시서 |
 | `/lint/:id` | 공유받은 확인 결과. 요청한 글과 비서의 답은 저장할 때부터 빠져 있습니다. 요청을 지우면 이 링크도 닫힙니다. |
-| `/connect` | 개발자 안내: 도구별 MCP 설정, 웹훅, HTTP 주소, JSON-RPC 인스펙터, 확인 전후 비교 |
+| `/connect` | 개발자 페이지: 도구별 MCP 설정, 웹훅, HTTP 주소, JSON-RPC 인스펙터, 확인 전후 비교 |
 | `/cases` | AI 계획에서 자주 놓치는 것(패턴 도감 다섯 편, 실명 브랜드 없음) |
 | `/sitemap.xml`, `/robots.txt` | 요청 origin 기준으로 동적 생성 |
 | 없는 주소 | 안내 화면(`public/404.html`)을 404로 보냅니다. 첫 화면으로 저절로 넘기지 않습니다. `/api/*`는 JSON으로 답합니다. |
