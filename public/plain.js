@@ -116,7 +116,14 @@ export function checkLabel(check, { purpose = "", region = "" } = {}) {
   }
 }
 
-const AXIS = { OBSERVATION_SCOPE: "AI별 추천", INTENT_EVIDENCE: "목적", WEEKLY_TREND: "지난주와 비교", LOCAL_MATCH: "동네 매장" };
+/** 후보마다 확인하는 네 가지(서버의 AXES와 같은 순서). 이름을 화면에 보여 동그라미 개수가 점수로 읽히지 않게 한다. */
+export const AXES = [
+  ["OBSERVATION_SCOPE", "관측 범위"],
+  ["INTENT_EVIDENCE", "목적 근거"],
+  ["WEEKLY_TREND", "주간 추세"],
+  ["LOCAL_MATCH", "지역 매칭"],
+];
+export const AXIS = Object.fromEntries(AXES);
 
 /** 기록이 없어 확인하지 못한 항목은 한 줄로 모은다. 후보마다 '기록 없음'이 줄줄이 되풀이되지 않는다. */
 export function unknownLabel(checks) {

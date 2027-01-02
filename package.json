@@ -17,6 +17,8 @@
     "cf:whoami": "wrangler whoami",
     "cf:deploy:dry": "wrangler deploy --dry-run",
     "cf:deploy": "wrangler deploy",
+    "postcf:deploy": "node scripts/check-deploy.mjs",
+    "check:deploy": "node scripts/check-deploy.mjs",
     "cf:tail": "wrangler tail"
   },
   "devDependencies": {

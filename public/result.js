@@ -1,6 +1,6 @@
 // 확인 결과를 그리는 곳. 내 요청 화면·예시·공유 화면이 함께 쓴다. 순위는 서버가 계산한 decision을 그대로 따른다.
 import { copyButton, el, icon } from "./app.js";
-import { checkLabel, checkSentence, findingNote, findingText, foundLabel, fromAnswer, inferDomain, josa, koCount, mapLinks, meterText, missingSentence, unknownLabel } from "./plain.js";
+import { AXES, AXIS, checkLabel, checkSentence, findingNote, findingText, foundLabel, fromAnswer, inferDomain, josa, koCount, mapLinks, meterText, missingSentence, unknownLabel } from "./plain.js";
 import { MAX_CANDIDATES, recheckPrompt } from "./prompts.js";
 
 const TONE = { PASS: "pass", WARN: "warn", UNVERIFIED: "unv" };
@@ -61,7 +61,7 @@ function candidate(item, { checks, ctx, rank = 0, picked = true }) {
       el(
         "ul",
         { class: "checks" },
-        known.map((c) => checkItem(c, checkLabel(c, ctx))),
+        known.map((c) => checkItem(c, [AXIS[c.axis] && el("span", { class: "axis" }, AXIS[c.axis]), checkLabel(c, ctx)])),
         unknown.length > 0 && checkItem(unknown[0], item.matched === false ? "추천 기록 없음" : unknownLabel(unknown)),
         found && el("li", { class: "unv" }, icon("check", "mark"), el("span", {}, found))
       ),
@@ -100,6 +100,16 @@ function candidate(item, { checks, ctx, rank = 0, picked = true }) {
   );
 }
 
+/** 확인하는 네 가지의 이름. 홈의 예시(index.html)와 같은 글이다. */
+function axesNote() {
+  return el(
+    "div",
+    { class: "axes" },
+    el("p", { class: "axes-list" }, el("span", { class: "axes-title" }, "확인하는 네 가지"), AXES.map(([, name]) => el("span", {}, name))),
+    el("p", { class: "small muted" }, "동그라미 하나가 확인 항목 하나예요. 점수가 아니에요.")
+  );
+}
+
 function group(title, items, options, tag = "ul") {
   if (!items?.length) return null;
   return el("section", { class: "group" }, el("h2", {}, title), el(tag, { class: "cands" }, items.map((it) => candidate(it, options))));
@@ -134,7 +144,8 @@ export function renderResult(result, decision) {
       "div",
       { class: "finding" },
       el("h2", {}, findingText(decision)),
-      el("p", { class: "muted" }, findingNote(result, decision))
+      el("p", { class: "muted" }, findingNote(result, decision)),
+      axesNote()
     ),
     top.length > 0 && el("ol", { class: "cands" }, top.map((it, i) => candidate(it, { checks, ctx, rank: i + 1 }))),
     group(`그 밖에 고른 ${decision.unit === "개" ? "것" : "곳"}`, extra, { checks, ctx }),

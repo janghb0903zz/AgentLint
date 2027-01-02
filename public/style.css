@@ -1426,6 +1426,41 @@ legend {
   display: grid;
   gap: 8px;
 }
+/* 확인 항목마다 네 가지 중 무엇인지 이름을 붙인다 */
+.checks .axis {
+  margin-right: 8px;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+/* 확인하는 네 가지: 결과 화면과 홈 예시가 함께 쓴다 */
+.axes {
+  margin-top: 14px;
+}
+.axes-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+.axes-list > span {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+.axes-list > .axes-title {
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.axes .muted {
+  margin-top: 4px;
+}
 .checks li,
 .reasons li {
   display: flex;
@@ -1555,7 +1590,33 @@ legend {
   text-align: center;
 }
 #view-ask .lead {
+  margin-bottom: 12px;
+}
+/* 제목 아래 세 단계 한 줄 요약: 조건 적기 → AI 답 받기 → 실행 전 검수 */
+.flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 8px;
   margin-bottom: 28px;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+.flow li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.flow li + li::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-top: 2px solid var(--muted);
+  border-right: 2px solid var(--muted);
+  transform: rotate(45deg);
 }
 #ask-next {
   margin-top: 14px;
@@ -1589,6 +1650,12 @@ legend {
   background: var(--accent-soft);
   box-shadow: none;
   transform: scale(0.97);
+}
+.ideas-note {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  text-align: center;
 }
 @media (max-width: 759px) {
   .ideas {
@@ -1639,9 +1706,21 @@ legend {
 }
 .tip-todo {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+/* 두 갈래: 비서 연결 / 연결 없이 붙여 넣기. 좁은 화면에서는 버튼이 아래 줄로 내려간다. */
+.tip-ways {
+  display: grid;
+  flex: 1 1 18em;
+  gap: 4px;
+  font-weight: 400;
+}
+.tip-ways strong {
+  margin-right: 6px;
+  font-weight: 700;
 }
 .link-tip:not(.done) .tip-done,
 .link-tip.done .tip-todo {
@@ -1693,6 +1772,9 @@ legend {
     clip-path: inset(50%);
   }
   #view-ask .lead {
+    margin-bottom: 8px;
+  }
+  .flow {
     margin-bottom: 18px;
   }
   .composer > * {
@@ -1848,6 +1930,14 @@ legend {
 #plan-result > .note:first-child,
 #share-result > .note:first-child {
   margin-bottom: 24px;
+}
+/* 예시: AI가 준 원래 답을 결과 위에 펼쳐 둔다 */
+#plan-result > .origin {
+  margin-bottom: 28px;
+}
+.origin-who {
+  color: var(--muted);
+  font-weight: 400;
 }
 #plan-result > * + .note,
 #share-result > * + .note {

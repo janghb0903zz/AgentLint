@@ -254,7 +254,8 @@ function prefill({ prompt = "", purpose = "", region = "" }) {
   go("#/ask");
   $("#ask-prompt").focus();
 }
-for (const b of document.querySelectorAll("[data-start]")) b.addEventListener("click", () => prefill(EXAMPLES[b.dataset.start]));
+// 예시 칩은 결과 예시로 바로 옮겨 간다. 그 조건으로 요청하는 버튼은 예시 화면에 있다.
+for (const b of document.querySelectorAll("[data-start]")) b.addEventListener("click", () => go(`#/example/${b.dataset.start}`));
 
 $("#ask-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -571,6 +572,19 @@ async function loadExample(id) {
   exampleData.set(id, await api(`/api/lint/${id}`).catch((e) => e));
   update();
 }
+/** 예시에서 AI가 처음 준 답. 무엇을 검수했는지 결과와 나란히 볼 수 있게 펼쳐 둔다. 원문 조각(segments)을 이으면 답 전체다. */
+function originAnswer(data) {
+  const text = (data.segments ?? []).map((s) => s.t).join("").trim();
+  if (!text) return null;
+  const who = data.input?.author_ai && data.input.author_ai !== "unknown" ? data.input.author_ai_label : "";
+  return el(
+    "details",
+    { class: "fold origin", "data-fold": "origin", open: true },
+    el("summary", { "data-focus": "origin" }, "AI가 준 원래 답", who && el("span", { class: "origin-who" }, who)),
+    el("pre", { class: "quote-box", tabindex: "0" }, text)
+  );
+}
+
 function renderExample() {
   const ex = EXAMPLES[here.id];
   if (!ex) return planMessage("예시를 찾지 못했어요", () => el("p", {}, el("a", { class: "btn", href: "#/ask" }, "요청 화면으로")));
@@ -583,7 +597,7 @@ function renderExample() {
   showWait("");
   renderInto($("#plan-result"), ["example", id, Boolean(data)], () =>
     data
-      ? [el("p", { class: "note" }, "예시예요. 가게와 제품 이름은 지어낸 것이라 실제로는 없어요."), ...renderResult(data, data.decision)]
+      ? [el("p", { class: "note" }, "예시예요. 가게와 제품 이름은 지어낸 것이라 실제로는 없어요."), originAnswer(data), ...renderResult(data, data.decision)]
       : skeleton()
   );
   renderInto($("#plan-side"), ["example", id], () => [

@@ -6,11 +6,12 @@ import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { CASES } from "../src/content/cases.js";
-import { LIMITS } from "../src/lib/constants.js";
+import { SAMPLES } from "../src/data/samples.js";
+import { AXES as SERVER_AXES, LIMITS } from "../src/lib/constants.js";
 import { buildAgentReportHtml } from "../src/lib/brief.js";
 import { ASSETS } from "../scripts/dev.mjs";
 import { handleRequest } from "../src/worker.js";
-import { checkLabel, findingText, koCount, meterText, phoneOf } from "../public/plain.js";
+import { AXES, checkLabel, findingText, koCount, meterText, phoneOf } from "../public/plain.js";
 import { MAX_CANDIDATES, manifestFor, monitorPrompt, linksFor, requestPrompt } from "../public/prompts.js";
 
 const root = new URL("../public/", import.meta.url);
@@ -179,6 +180,31 @@ test("the example on the first screen is the real result of that sample", async 
     const shown = b.matched ? of(b.key).filter((c) => c.status === "WARN").map((c) => checkLabel(c, input)) : ["추천 기록 없음"];
     assert.ok(shown.includes(label), `${b.name}: ${label}`);
   }
+});
+
+test("the first screen names the four checks, and sample chips open an example that shows the AI's own answer", async () => {
+  const home = await read("index.html");
+  // 네 가지 확인의 이름: 서버와 같은 순서, 홈 예시와 결과 화면(result.js가 쓰는 plain.js)이 같은 이름
+  assert.deepEqual(AXES.map(([axis]) => axis), SERVER_AXES.map((a) => a.axis));
+  const box = home.match(/<section class="example[\s\S]*?<\/section>/)[0];
+  const axes = box.match(/<p class="axes-list">([\s\S]*?)<\/p>/)[1];
+  assert.deepEqual([...axes.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]), AXES.map(([, name]) => name));
+  assert.ok((await read("result.js")).includes("axesNote()"), "결과 화면에도 네 가지 이름을 보여 준다");
+
+  // 예시 칩 → 예시 결과. 예시의 원래 답은 원문 조각을 이은 것이라 샘플 답과 같아야 한다.
+  const chips = [...home.matchAll(/data-start="([\w-]+)"/g)].map((m) => m[1]);
+  assert.ok(chips.length > 0);
+  assert.ok((await read("home.js")).includes("go(`#/example/${b.dataset.start}`)"));
+  for (const id of chips) {
+    assert.ok(id in SAMPLES, id);
+    const data = await (await handleRequest(new Request(`https://x.example/api/lint/${id}`), {})).json();
+    assert.equal(data.segments.map((s) => s.t).join("").trim(), SAMPLES[id].text.trim(), id);
+  }
+
+  // 세 단계 요약과, 연결 안내의 두 갈래(비서 연결 / 연결 없이 붙여 넣기)
+  assert.deepEqual([...home.match(/<ol class="flow"[^>]*>([\s\S]*?)<\/ol>/)[1].matchAll(/<li>([^<]+)<\/li>/g)].map((m) => m[1]), ["조건 적기", "AI 답 받기", "실행 전 검수"]);
+  const tip = home.match(/<ul class="tip-ways"[\s\S]*?<\/ul>/)[0];
+  assert.ok(tip.includes("비서 연결") && tip.includes("연결 없이") && tip.includes("붙여 넣"));
 });
 
 test("case pages are built from the current text and quote labels the result screen really shows", async () => {

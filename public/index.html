@@ -52,10 +52,17 @@
   <div>
     <h1 id="ask-title">무엇을 골라 드릴까요?</h1>
     <p class="lead">조건을 적으면 AI 비서가 후보를 찾고, 핀셋이 추천 기록과 하나씩 맞춰 봐요.</p>
+    <ol class="flow" aria-label="쓰는 순서"><li>조건 적기</li><li>AI 답 받기</li><li>실행 전 검수</li></ol>
     <div class="note" id="ask-only"><p id="ask-only-text">보기 전용으로 열었어요. 이 기록에는 요청하거나 지울 수 없어요.</p><p><a class="link" href="/">내 기록으로 가기</a></p></div>
     <div id="ask-notice"></div>
     <div class="note link-tip" id="ask-link">
-      <div class="tip-todo"><p>먼저 비서를 연결해 주세요. 요청을 스스로 가져가고 결과도 올려 줘요.</p><a class="btn" href="#/connect-agent">비서 연결하기</a></div>
+      <div class="tip-todo">
+        <ul class="tip-ways" aria-label="두 가지 방법">
+          <li><strong>비서 연결</strong> 연결해 두면 비서가 요청을 스스로 가져가고 결과도 올려 줘요.</li>
+          <li><strong>연결 없이</strong> 챗GPT·제미나이도 돼요. 아래에 요청하고, 받은 답을 붙여 넣으면 검수해요.</li>
+        </ul>
+        <a class="btn" href="#/connect-agent">비서 연결하기</a>
+      </div>
       <p class="tip-done">비서와 연결됐어요. 이제 요청하면 스스로 가져가요.</p>
     </div>
     <form class="composer" id="ask-form" novalidate>
@@ -83,7 +90,8 @@
       </div>
     </form>
     <p class="small muted" id="ask-next">요청하면 비서에게 보낼 문장을 만들어 드려요. 가입하지 않아도 돼요.</p>
-    <ul class="ideas" aria-label="예시 요청으로 시작하기">
+    <ul class="ideas" aria-label="예시 결과 보기">
+      <li class="ideas-note" aria-hidden="true">눌러서 예시 결과 보기</li>
       <li><button type="button" class="idea" data-start="sample-gangnam-dinner">강남에서 팀 회식하기 좋은 곳</button></li>
       <li><button type="button" class="idea" data-start="sample-seongsu-date">이번 주말 성수 데이트 코스</button></li>
       <li><button type="button" class="idea" data-start="sample-parents-supplement">부모님께 선물할 영양제</button></li>
@@ -99,6 +107,10 @@
       <p class="small muted">예시예요. 가게 이름은 지어낸 것이에요.</p>
       <p class="ask">“강남에서 팀 회식하기 좋은 곳 찾아 줘”</p>
       <p class="result">후보 네 곳 중 두 곳을 골랐어요</p>
+      <div class="axes">
+        <p class="axes-list"><span class="axes-title">확인하는 네 가지</span><span>관측 범위</span><span>목적 근거</span><span>주간 추세</span><span>지역 매칭</span></p>
+        <p class="small muted">동그라미 하나가 확인 항목 하나예요. 점수가 아니에요.</p>
+      </div>
       <ol class="cands">
         <li class="cand"><span class="rank" aria-hidden="true"></span><div class="cand-body"><h3>한우명가 소담</h3><p class="meter"><span class="meter-bar" aria-hidden="true"><i class="pass"></i><i class="pass"></i><i class="pass"></i><i class="pass"></i></span>네 가지 모두 확인</p></div></li>
         <li class="cand"><span class="rank" aria-hidden="true"></span><div class="cand-body"><h3>포차 빌리지</h3><p class="meter"><span class="meter-bar" aria-hidden="true"><i class="pass"></i><i class="pass"></i><i class="unv"></i><i class="unv"></i></span>네 가지 중 두 가지 확인</p></div></li>
