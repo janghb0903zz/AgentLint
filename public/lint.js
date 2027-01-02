@@ -75,7 +75,7 @@ function renderSource(r, brandByKey) {
         "li",
         { "data-key": b.key },
         el("span", {}, el("strong", {}, b.name), b.category_label ? el("span", { class: "muted small" }, ` · ${b.category_label}`) : null, b.matched ? null : el("span", { class: "muted small" }, " · 데이터 미수록")),
-        el("span", { class: "row" }, statusBadge(b.status), el("a", { href: b.genrank_link, target: "_blank", rel: "noopener", class: "small go" }, "GenRank에서 확인"))
+        el("span", { class: "row" }, statusBadge(b.status), el("a", { href: b.genrank_link, target: "_blank", rel: "noopener", class: "small" }, "GenRank에서 확인"))
       )
     );
   }
@@ -180,7 +180,7 @@ function render(r) {
       el("a", { class: "btn-block", href: "/#setup" }, "연동 시트 열기")
     )
   );
-  app.append(el("p", { class: "small muted" }, el("a", { class: "go back", href: "/#try" }, "← 다른 계획 붙여넣어 검수하기"), " · ", el("a", { class: "go", href: "/connect" }, "개발자용 MCP 레퍼런스")));
+  app.append(el("p", { class: "small muted" }, el("a", { href: "/#try" }, "← 다른 계획 붙여넣어 검수하기"), " · ", el("a", { href: "/connect" }, "개발자용 MCP 레퍼런스")));
 }
 
 load()
@@ -190,6 +190,6 @@ load()
       el("p", { class: "eyebrow" }, "lint report"),
       el("h1", {}, "결과를 열 수 없습니다"),
       el("p", { class: "error" }, e.message),
-      el("p", {}, el("a", { class: "go back", href: "/#try" }, "← 붙여넣기 검수로 돌아가기"), " · ", el("a", { class: "go", href: "/#setup" }, "에이전트 연동 시트"))
+      el("p", {}, el("a", { href: "/#try" }, "붙여넣기 검수로 돌아가기"), " · ", el("a", { href: "/#setup" }, "에이전트 연동 시트"))
     );
   });

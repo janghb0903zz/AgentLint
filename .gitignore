@@ -9,5 +9,3 @@ dist/
 *.log
 .DS_Store
 mobile-preview.png
-.agents/
-skills-lock.json

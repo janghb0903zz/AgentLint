@@ -255,38 +255,28 @@ test("merge: unrecoverable JSON → MergeError with a line/column hint; bad shap
 });
 
 // ---- 홈 · /connect 화면 구성 --------------------------------------------------
-test("home: Pincet mobile-first 3-step onboarding, test, ask, Top 3 plan view, and zero dev jargon", async () => {
+test("home: agent setup sheet first, paste trial below; /connect points to the sheet", async () => {
   const home = await (await handleRequest(new Request(`${ORIGIN}/`), { ASSETS })).text();
   const at = (s) => {
     const i = home.indexOf(s);
     assert.ok(i >= 0, `home lacks ${s}`);
     return i;
   };
-  at('id="view-connect"');
-  at('id="view-test"');
-  at('id="view-ask"');
-  at('id="view-plan"');
-  at('id="view-explore"');
-  at('id="explore-cat"');
-  at('id="explore-trend"');
-  at('id="btn-rotate-key"');
-  at('id="dev-advanced"');
-  at('rel="manifest"');
-  at('rel="apple-touch-icon"');
-  for (const id of Object.keys(SAMPLES)) at(`data-open-sample="${id}"`);
+  at("내 AI가 짜준 추천, 실행 전에 스스로 검수하게 하세요");
+  const sheet = at('id="setup"');
+  for (const s of ['data-tool="claude"', 'data-tool="cursor"', 'data-tool="other"', 'data-os="win"', 'data-mode="snippet"', 'id="merger"', 'id="cursor-link"', 'data-copy="cli"', 'id="public-url"', 'id="test-prompt"', 'id="force-prompt"', 'data-step="verified"']) at(s);
+  const preview = at('id="preview-title"');
+  const trial = at('id="try"');
+  assert.ok(sheet < preview && preview < trial, "order: setup sheet → preview → paste trial");
+  for (const id of Object.keys(SAMPLES)) at(`/lint/${id}`);
+  for (const v of ["PASS", "WARN", "PATCH"]) at(`verdict ${v}`);
   assert.ok(!/linear-gradient|radial-gradient/.test(home));
-  assert.ok(!/\bstyle="/.test(home), "no inline style attributes under strict CSP");
-
-  // 일반 사용자 영역에 MCP/JSON/.md/API 노출 0건
-  const beforeAdv = home.slice(0, home.indexOf('id="dev-advanced"'));
-  assert.ok(!/\bMCP\b|\bJSON\b|\bAPI\b|brief\.md|claude mcp add|has_work/.test(beforeAdv), "no developer jargon in everyday UI");
 
   const connect = await (await handleRequest(new Request(`${ORIGIN}/connect`), { ASSETS })).text();
-  assert.ok(connect.includes("내 기록 읽기·쓰기"));
-  assert.ok(connect.includes("submit_plan"));
-  assert.ok(connect.includes("claim=true"), "/connect must match claim=true spec");
-  assert.ok(connect.includes("Authorization: Bearer"), "/connect must document Bearer auth");
+  assert.ok(connect.includes('href="/#setup"'));
+  assert.ok(!connect.includes('role="tab"'), "setup tabs moved to the home sheet");
 
   const css = await (await handleRequest(new Request(`${ORIGIN}/style.css`), { ASSETS })).text();
   assert.ok(!/gradient\(/.test(css), "no gradients");
+  assert.match(css, /counter\(step, decimal-leading-zero\)/, "step numbers come from CSS counters, not page text");
 });

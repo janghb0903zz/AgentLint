@@ -26,9 +26,33 @@ export function toast(message) {
     document.body.append(t);
   }
   t.textContent = message;
+  placeToast(t);
   t.classList.add("on");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove("on"), 1600);
+}
+
+// 모바일 키보드가 떠 있으면 고정 토스트가 레이아웃 뷰포트 바닥(키보드 뒤)에 붙거나 스크롤 중 어정쩡하게 따라온다.
+// 그때는 보이는 영역(visualViewport)의 키보드 바로 위에 한 번 놓고, 뷰포트가 움직이면 바로 접는다.
+function keyboardOpen() {
+  const vv = window.visualViewport;
+  return !!vv && window.innerHeight - vv.height * vv.scale > 120;
+}
+
+function placeToast(t) {
+  const vv = window.visualViewport;
+  const kb = keyboardOpen();
+  t.style.top = kb ? `${Math.round(vv.offsetTop + vv.height - t.offsetHeight - 12)}px` : "";
+  t.style.bottom = kb ? "auto" : "";
+}
+
+if (window.visualViewport) {
+  const fold = () => {
+    const t = $(".toast.on");
+    if (t && (t.style.top || keyboardOpen())) t.classList.remove("on");
+  };
+  window.visualViewport.addEventListener("resize", fold);
+  window.visualViewport.addEventListener("scroll", fold);
 }
 
 // 스크린리더용 알림(시각 토스트와 별개)
@@ -112,59 +136,3 @@ document.addEventListener("click", (e) => {
   const target = document.getElementById(btn.getAttribute("data-copy-target"));
   if (target) copyText(target.value ?? target.textContent, "복사했습니다", btn);
 });
-
-// iOS Safari는 touchstart 리스너가 없으면 터치할 때 :active(눌림 상태)를 그리지 않는다.
-document.addEventListener("touchstart", () => {}, { passive: true });
-
-// ---- 모바일 키보드 · visualViewport --------------------------------------------
-// iOS Safari와 Android Chrome(기본 resizes-visual)은 키보드가 뜨면 보이는 영역(visual viewport)만 줄이고
-// layout viewport는 그대로 둔다. position: fixed; bottom 요소는 layout viewport 기준이라 키보드 뒤에 숨었다가
-// 스크롤할 때 어중간하게 따라 올라온다. 키보드가 열린 동안 <html data-kb="open">과 --vv-top(보이는 영역의 위쪽
-// 좌표)을 갱신해 CSS가 하단 고정 요소를 숨기거나 보이는 영역 위쪽으로 옮기게 한다(style.css 참고).
-const TEXT_ENTRY =
-  'textarea:not([readonly]), select, input:not([readonly]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"]), [contenteditable]:not([contenteditable="false"])';
-const KEYBOARD_MIN_PX = 120; // 주소창이 접히고 펴지는 정도(수십 px)와 키보드를 구분한다
-
-function watchKeyboard() {
-  const root = document.documentElement;
-  const vv = window.visualViewport;
-  const coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
-  let baseWidth = 0;
-  let baseHeight = 0;
-  let frame = 0;
-  let lastTop = "";
-  const update = () => {
-    frame = 0;
-    // layout viewport 크기. 화면을 돌리면 기준을 새로 잡고, 그 밖에는 가장 큰 높이를 기준으로 둔다
-    // (키보드가 layout viewport까지 줄이는 resizes-content 브라우저에서도 가려진 높이를 잴 수 있게).
-    const width = root.clientWidth;
-    const height = root.clientHeight;
-    if (width !== baseWidth) {
-      baseWidth = width;
-      baseHeight = height;
-    } else if (height > baseHeight) baseHeight = height;
-    const typing = document.activeElement?.matches?.(TEXT_ENTRY) ?? false;
-    // 핀치 확대 중에는 vv.height가 줄어드므로 scale을 곱해 키보드가 가린 높이만 남긴다.
-    const covered = vv ? baseHeight - vv.height * vv.scale : 0;
-    // 화상 키보드는 터치 기기에서만 뜬다(데스크톱에서 창 높이를 줄인 경우를 키보드로 오인하지 않게).
-    const open = typing && coarse && (vv ? covered > KEYBOARD_MIN_PX : true);
-    const state = open ? "open" : "closed";
-    if (root.dataset.kb !== state) root.dataset.kb = state;
-    const top = `${open && vv ? Math.max(0, Math.round(vv.offsetTop)) : 0}px`;
-    if (top !== lastTop) {
-      root.style.setProperty("--vv-top", top);
-      lastTop = top;
-    }
-  };
-  const schedule = () => {
-    if (!frame) frame = requestAnimationFrame(update);
-  };
-  vv?.addEventListener("resize", schedule);
-  vv?.addEventListener("scroll", schedule);
-  window.addEventListener("resize", schedule);
-  window.addEventListener("orientationchange", schedule);
-  document.addEventListener("focusin", schedule);
-  document.addEventListener("focusout", schedule);
-  update();
-}
-watchKeyboard();

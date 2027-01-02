@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { findNumberLeaks, assertNoSourceNumbers } from "../src/lib/numbers.js";
 import { runLint } from "../src/lib/lint.js";
 import { handleRpc } from "../src/lib/mcp.js";
@@ -66,13 +65,11 @@ function visibleText(html) {
     .replace(/&[a-z#0-9]+;/gi, " ");
 }
 function metaContents(html) {
-  return [...html.matchAll(/<meta[^>]+content="([^"]*)"/gi)]
-    .map((m) => m[1])
-    .filter((c) => !c.includes("__ORIGIN__") && !/width=device-width/.test(c) && !/^#[0-9a-f]{3,8}$/i.test(c));
+  return [...html.matchAll(/<meta[^>]+content="([^"]*)"/gi)].map((m) => m[1]).filter((c) => !c.includes("__ORIGIN__") && !/width=device-width/.test(c));
 }
 
 test("static screens, OG meta, SKILL.md and cases: source shown, no source numbers, no grades", async () => {
-  const root = fileURLToPath(new URL("../public/", import.meta.url));
+  const root = new URL("../public/", import.meta.url).pathname;
   const files = [];
   const walk = async (d) => {
     for (const e of await readdir(d, { withFileTypes: true })) {
@@ -96,7 +93,7 @@ test("static screens, OG meta, SKILL.md and cases: source shown, no source numbe
 });
 
 test("cases pages are anonymous: no dictionary brand names", async () => {
-  const dir = fileURLToPath(new URL("../public/cases/", import.meta.url));
+  const dir = new URL("../public/cases/", import.meta.url).pathname;
   for (const f of await readdir(dir)) {
     const body = await readFile(join(dir, f), "utf8");
     for (const b of SAMPLE_SNAPSHOT.brands) assert.ok(!body.includes(b.name), `${b.name} in ${f}`);

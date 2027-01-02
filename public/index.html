@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AgentLint — 내 AI가 짜준 추천, 실행 전에 스스로 검수하게 · 출처: GenRank.com</title>
 <meta name="description" content="AI 에이전트에 AgentLint를 연결하면 구매·방문·일정 계획을 실행하기 전에 verify_plan으로 스스로 검수합니다. 근거의 빈틈과 재질문 프롬프트를 돌려주고 대체 브랜드는 고르지 않습니다. 출처: GenRank.com">
 <link rel="canonical" href="__ORIGIN__/">
@@ -112,9 +112,8 @@
             <summary>기존 설정 파일과 안전하게 합치기</summary>
             <div class="merge-body">
               <p>지금 설정 파일 내용을 통째로 붙여넣으면 다른 서버와 항목은 그대로 두고 agentlint만 추가(이미 있으면 교체)한 결과를 만듭니다. 끝 쉼표·둥근 따옴표·주석 같은 흔한 JSON 오류도 고칩니다. 내용은 이 브라우저 안에서만 처리되고 서버로 보내지 않습니다.</p>
-              <div class="field-head"><label class="field-label" for="merge-input">현재 설정 파일 내용</label></div>
-              <p class="field-hint" id="merge-hint">파일 내용 전체를 그대로 붙여넣으세요. 형태 예: <code>{ "mcpServers": { "다른서버": { … } } }</code></p>
-              <textarea id="merge-input" spellcheck="false" autocomplete="off" aria-describedby="merge-hint" placeholder="여기를 눌러 설정 파일 내용을 붙여넣으세요"></textarea>
+              <label class="label" for="merge-input">현재 설정 파일 내용</label>
+              <textarea id="merge-input" spellcheck="false" autocomplete="off" placeholder='{ "mcpServers": { "다른서버": { … } } }'></textarea>
               <button class="btn-block ghost" type="button" id="merge-run">agentlint 합치기</button>
               <p class="error" id="merge-error" role="alert"></p>
               <p class="ok-note" id="merge-note" role="status"></p>
@@ -229,33 +228,25 @@
         <li><span class="verdict WARN">WARN</span><div><strong>갤러리 뷰</strong><span class="axis-name">주간 추세</span><p>전주보다 AI 추천 관측이 줄어든 것이 감지되었습니다.</p></div></li>
         <li><span class="verdict PATCH">PATCH</span><div><strong>재질문</strong><p>"갤러리 뷰": 최근 주간 관측이 줄었어. 최근 영업 상태, 가격·메뉴·제품 변경, 품절이나 이슈가 있는지 확인해 줘.</p></div></li>
       </ul>
-      <p class="receipt-foot"><span>출처: GenRank.com</span><a class="go" href="/lint/sample-seongsu-date">샘플 결과 전체 보기</a></p>
+      <p class="receipt-foot"><span>출처: GenRank.com</span><a href="/lint/sample-seongsu-date">샘플 결과 전체 보기</a></p>
     </div>
   </section>
 
   <section class="try" id="try" aria-labelledby="try-title">
     <h2 id="try-title">연동 전이라면, 붙여넣어 먼저 체험하기</h2>
     <p class="lead small">AI 에이전트가 짠 계획을 그대로 붙여넣으면 연결된 에이전트가 받는 것과 같은 검수를 웹에서 볼 수 있습니다.</p>
-    <p class="label">샘플 검수 결과 바로 보기</p>
-    <ul class="chip-row" aria-label="샘플 검수 결과">
+    <p class="label">샘플로 바로 검수</p>
+    <ul class="chip-row" aria-label="샘플 계획">
       <li><a class="chip" href="/lint/sample-seongsu-date"><span class="label">sample</span>성수 데이트 코스</a></li>
       <li><a class="chip" href="/lint/sample-parents-supplement"><span class="label">sample</span>부모님 영양제</a></li>
       <li><a class="chip" href="/lint/sample-gangnam-dinner"><span class="label">sample</span>강남 회식</a></li>
     </ul>
 
     <form id="lint-form" novalidate>
-      <div class="field-head"><label class="field-label" for="text">에이전트 답변 원문</label><span class="field-req">필수</span></div>
-      <p class="field-hint" id="text-hint">AI가 짜 준 답변(계획)만 그대로 붙여넣으세요. 내가 한 질문은 넣지 마세요.</p>
-      <textarea id="text" name="text" required maxlength="4000" aria-describedby="text-hint text-meta" placeholder="여기를 눌러 답변을 붙여넣으세요"></textarea>
-      <p class="hint" id="text-meta"><span id="count"></span>원문은 서버에 저장되지 않습니다. 공유 링크에는 결과 요약만 담깁니다.</p>
-      <div class="fill" role="group" aria-labelledby="fill-title">
-        <p class="label" id="fill-title">예시 문구 채우기 · 누르면 위 입력창에 들어갑니다</p>
-        <div class="fill-row">
-          <button class="fill-chip" type="button" data-fill="sample-seongsu-date" aria-pressed="false">성수 데이트 코스</button>
-          <button class="fill-chip" type="button" data-fill="sample-parents-supplement" aria-pressed="false">부모님 영양제</button>
-          <button class="fill-chip" type="button" data-fill="sample-gangnam-dinner" aria-pressed="false">강남 회식</button>
-        </div>
-      </div>
+      <label class="label" for="text">에이전트 답변 원문</label>
+      <p class="hint text-ex" id="text-ex">내가 한 질문은 빼고 AI 답변만 넣으세요. 예) <span class="mono">토요일 데이트 코스를 짜 봤어요. - **카페 이름** — 오후에 커피로 시작해요.</span></p>
+      <textarea id="text" name="text" required maxlength="4000" aria-describedby="text-ex" placeholder="여기에 AI가 짜 준 답변을 붙여넣으세요"></textarea>
+      <p class="hint"><span id="count"></span>원문은 서버에 저장되지 않습니다. 공유 링크에는 결과 요약만 담깁니다.</p>
       <details class="opts">
         <summary>선택 입력 — 작성 AI · 목적 · 지역</summary>
         <div class="fields">

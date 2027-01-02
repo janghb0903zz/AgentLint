@@ -90,21 +90,6 @@ test("pages: home, connect, cases, /lint/:id fallback, __ORIGIN__ replaced, CSP 
   }
 });
 
-test("an address that does not exist shows a page with somewhere to go, and is still a 404", async () => {
-  const open = (path, accept) => handleRequest(new Request(`http://localhost:8787${path}`, { headers: { accept } }), env);
-  for (const path of ["/nothing-here", "/cases/no-such-case", "/old/deep/link.html", "/404"]) {
-    const res = await open(path, "text/html,application/xhtml+xml");
-    assert.equal(res.status, 404, path);
-    const html = await res.text();
-    assert.ok(html.includes("주소를 찾지 못했어요") && html.includes('href="/#/ask"') && html.includes("noindex"), path);
-    assert.ok(!html.includes("__ORIGIN__"));
-    assert.match(res.headers.get("content-security-policy"), /default-src 'self'/);
-  }
-  const file = await open("/no-such.js", "*/*");
-  assert.equal(file.status, 404);
-  assert.ok(!(await file.text()).includes("<html"), "스크립트나 그림을 찾는 요청에는 화면을 보내지 않는다");
-});
-
 test("SKILL.md downloads with endpoint and source", async () => {
   const res = await handleRequest(new Request("http://localhost:8787/SKILL.md"), env);
   assert.equal(res.status, 200);

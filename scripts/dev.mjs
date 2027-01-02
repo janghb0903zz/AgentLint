@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { handleRequest } from "../src/worker.js";
 
 const root = fileURLToPath(new URL("../public/", import.meta.url));
@@ -78,7 +78,7 @@ export function createDevServer(env = {}) {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.url === `file://${process.argv[1]}`) {
   const vars = loadDevVars();
   const env = { ...vars };
   if (process.env.GENRANK_API_KEY) env.GENRANK_API_KEY = process.env.GENRANK_API_KEY;

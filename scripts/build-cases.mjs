@@ -13,7 +13,7 @@ function layout({ title, description, path, jsonld, body }) {
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · AgentLint 패턴 도감 · 출처: GenRank.com</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="__ORIGIN__${path}">

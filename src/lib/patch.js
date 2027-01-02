@@ -42,12 +42,11 @@ export function buildPatch({ brands, checks, ctx, week }) {
     ...lines,
     "",
     "[규칙]",
-    "- 문제가 없던 후보도 빼지 말고, 전체 후보를 번호 목록으로 다시 적어 줘.",
     "- 계획에 없던 브랜드나 매장을 새로 끼워 넣지 마. 바꿔야 한다면 내가 고를 수 있게 선택 기준만 알려 줘.",
     "- 확인할 수 없는 정보는 추측하지 말고 '확인 불가'로 표시해 줘.",
     "- 수정한 부분은 무엇을 왜 바꿨는지 표시해 줘.",
     "",
-    `(핀셋 확인 · GenRank ${week} 측정 기준 · ${SOURCE})`,
+    `(AgentLint 검수 · GenRank ${week} 측정 기준 · ${SOURCE})`,
   ].join("\n");
 
   const agent_instruction = [
