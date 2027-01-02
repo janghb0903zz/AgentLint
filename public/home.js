@@ -1,881 +1,545 @@
-// 홈: 요청·결과, 요청 하나의 진행과 결과, 예시, 비서 연결, 브랜드 찾기. 주소(#/…)에 따라 화면을 바꾼다.
-import { $, announce, api, confirmDialog, copyButton, copyText, el, focusHeading, icon, loadHealth, renderInto, toast, whileBusy } from "./app.js";
-import { createExplore } from "./explore.js";
-import { carryRecord, openInstallGuide, welcomeInstall } from "./install.js";
-import { AGENTS, PURPOSES, REGIONS, findingText, josa, relativeTimeKo } from "./plain.js";
-import { CHECK_EVERY, linksFor, monitorPrompt, pingPrompt, renamePrompt, requestPrompt, revisionPrompt } from "./prompts.js";
-import { renderResult } from "./result.js";
-import { createSession, isRequest, parseUrl } from "./session.js";
+import { $, copyText, el, loadHealth, toast } from "/app.js";
+import { CONFIG_PATHS, MergeError, cliCommand, cursorDeepLink, fullConfig, mcpUrl, mergeConfig, snippetBlock } from "/config.js";
 
-const MAX_REQUEST = 1200; // 서버의 LIMITS.MAX_REQUEST_CHARS
-const MAX_ANSWER = 4000; // 서버의 LIMITS.MAX_TEXT_CHARS
-const FIRST_ROWS = 5;
+loadHealth();
 
-const session = createSession({
-  api,
-  storage: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) },
-  onChange: () => {
-    update();
-    if (!timer) schedule(); // 이 화면에서 기록을 처음 만든 때에도 주기 새로고침을 시작한다
+const ORIGIN = location.origin;
+const SID_KEY = "agentlint:sid";
+const ARMED_KEY = "agentlint:sid-armed";
+const PUBLIC_KEY = "agentlint:public-url";
+
+// ---- 저장(localStorage를 못 쓰는 환경에서도 동작) ---------------------------
+const store = {
+  get(k) {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
   },
-});
-
-const VIEW = { ask: "ask", plan: "plan", example: "plan", explore: "explore", connect: "connect", test: "connect" };
-const NAV = { ask: "ask", plan: "ask", example: "ask", explore: "explore", connect: "connect", test: "connect" };
-let here = parseUrl(location);
-
-const canEdit = () => session.canEdit();
-const plans = () => (session.get().snapshot?.plans ?? []).filter((p) => isRequest(p) && !leaving.has(p.id));
-const openTasks = (planId) => (session.get().snapshot?.tasks ?? []).filter((t) => t.plan_id === planId && t.status !== "done" && t.status !== "dismissed");
-const workspace = () => session.get().snapshot?.workspace ?? null;
-/** 결과에 남아 있는 '한 번 더 확인' 부탁. running이면 비서가 실제로 다시 보고 있거나 곧 가져간다. */
-function recheckOf(planId) {
-  const task = openTasks(planId).find((t) => t.revision_note);
-  return task ? { task, running: task.status === "in_progress" || Boolean(workspace()?.monitoring_active) } : null;
-}
-/** 서버가 짧게 줄인 제목은 요청 전체를 보여 줄 수 있는 큰 제목에서만 다시 편다. */
-function fullTitle(plan) {
-  const cut = plan.title.endsWith("…") && plan.request_prompt.replace(/\s+/g, " ").startsWith(plan.title.slice(0, -1));
-  return cut && plan.request_prompt.length <= 60 ? plan.request_prompt : plan.title;
-}
-const links = () => linksFor({ origin: location.origin, code: session.get().code, key: session.get().key });
-const agentKey = () => {
-  const saved = workspace()?.preferred_agent;
-  return AGENTS[saved] ? saved : saved ? "other" : $("input[name=agent]:checked").value;
+  set(k, v) {
+    try {
+      localStorage.setItem(k, v);
+    } catch {}
+  },
 };
-/** 비서가 이 기록에 한 번이라도 들어왔는지. 들어왔으면 연결을 다시 권하지 않는다. */
-const connected = () => Boolean(workspace()?.agent_verified);
-/** 내 기록을 실제로 확인하고 있는 비서의 이름 */
-const agentName = () => workspace()?.last_poll_agent || workspace()?.last_agent_name || AGENTS[agentKey()];
 
-const retryNote = (text, run = () => session.load()) =>
-  el("div", { class: "note warn" }, el("p", {}, text), el("div", { class: "actions" }, el("button", { type: "button", class: "btn", onclick: (e) => whileBusy(e.currentTarget, run) }, "다시 불러오기")));
-
-// ---- 주소와 화면 -----------------------------------------------------------
-const scrolls = new Map(); // 주소별로 읽던 위치. 뒤로 가기 때 되돌린다.
-let forward = false; // 링크나 버튼으로 옮겨 가는 중이면 참, 뒤로·앞으로 가기면 거짓
-
-/** 화면을 바로 바꾼다. 돌아온 뒤에는 새 화면이 그려져 있으므로 이어서 초점을 옮겨도 된다. */
-function go(hash) {
-  forward = true;
-  if (location.hash !== hash) history.pushState(null, "", hash);
-  moveTo();
+// ---- 확인 코드(sid): 이 브라우저에서만 만든다 ----------------------------------
+function makeSid() {
+  const ALPHA = "abcdefghijklmnopqrstuvwxyz";
+  return Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) => ALPHA[b % ALPHA.length]).join("");
+}
+function loadSid() {
+  const saved = store.get(SID_KEY);
+  if (saved && /^[a-z0-9]{16,48}$/.test(saved)) return saved;
+  const sid = makeSid();
+  store.set(SID_KEY, sid);
+  return sid;
+}
+function guessOs() {
+  const p = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || "").toLowerCase();
+  return p.includes("win") ? "win" : "mac";
 }
 
-function moveTo() {
-  const before = here;
-  here = parseUrl(location);
-  const back = forward ? null : (scrolls.get(location.hash) ?? 0);
-  forward = false;
-  if (before.route === "explore" && here.route !== "explore") explore.leave();
-  update();
-  schedule();
-  // 브랜드 찾기 안에서 시트를 열고 닫는 것은 화면을 옮긴 것이 아니다. 보던 목록을 그대로 둔다.
-  if (before.route === "explore" && here.route === "explore") return;
-  if (back !== null) window.scrollTo(0, back);
-  else if (here.route === "test") $("#view-test").scrollIntoView({ block: "center" });
-  else window.scrollTo(0, 0);
-  focusHeading();
-}
+const params = new URLSearchParams(location.search);
+const state = {
+  tool: ["claude", "cursor", "other"].includes(params.get("tool")) ? params.get("tool") : "claude",
+  os: guessOs(),
+  mode: "full",
+  sid: loadSid(),
+  publicUrl: store.get(PUBLIC_KEY) === "1",
+  status: "waiting",
+  last: null,
+};
+const url = () => mcpUrl(ORIGIN, state.publicUrl ? "" : state.sid);
 
-// 연결 없이 쓰기로 했는지. 이 기기에만 남긴다.
-const ALONE_KEY = "agentlint:alone";
-let alone = document.documentElement.dataset.linked === "alone";
-function useAlone() {
-  alone = true;
-  try {
-    localStorage.setItem(ALONE_KEY, "1");
-  } catch {}
-  go("#/ask");
-}
+// ---- 문구 -----------------------------------------------------------------
+const TOOL_HINT = {
+  claude: "Claude Desktop 설정 파일에 agentlint 서버를 추가합니다.",
+  cursor: "원클릭 링크로 추가하거나, mcp.json에 직접 추가합니다.",
+  other: "원격 MCP URL을 직접 받는 클라이언트와 Claude Code용 설정입니다.",
+};
+const PATH_HINT = {
+  claude:
+    "Claude Desktop의 설정 → 개발자 → 설정 편집으로도 이 파일을 열 수 있습니다(버전에 따라 메뉴 이름이 다를 수 있습니다). 이 방식은 npx로 mcp-remote 브리지를 실행하므로 Node.js가 설치되어 있어야 합니다.",
+  cursor: "모든 프로젝트에서 쓰려면 홈 폴더의 이 파일을, 한 프로젝트에서만 쓰려면 그 프로젝트 폴더의 .cursor/mcp.json을 고치세요.",
+};
+const MODE_HINT = {
+  full: "파일이 없거나 비어 있으면 이 내용 전체를 붙여넣고 저장하세요. 이미 다른 서버가 있다면 '기존 설정 있음'을 고르세요.",
+  snippet: "기존 \"mcpServers\": { … } 안, 마지막 서버 블록의 닫는 중괄호 } 뒤에 쉼표(,)를 찍고 이 블록을 붙여넣으세요. 헷갈리면 아래 병합기를 쓰세요.",
+};
+const STATE_LABEL = { waiting: "대기", connected: "연결 확인", verified: "첫 검수 성공" };
+const MODE_LABEL = { sample: "샘플 데이터", seed: "시드 스냅샷", live: "실데이터" };
+const STATUS_LABEL = { PASS: "통과", WARN: "확인 필요", UNVERIFIED: "판정 불가" };
 
-/** 지금 화면의 주소에서 열쇠만 뺀 것 */
-function cleanHash() {
-  const query = String(here.params) && `?${here.params}`;
-  const path = { connect: "connect-agent", test: "test-agent" }[here.route] ?? here.route;
-  return `#/${path}${here.id ? `/${encodeURIComponent(here.id)}` : ""}${query}`;
-}
-
-function setTitle(text) {
-  const next = `${text} · 핀셋`;
-  if (document.title !== next) document.title = next;
-}
-
-/** 지금 화면을 상태에 맞게 다시 그린다. 바뀐 것이 없으면 아무 일도 하지 않는다. */
-function update() {
-  const s = session.get();
-  document.documentElement.dataset.view = VIEW[here.route];
-  for (const a of document.querySelectorAll("[data-nav]")) {
-    if (a.dataset.nav === NAV[here.route]) a.setAttribute("aria-current", "page");
-    else a.removeAttribute("aria-current");
-  }
-  const active = Boolean(workspace()?.monitoring_active);
-  const known = s.state === "ready" || s.state === "none";
-  for (const n of document.querySelectorAll("[data-dot]")) {
-    n.classList.toggle("known", known);
-    n.classList.toggle("on", active);
-  }
-  for (const n of document.querySelectorAll("[data-dot-text]")) n.textContent = !known ? "" : active ? " (연결됨)" : " (연결 안 됨)";
-  if (known) {
-    const { dataset } = document.documentElement;
-    const linked = connected() ? "yes" : alone ? "alone" : "";
-    // 요청 화면에서 안내를 보고 있을 때 연결되면, 다른 화면으로 갈 때까지 자리를 남겨 요청 칸이 튀지 않게 한다.
-    const stay = linked === "yes" && !dataset.linked && VIEW[here.route] === "ask";
-    $("#ask-link").classList.toggle("done", stay);
-    if (linked && !stay) dataset.linked = linked;
-    else delete dataset.linked;
-  }
-  $("#offline").hidden = !(s.state === "ready" && s.failures >= 2);
-  if (canEdit()) carryRecord(links().owner);
-
-  if (here.route === "ask") renderAsk();
-  else if (here.route === "plan") renderPlan();
-  else if (here.route === "example") renderExample();
-  else if (here.route === "explore") {
-    setTitle("브랜드 찾기");
-    explore.show();
-  } else renderConnect();
-  noticeArrivals();
-}
-
-// ---- 요청 화면 -------------------------------------------------------------
-/** 요청 하나의 상태를 목록과 화면에서 같은 말로 쓴다. */
-function planState(plan) {
-  if (plan.stage !== "done") {
-    if (openTasks(plan.id).some((t) => t.status === "in_progress")) return { label: "조사하는 중", tone: "" };
-    if (!canEdit()) return { label: "답을 기다리는 중", tone: "" };
-    return workspace()?.monitoring_active ? { label: "비서가 곧 가져가요", tone: "" } : { label: "비서에게 보내 주세요", tone: "warn" };
-  }
-  if (recheckOf(plan.id)?.running) return { label: "한 번 더 확인 중", tone: "" };
-  const d = plan.decision;
-  if (!d?.total_candidates) return { label: "답 확인 필요", tone: "warn", mark: "bang" };
-  return d.top_picks.length ? { label: "결과 나옴", tone: "pass", mark: "check" } : { label: "확인 더 필요", tone: "warn", mark: "bang" };
-}
-
-let showAll = false;
-function renderAsk() {
-  const s = session.get();
-  setTitle("요청·결과");
-  const viewOnly = session.viewOnly();
-  const lost = s.state === "missing";
-  document.documentElement.toggleAttribute("data-only", viewOnly);
-  if (s.keyRejected) $("#ask-only-text").textContent = "링크에 든 열쇠가 바뀌어서 보기 전용으로 열었어요. 새 전용 링크로 다시 열어 주세요.";
-  $("#ask-form").hidden = $("#ask-next").hidden = $("#ask-link").hidden = $(".ideas").hidden = lost && Boolean(here.code);
-
-  renderInto($("#ask-notice"), [lost, here.code], () => {
-    if (lost && here.code) {
-      return el("div", { class: "note warn" }, el("p", {}, "이 주소의 기록을 찾지 못했어요. 링크가 잘리지 않았는지 확인해 주세요."), el("p", {}, el("a", { class: "link", href: "/" }, "내 기록으로 가기")));
+// ---- 세그먼트(라디오 그룹) --------------------------------------------------
+function setupSeg(seg, attr, onChange) {
+  const buttons = [...seg.querySelectorAll(`[${attr}]`)];
+  const select = (b, focus = false) => {
+    for (const o of buttons) {
+      const on = o === b;
+      o.setAttribute("aria-checked", String(on));
+      o.tabIndex = on ? 0 : -1;
     }
-    return lost ? el("p", { class: "note warn" }, "저장해 둔 기록을 서버에서 찾지 못했어요. 새로 요청하면 빈 기록으로 시작해요.") : null;
-  });
+    if (focus) b.focus();
+    onChange(b.getAttribute(attr));
+  };
+  for (const b of buttons) {
+    b.addEventListener("click", () => select(b));
+    b.addEventListener("keydown", (e) => {
+      const i = buttons.indexOf(b);
+      const j = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: buttons.length - 1 }[e.key];
+      if (j === undefined) return;
+      e.preventDefault();
+      select(buttons[(j + buttons.length) % buttons.length], true);
+    });
+  }
+  // 초기 표시만 맞춘다(onChange 호출 없음)
+  return (value) => {
+    for (const o of buttons) {
+      const on = o.getAttribute(attr) === value;
+      o.setAttribute("aria-checked", String(on));
+      o.tabIndex = on ? 0 : -1;
+    }
+  };
+}
 
-  $("#ask-next").textContent = workspace()?.monitoring_active
-    ? `${josa(agentName(), "이", "가")} ${CHECK_EVERY} 새 요청을 확인하고 있어요. 요청하면 스스로 가져가요.`
-    : "요청하면 비서에게 보낼 문장을 만들어 드려요. 가입하지 않아도 돼요.";
+function markTick(name, done = true) {
+  const t = document.querySelector(`[data-tick="${name}"]`);
+  if (!t) return;
+  t.classList.toggle("done", done);
+  t.setAttribute("aria-label", done ? "완료" : "미완료");
+}
 
-  $("#mine-title").textContent = viewOnly ? "요청" : "내 요청";
-  const list = plans();
-  const waiting = s.state === "loading";
-  const failed = s.state === "error";
-  if (!waiting) document.documentElement.removeAttribute("data-rows"); // 자리 잡기는 불러올 때까지만
-  $("#mine").classList.toggle("on", waiting ? Boolean(document.documentElement.dataset.rows) : failed || list.length > 0);
-  if (waiting) {
-    const n = Number(document.documentElement.dataset.rows ?? 0);
-    renderInto($("#mine-list"), ["loading", n], () => el("div", { "aria-hidden": "true" }, Array.from({ length: n }, () => el("div", { class: "skeleton row" }))));
+// ---- 화면 갱신 ---------------------------------------------------------------
+function setLabel(button, text) {
+  // '복사됨' 표시 중이면 복원될 라벨만 바꾼다
+  if (button.classList.contains("is-copied")) button.dataset.label = text;
+  else button.textContent = text;
+}
+
+function render() {
+  for (const p of document.querySelectorAll("[data-panel]")) p.hidden = !p.dataset.panel.split(" ").includes(state.tool);
+  $("#tool-hint").textContent = TOOL_HINT[state.tool];
+
+  $("#sid-code").textContent = state.publicUrl ? "사용 안 함 · 공용 URL" : state.sid;
+  $("#sid-new").disabled = state.publicUrl;
+  $("#public-url").checked = state.publicUrl;
+  $("#sid-note").hidden = state.publicUrl;
+
+  if (state.tool !== "other") {
+    $("#path-label").textContent = state.tool === "cursor" ? "수동 설정 · 설정 파일 위치" : "설정 파일 위치";
+    $("#cfg-path").textContent = CONFIG_PATHS[state.tool][state.os];
+    $("#path-hint").textContent = PATH_HINT[state.tool];
+    $("#cfg-code").textContent = state.mode === "full" ? fullConfig(state.tool, url()) : snippetBlock(state.tool, url());
+    $("#mode-hint").textContent = MODE_HINT[state.mode];
+    setLabel($("#copy-config"), state.mode === "full" ? "설정 전체 복사" : "끼워넣기 블록 복사");
+  }
+  $("#cursor-link").href = cursorDeepLink(url());
+  $("#other-url").textContent = url();
+  $("#cli-cmd").textContent = cliCommand(url());
+  $("#bridge-code").textContent = fullConfig("other", url());
+
+  if (!$("#merge-out").hidden) runMerge({ quiet: true });
+  renderTrack();
+}
+
+// ---- 상태 표시줄 · 영수증 ------------------------------------------------------
+const DONE = { waiting: [], connected: ["waiting", "connected"], verified: ["waiting", "connected", "verified"] };
+const CURRENT = { waiting: "waiting", connected: "verified", verified: null };
+
+function trackMessage() {
+  if (state.publicUrl) return "공용 URL에는 확인 코드가 없어 연결 신호를 기록하지 않습니다. 에이전트 답변에 검수 결과 링크(report_url)나 next_action이 있으면 성공입니다.";
+  const d = state.last;
+  if (state.status === "verified") return "첫 검수 성공: 에이전트가 verify_plan을 호출했습니다. 아래 영수증을 확인하세요.";
+  if (state.status === "connected") {
+    const who = d?.client ? `${d.client}에서 ` : "";
+    const err = d?.last_error ? ` 다만 verify_plan 호출이 입력 오류로 실패했습니다: ${d.last_error.message}` : "";
+    return `연결 확인: ${who}agentlint에 접속했습니다${d?.tools_listed ? "(도구 목록 확인)" : ""}. 이제 테스트 문장을 보내세요.${err}`;
+  }
+  return POLL.armed
+    ? "연결 신호를 기다리는 중입니다. 설정을 저장하고 앱을 완전히 종료했다가 다시 여세요."
+    : "설정을 복사하면 이 시트가 연결 신호를 기다리기 시작합니다.";
+}
+
+function renderTrack() {
+  const track = $("#track");
+  track.classList.toggle("is-off", state.publicUrl);
+  for (const li of track.children) {
+    const step = li.dataset.step;
+    const done = !state.publicUrl && DONE[state.status].includes(step);
+    const current = !state.publicUrl && CURRENT[state.status] === step;
+    li.classList.toggle("is-done", done);
+    li.classList.toggle("is-current", current);
+    if (current) li.setAttribute("aria-current", "step");
+    else li.removeAttribute("aria-current");
+  }
+  const head = $("#sheet-state");
+  head.dataset.state = state.publicUrl ? "off" : state.status;
+  head.textContent = state.publicUrl ? "상태: 공용 URL" : `상태: ${STATE_LABEL[state.status]}`;
+  $("#track-msg").textContent = trackMessage();
+  markTick("test", state.status === "verified");
+}
+
+function safeReportUrl(u) {
+  return typeof u === "string" && u.startsWith(`${ORIGIN}/lint/`) ? u : null;
+}
+
+function renderReceipt(d) {
+  const box = $("#receipt");
+  const r = d?.receipts?.[0];
+  if (!r || state.publicUrl) {
+    box.hidden = true;
+    box.replaceChildren();
     return;
   }
-  if (failed) {
-    renderInto($("#mine-list"), ["error", s.error.message], () => retryNote(`내 요청을 불러오지 못했어요. 지워진 것은 아니에요. ${s.error.message}`));
-    return;
-  }
-  const rows = (showAll ? list : list.slice(0, FIRST_ROWS)).map((p) => ({ id: p.id, title: p.title, sub: p.stage === "done" ? findingText(p.decision) : p.request_prompt, state: planState(p) }));
-  renderInto($("#mine-list"), [rows, list.length], () => [
+  const time = new Date(r.at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const brands = r.brands?.length
+    ? el("ul", { class: "brand-list" }, r.brands.map((b) => el("li", {}, el("span", { class: `verdict ${b.status}`, title: STATUS_LABEL[b.status] }, b.status), b.name)))
+    : el("span", { class: "muted" }, "인식된 브랜드 없음 — 에이전트에게 브랜드 이름을 목록으로 적어 다시 검수해 달라고 하세요.");
+  const link = safeReportUrl(r.report_url);
+  box.replaceChildren(
     el(
-      "ul",
-      { class: "rows" },
-      rows.map((r) =>
-        el(
-          "li",
-          {},
-          el(
-            "a",
-            { class: "row-link", href: `#/plan/${r.id}`, "data-focus": r.id },
-            el("span", {}, el("strong", { class: "clip" }, r.title), el("span", { class: "sub clip" }, r.sub)),
-            el("span", { class: `state ${r.state.tone}` }, r.state.mark && icon(r.state.mark, "mark"), r.state.label)
-          )
-        )
-      )
-    ),
-    list.length > rows.length &&
+      "div",
+      { class: "receipt" },
+      el("div", { class: "receipt-head" }, el("span", { class: "label" }, `receipt · verify_plan · ${time}`), el("span", { class: `next ${r.next_action}` }, r.next_action_label || r.next_action)),
       el(
-        "button",
-        {
-          type: "button",
-          class: "btn quiet",
-          "data-focus": "more",
-          onclick: () => {
-            showAll = true;
-            renderAsk();
-          },
-        },
-        "이전 요청 모두 보기"
+        "dl",
+        {},
+        el("dt", {}, "판정"),
+        el("dd", {}, r.issue_summary),
+        el("dt", {}, "대상"),
+        el("dd", {}, brands),
+        el("dt", {}, "데이터"),
+        el("dd", {}, `${MODE_LABEL[r.data_mode] || r.data_mode} · 측정 주 ${r.data_week}`),
+        d.client ? el("dt", {}, "클라이언트") : null,
+        d.client ? el("dd", {}, d.client) : null
       ),
-  ]);
-}
-
-/** 글자 수를 세고, 넘치면 자르지 않고 알린다. */
-function countChars(area, out, max) {
-  const show = () => {
-    const n = area.value.trim().length;
-    out.textContent = `${n.toLocaleString("ko-KR")} / ${max.toLocaleString("ko-KR")}`;
-    out.classList.toggle("over", n > max);
-  };
-  area.addEventListener("input", show);
-  show();
-  return show;
-}
-
-function fieldError(area, out, message) {
-  out.textContent = message;
-  if (message) area.setAttribute("aria-invalid", "true");
-  else area.removeAttribute("aria-invalid");
-  if (message) area.focus();
-}
-
-const showRequestCount = countChars($("#ask-prompt"), $("#ask-count"), MAX_REQUEST);
-$("#ask-prompt").addEventListener("input", () => $("#ask-error").textContent && fieldError($("#ask-prompt"), $("#ask-error"), ""));
-$("#ask-region").append(...Object.entries(REGIONS).map(([value, label]) => el("option", { value }, label)));
-
-function prefill({ prompt = "", purpose = "", region = "" }) {
-  $("#ask-prompt").value = prompt;
-  $("#ask-form").elements.purpose.value = purpose in PURPOSES ? purpose : "";
-  $("#ask-region").value = region in REGIONS ? region : "";
-  showRequestCount();
-  go("#/ask");
-  $("#ask-prompt").focus();
-}
-for (const b of document.querySelectorAll("[data-start]")) b.addEventListener("click", () => prefill(EXAMPLES[b.dataset.start]));
-
-$("#ask-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const area = $("#ask-prompt");
-  const error = $("#ask-error");
-  const prompt = area.value.trim();
-  if (prompt.length < 4) return fieldError(area, error, "어떤 곳을 찾는지 조금만 더 적어 주세요.");
-  if (prompt.length > MAX_REQUEST) return fieldError(area, error, "글이 길어요. 꼭 필요한 조건만 남겨 주세요.");
-  fieldError(area, error, "");
-  await whileBusy($("#ask-submit"), async () => {
-    try {
-      // 아직 불러오는 중이면 끝날 때까지 기다렸다가 보낸다.
-      const s = await session.ensure();
-      const { plan, task } = await api(`/api/w/${s.code}/requests`, { method: "POST", key: s.key, body: { prompt, purpose: e.target.elements.purpose.value, region: $("#ask-region").value } });
-      e.target.reset();
-      showRequestCount();
-      s.snapshot.plans.unshift(plan);
-      s.snapshot.tasks.unshift(task);
-      go(`#/plan/${plan.id}`);
-      session.load();
-    } catch (err) {
-      error.textContent = err.message;
-    }
-  });
-});
-
-// ---- 요청 하나 -------------------------------------------------------------
-const drafts = new Map(); // 붙여 넣다 만 답. 다른 요청을 보고 와도 남아 있게 한다.
-let pasteFor = "";
-
-const facts = (pairs) => el("dl", { class: "facts-list" }, pairs.filter(([, v]) => v).map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v))));
-
-/** 요청이 길면 앞부분만 보여 준다. 아래 버튼들이 화면 밖으로 밀려나지 않는다. */
-function requestText(text) {
-  if (text.length <= 160) return text;
-  return [el("p", { class: "excerpt" }, `${text.slice(0, 120).trim()}…`), el("details", { class: "fold", "data-fold": "request" }, el("summary", { "data-focus": "request" }, "요청 전체 보기"), el("p", {}, text))];
-}
-
-/** 목적·지역을 사용자가 고른 것인지, 글에서 짐작한 것인지 함께 보여 준다. */
-function choiceText(label, source) {
-  if (!label) return "";
-  return source === "auto" ? `${label} (글에서 짐작했어요)` : label;
-}
-
-/** mode: send(직접 보내기) · auto(비서가 가져갔거나 곧 가져감) · retry(답을 다시 받기) · 빈 값이면 숨긴다 */
-function showWait(mode) {
-  const wait = $("#plan-wait");
-  const fold = $("#wait-fold");
-  if (!mode && wait.contains(document.activeElement)) focusHeading(); // 답이 도착해 입력칸이 없어져도 초점을 잃지 않게 한다
-  wait.hidden = !mode;
-  if (!mode || (wait.dataset.mode === mode && wait.dataset.plan === here.id)) return;
-  // 보고 있던 화면에서는 저절로 접지 않는다. 쓰던 답과 초점이 함께 사라진다.
-  if (mode !== "auto") fold.open = true;
-  else if (wait.dataset.plan !== here.id) fold.open = Boolean(drafts.get(here.id));
-  wait.dataset.mode = mode;
-  wait.dataset.plan = here.id;
-}
-
-const skeleton = () => el("div", { class: "stack loading", "aria-hidden": "true" }, el("div", { class: "skeleton line" }), ...Array.from({ length: 3 }, () => el("div", { class: "skeleton row" })));
-
-function planMessage(title, body) {
-  $("#plan-title").textContent = title;
-  setTitle(title);
-  showWait("");
-  renderInto($("#plan-result"), ["message", title], () => body());
-  renderInto($("#plan-side"), "", () => null);
-}
-
-let repasting = ""; // 결과가 있어도 답을 다시 붙여 넣겠다고 한 요청
-
-/** 답에 있었지만 이름을 읽지 못한 항목. 말없이 빠뜨리지 않고, 다시 받을 길을 함께 보여 준다. */
-function unreadNote(plan) {
-  const { unread } = plan.result;
-  return el(
-    "div",
-    { class: "note" },
-    el("p", {}, el("strong", {}, "이름을 읽지 못해 확인하지 않은 항목이 있어요")),
-    el("ul", { class: "unread" }, unread.map((u) => el("li", {}, u))),
-    canEdit() && el("p", {}, "비서에게 이름만 따로 적어 달라고 부탁하면 확인할 수 있어요."),
-    canEdit() &&
-      el(
-        "div",
-        { class: "actions" },
-        copyButton("부탁할 문장 복사", { "data-focus": "rename", text: () => renamePrompt({ unread, plan, links: links(), agentKey: agentKey() }), message: "복사했어요. 비서 채팅창에 붙여 넣어 주세요." }),
-        el(
-          "button",
-          {
-            type: "button",
-            class: "btn",
-            "data-focus": "repaste",
-            onclick: () => {
-              repasting = plan.id;
-              renderPlan();
-              pasteArea.focus();
-            },
-          },
-          "받은 답 붙여 넣기"
-        )
-      )
+      el("p", { class: "receipt-foot" }, el("span", {}, r.source), link ? el("a", { class: "go", href: link }, "검수 결과 열기") : el("span", {}, "결과 링크 없음"))
+    )
   );
+  box.hidden = false;
 }
 
-function renderPlan() {
-  const s = session.get();
-  if (s.state === "loading") {
-    $("#plan-title").textContent = "요청을 불러오고 있어요";
-    showWait("");
-    renderInto($("#plan-result"), "loading", skeleton);
-    renderInto($("#plan-side"), "", () => null);
+function applyStatus(d) {
+  state.last = d;
+  state.status = ["waiting", "connected", "verified"].includes(d.state) ? d.state : "waiting";
+  if (state.status !== "waiting") markTick("config");
+  renderTrack();
+  renderReceipt(d);
+}
+
+// ---- 폴링: 탭이 보일 때만, 처음엔 빠르게, 오래되면 느리게, 30분 뒤 멈춤 ---------
+const POLL = { timer: null, startedAt: 0, armed: false, hiddenPause: false, inflight: false };
+const FAST_MS = 3000;
+const SLOW_MS = 8000;
+const SLOW_AFTER_MS = 3 * 60 * 1000;
+const MAX_MS = 30 * 60 * 1000;
+
+function setPollInfo(text) {
+  $("#poll-info").textContent = text;
+}
+function schedule(ms) {
+  clearTimeout(POLL.timer);
+  POLL.timer = setTimeout(pollOnce, ms);
+}
+function stopPolling() {
+  clearTimeout(POLL.timer);
+  POLL.timer = null;
+}
+function armPolling() {
+  if (state.publicUrl) return;
+  store.set(ARMED_KEY, state.sid);
+  const wasArmed = POLL.armed;
+  POLL.armed = true;
+  POLL.startedAt = Date.now();
+  if (!wasArmed) renderTrack();
+  if (state.status !== "verified") schedule(0);
+}
+
+async function pollOnce() {
+  POLL.timer = null;
+  if (state.publicUrl || POLL.inflight) return;
+  if (document.hidden) {
+    POLL.hiddenPause = true;
     return;
   }
-  if (s.state === "error") return planMessage("요청을 불러오지 못했어요", () => retryNote(`지워진 것은 아니에요. ${s.error.message}`));
-  const plan = plans().find((p) => p.id === here.id);
-  if (!plan) {
-    return planMessage("요청을 찾지 못했어요", () => el("div", { class: "stack-sm" }, el("p", { class: "muted" }, "지웠거나 다른 기록에 있는 요청이에요."), el("p", {}, el("a", { class: "btn", href: "#/ask" }, "내 요청 보기"))));
+  const elapsed = Date.now() - POLL.startedAt;
+  if (elapsed > MAX_MS) {
+    setPollInfo("자동 확인을 멈췄습니다. 필요하면 지금 상태 확인을 누르세요.");
+    return;
   }
-
-  $("#plan-title").textContent = fullTitle(plan);
-  setTitle(fullTitle(plan));
-  const found = Boolean(plan.decision?.total_candidates);
-
-  if (plan.stage === "done") {
-    const again = recheckOf(plan.id);
-    const name = again?.task.claimed_by || agentName();
-    renderInto($("#plan-result"), [plan.id, plan.result, plan.decision, plan.plan_text, again?.task.revision_note, again?.running, name, canEdit()], () => [
-      again?.running && el("div", { class: "note" }, el("strong", {}, `${josa(name, "이", "가")} 한 번 더 확인하고 있어요`), el("p", {}, "새 답이 올라오면 결과가 바뀌어요. 지금 결과로 골라도 괜찮아요.")),
-      ...renderResult(plan.result, plan.decision),
-      found && plan.result?.unread?.length > 0 && unreadNote(plan),
-      again &&
-        !again.running &&
-        plan.decision?.excluded.length > 0 &&
-        canEdit() &&
-        el(
-          "div",
-          { class: "note" },
-          el("p", {}, `확인이 더 필요한 ${plan.decision?.unit === "개" ? "것" : "곳"}은 비서에게 한꺼번에 다시 물어볼 수 있어요. 새 답이 올라오면 결과가 바뀌어요.`),
-          el("div", { class: "actions" }, copyButton("다시 물어볼 문장 복사", { "data-focus": "again-all", text: () => revisionPrompt({ task: again.task, links: links(), agentKey: agentKey() }), message: "복사했어요. 비서 채팅창에 붙여 넣어 주세요." }))
-        ),
-      plan.plan_text && el("details", { class: "fold", "data-fold": "answer" }, el("summary", { "data-focus": "answer" }, "비서가 준 답 그대로 보기"), el("pre", { class: "quote-box", tabindex: "0" }, plan.plan_text)),
-    ]);
-    showWait((!found || repasting === plan.id) && canEdit() ? "retry" : "");
-  } else {
-    renderInto($("#plan-result"), "", () => null);
-    renderWait(plan, openTasks(plan.id)[0] ?? null);
-  }
-  showPaste(plan.id, found);
-  renderSide(plan);
-}
-
-function renderWait(plan, task) {
-  const ws = workspace();
-  const auto = canEdit() && (task?.status === "in_progress" || ws.monitoring_active);
-  let title = "비서에게 보내 주세요";
-  let sub = "요청을 저장했어요. 아래 순서대로 보내면 돼요.";
-  if (!canEdit()) {
-    title = "비서의 답을 기다리고 있어요";
-    sub = "답이 올라오면 이 화면이 결과로 바뀌어요.";
-  } else if (task?.status === "in_progress") {
-    const late = Date.now() - Date.parse(task.updated_at) > 15 * 60 * 1000;
-    title = `${josa(task.claimed_by || agentName(), "이", "가")} 조사하고 있어요`;
-    sub = late ? `${relativeTimeKo(task.updated_at)}에 시작했어요. 너무 오래 걸리면 아래에서 요청문을 다시 보내 주세요.` : "답이 올라오면 이 화면이 결과로 바뀌어요. 창을 닫았다가 나중에 와도 돼요.";
-  } else if (ws.monitoring_active) {
-    title = `${josa(agentName(), "이", "가")} 곧 가져가요`;
-    sub = `${CHECK_EVERY} 새 요청을 확인하고 있어요. 기다리지 않으려면 아래에서 바로 보낼 수 있어요.`;
-  }
-  // 같은 글을 다시 넣으면 화면 읽기 프로그램이 되풀이해 읽는다. 바뀐 때만 넣는다.
-  if ($("#wait-title").textContent !== title) $("#wait-title").textContent = title;
-  if ($("#wait-sub").textContent !== sub) $("#wait-sub").textContent = sub;
-  showWait(auto ? "auto" : "send");
-  $("#wait-fold").hidden = $("#wait-tip").hidden = !canEdit();
-  if (canEdit()) $("#wait-prompt").textContent = currentRequestPrompt();
-}
-
-function currentRequestPrompt() {
-  const plan = plans().find((p) => p.id === here.id);
-  return requestPrompt({ plan, links: links(), agentKey: agentKey(), task: openTasks(plan.id)[0] ?? null });
-}
-$("#wait-copy").append(copyButton("요청문 복사", { class: "btn primary", text: currentRequestPrompt, message: "복사했어요. 비서 채팅창에 붙여 넣어 주세요." }));
-
-// 붙여 넣은 답 확인. 이 폼은 다시 그리지 않아서, 주기 새로고침이 와도 쓰던 글과 한글 조합이 끊기지 않는다.
-const pasteArea = $("#paste-text");
-const showPasteCount = countChars(pasteArea, $("#paste-count"), MAX_ANSWER);
-function showPaste(planId, found) {
-  $("#paste-title").textContent = $("#plan-wait").dataset.mode === "retry" ? "답을 다시 붙여 넣어 주세요" : "답을 받으면 여기에 붙여 넣어 주세요";
-  $("#paste-sub").hidden = $("#plan-wait").dataset.mode === "retry";
-  if (pasteFor === planId) return;
-  pasteFor = planId;
-  pasteArea.value = drafts.get(planId) ?? "";
-  fieldError(pasteArea, $("#paste-error"), "");
-  showPasteCount();
-}
-pasteArea.addEventListener("input", () => {
-  drafts.set(pasteFor, pasteArea.value);
-  if ($("#paste-error").textContent) fieldError(pasteArea, $("#paste-error"), "");
-});
-$("#paste-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const error = $("#paste-error");
-  const text = pasteArea.value.trim();
-  if (!text) return fieldError(pasteArea, error, "비서가 준 답을 붙여 넣어 주세요.");
-  if (text.length > MAX_ANSWER) return fieldError(pasteArea, error, "글이 길어요. 후보 이름과 설명이 있는 부분만 남겨 주세요.");
-  fieldError(pasteArea, error, "");
-  const id = pasteFor;
-  await whileBusy($("#paste-submit"), async () => {
-    try {
-      const s = await session.ensure();
-      await api(`/api/w/${s.code}/plans`, { method: "POST", key: s.key, body: { id, text, manual: true } });
-      drafts.delete(id);
-      repasting = "";
-      quiet.add(id);
-      pasteArea.value = "";
-      showPasteCount();
-      await session.load();
-      window.scrollTo(0, 0);
-      focusHeading();
-      announce(findingText(plans().find((p) => p.id === id)?.decision));
-    } catch (err) {
-      error.textContent = err.message;
+  POLL.inflight = true;
+  try {
+    const res = await fetch(`/api/connect-status?sid=${encodeURIComponent(state.sid)}`, { cache: "no-store" });
+    if (res.status === 429) {
+      setPollInfo("확인 요청이 많아 잠시 쉬었다가 다시 확인합니다.");
+      schedule(15000);
+      return;
     }
-  });
-});
-
-function renderSide(plan) {
-  const input = plan.result?.input;
-  const purpose = input ? choiceText(PURPOSES[input.purpose], input.purpose_source) : PURPOSES[plan.purpose];
-  const region = input ? choiceText(REGIONS[input.region], input.region_source) : REGIONS[plan.region];
-  const done = plan.stage === "done";
-  const shareUrl = plan.result?.report_url || `${location.origin}/lint/${plan.id}`;
-  const when = relativeTimeKo(plan.updated_at);
-  const request = plan.request_prompt === fullTitle(plan) ? "" : plan.request_prompt; // 말풍선과 같은 글을 되풀이하지 않는다
-  renderInto($("#plan-side"), [plan.id, request, purpose, region, done, when, shareUrl, canEdit()], () => [
-    el("h2", { class: "sr-only" }, "요청 정보"),
-    facts([
-      ["요청", request && requestText(request)],
-      ["목적", purpose],
-      ["지역", region],
-      [done ? "확인한 때" : "요청한 때", when],
-    ]),
-    el(
-      "div",
-      { class: "actions" },
-      done && plan.decision?.total_candidates > 0 && copyButton("공유 링크 복사", { "data-focus": "share", text: shareUrl, message: "공유 링크를 복사했어요." }),
-      canEdit() && el("button", { type: "button", class: "btn", "data-focus": "again", onclick: () => prefill({ prompt: plan.request_prompt, purpose: plan.purpose, region: plan.region }) }, "조건 바꿔 다시 요청")
-    ),
-    done && plan.decision?.total_candidates > 0 && el("p", { class: "small muted" }, "공유 링크에는 확인 결과만 있어요. 요청한 글과 비서의 답은 보이지 않고, 요청을 지우면 링크도 닫혀요."),
-    canEdit() && el("button", { type: "button", class: "btn quiet danger", "data-focus": "delete", onclick: (e) => removePlan(plan, e.detail === 0) }, "이 요청 지우기"),
-  ]);
-}
-
-// ---- 지우기: 바로 지우지 않고, 알림이 닫힐 때까지 되돌릴 수 있게 한다 ------------
-const leaving = new Map(); // planId → 실제로 지우는 함수
-function removePlan(plan, byKeyboard) {
-  const { code, key } = session.get();
-  const commit = async (keepalive = false) => {
-    if (!leaving.has(plan.id) || leaving.get(plan.id) === null) return;
-    leaving.set(plan.id, null); // 지우는 중
-    try {
-      await api(`/api/w/${code}/plans/${plan.id}`, { method: "DELETE", key, keepalive });
-      const { snapshot } = session.get();
-      if (snapshot) snapshot.plans = snapshot.plans.filter((p) => p.id !== plan.id);
-      leaving.delete(plan.id);
-      session.load();
-    } catch (err) {
-      leaving.delete(plan.id);
-      update();
-      if (err.status !== 404) toast(`‘${plan.title}’ 요청을 지우지 못했어요. ${err.message}`);
+    const d = await res.json();
+    if (!res.ok) throw new Error(d?.error?.message || "상태를 확인하지 못했습니다.");
+    applyStatus(d);
+    if (state.status === "verified") {
+      setPollInfo("");
+      return; // 새 영수증은 '지금 상태 확인'으로 다시 불러온다
     }
-  };
-  leaving.set(plan.id, commit);
-  go("#/ask");
-  toast("요청을 지웠어요.", {
-    action: {
-      label: "되돌리기",
-      run: () => {
-        leaving.delete(plan.id);
-        go(`#/plan/${plan.id}`);
-      },
-    },
-    focus: byKeyboard,
-    onClose: () => commit(),
-  });
-}
-window.addEventListener("pagehide", () => {
-  for (const commit of leaving.values()) commit?.(true);
-});
-
-// ---- 결과 도착 알림 ---------------------------------------------------------
-const seen = new Map(); // planId → 마지막으로 본 { done, revision }
-const quiet = new Set(); // 방금 이 화면에서 직접 확인한 요청. 도착 알림을 따로 띄우지 않는다.
-function noticeArrivals() {
-  if (session.get().state !== "ready") return;
-  for (const p of plans()) {
-    const before = seen.get(p.id);
-    const done = p.stage === "done";
-    seen.set(p.id, { done, revision: p.revision });
-    if (!before || !done || (before.done && before.revision === p.revision) || quiet.delete(p.id)) continue;
-    const open = here.route === "plan" && here.id === p.id;
-    if (open && before.done) toast("비서가 다시 확인해서 결과가 바뀌었어요.", { ms: 5000 });
-    else if (open) announce(`결과가 나왔어요. ${findingText(p.decision)}`);
-    else toast(before.done ? `‘${p.title}’ 결과가 바뀌었어요.` : `‘${p.title}’ 결과가 나왔어요.`, { action: { label: "보기", run: () => go(`#/plan/${p.id}`) } });
+    setPollInfo(elapsed > SLOW_AFTER_MS ? "자동 확인 중(느리게)" : "자동 확인 중");
+    schedule(elapsed > SLOW_AFTER_MS ? SLOW_MS : FAST_MS);
+  } catch (e) {
+    setPollInfo(`${e.message || "상태를 확인하지 못했습니다."} 잠시 뒤 다시 시도합니다.`);
+    schedule(SLOW_MS);
+  } finally {
+    POLL.inflight = false;
   }
 }
 
-// ---- 예시 ------------------------------------------------------------------
-const EXAMPLES = {
-  "sample-gangnam-dinner": { title: "강남 팀 회식 장소", prompt: "강남에서 팀 회식하기 좋은 곳 찾아 줘", purpose: "team", region: "gangnam" },
-  "sample-seongsu-date": { title: "성수 데이트 코스", prompt: "이번 주말 성수 데이트 코스 추천해 줘", purpose: "date", region: "seongsu" },
-  "sample-parents-supplement": { title: "부모님 영양제 선물", prompt: "부모님께 선물할 영양제 추천해 줘", purpose: "gift", region: "" },
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && POLL.hiddenPause) {
+    POLL.hiddenPause = false;
+    if (POLL.armed && !state.publicUrl) schedule(0);
+  }
+});
+
+$("#poll-now").addEventListener("click", () => {
+  if (state.publicUrl) {
+    toast("공용 URL 모드에서는 상태를 기록하지 않습니다.");
+    return;
+  }
+  POLL.armed = true;
+  store.set(ARMED_KEY, state.sid);
+  POLL.startedAt = Date.now();
+  schedule(0);
+});
+
+// ---- 복사 버튼 ----------------------------------------------------------------
+const COPY = {
+  path: () => [$("#cfg-path").textContent, "설정 파일 경로를 복사했습니다", true],
+  config: () => [$("#cfg-code").textContent, "설정을 복사했습니다", true],
+  url: () => [url(), "MCP URL을 복사했습니다", true],
+  cli: () => [cliCommand(url()), "명령을 복사했습니다", true],
+  bridge: () => [$("#bridge-code").textContent, "브리지 설정을 복사했습니다", true],
+  test: () => [$("#test-prompt").textContent.trim(), "테스트 문장을 복사했습니다", false],
+  force: () => [$("#force-prompt").textContent.trim(), "강제 호출 문구를 복사했습니다", false],
 };
-const exampleData = new Map(); // id → 결과 또는 Error
-async function loadExample(id) {
-  exampleData.set(id, null);
-  update();
-  exampleData.set(id, await api(`/api/lint/${id}`).catch((e) => e));
-  update();
-}
-function renderExample() {
-  const ex = EXAMPLES[here.id];
-  if (!ex) return planMessage("예시를 찾지 못했어요", () => el("p", {}, el("a", { class: "btn", href: "#/ask" }, "요청 화면으로")));
-  const id = here.id;
-  if (!exampleData.has(id)) return void loadExample(id);
-  const data = exampleData.get(id);
-  if (data instanceof Error) return planMessage(ex.title, () => retryNote(`예시를 불러오지 못했어요. ${data.message}`, () => loadExample(id)));
-  $("#plan-title").textContent = ex.title;
-  setTitle(`예시 ${ex.title}`);
-  showWait("");
-  renderInto($("#plan-result"), ["example", id, Boolean(data)], () =>
-    data
-      ? [el("p", { class: "note" }, "예시예요. 가게와 제품 이름은 지어낸 것이라 실제로는 없어요."), ...renderResult(data, data.decision)]
-      : skeleton()
-  );
-  renderInto($("#plan-side"), ["example", id], () => [
-    el("h2", { class: "sr-only" }, "예시 요청 정보"),
-    facts([
-      ["예시 요청", ex.prompt],
-      ["목적", PURPOSES[ex.purpose]],
-      ["지역", REGIONS[ex.region]],
-    ]),
-    el("div", { class: "actions" }, el("button", { type: "button", class: "btn primary", onclick: () => prefill(ex) }, "이 조건으로 요청하기")),
-  ]);
-}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy]");
+  if (!b || !COPY[b.dataset.copy]) return;
+  const [text, done, isSetup] = COPY[b.dataset.copy]();
+  if (!(await copyText(text, done, b))) return;
+  markTick("tool");
+  if (isSetup && b.dataset.copy !== "path") markTick("config");
+  if (b.dataset.copy !== "path") armPolling();
+});
 
-// ---- 비서 연결 --------------------------------------------------------------
-function renderConnect() {
-  const s = session.get();
-  setTitle("비서 연결");
-  if (s.state === "none" || (s.state === "missing" && !here.code)) {
-    // 연결 문장에는 내 기록의 주소가 들어가므로 이 화면에 들어올 때 기록을 만든다.
-    if (!createFailed) session.create({ agent: $("input[name=agent]:checked").value }).catch((e) => ((createFailed = e), update()));
-  } else createFailed = null;
+$("#cursor-link").addEventListener("click", () => {
+  markTick("tool");
+  markTick("config");
+  armPolling();
+});
 
-  const viewOnly = session.viewOnly();
-  const problem = createFailed || (s.state === "error" ? s.error : null);
-  const usable = !viewOnly && !problem && s.state !== "missing";
-  $("#connect-steps").hidden = $("#manage").hidden = $("#alone").hidden = $("#carry").hidden = !usable;
-  const lost = s.state === "missing" && Boolean(here.code);
-  renderInto($("#connect-notice"), [viewOnly, problem?.message, lost], () => {
-    if (problem) {
-      return retryNote(`내 기록을 불러오지 못했어요. ${problem.message}`, async () => {
-        createFailed = null;
-        await session.ensure().catch(() => {});
-        update();
-      });
-    }
-    if (!viewOnly && !lost) return null;
-    return el(
-      "div",
-      { class: "note" },
-      el("p", {}, lost ? "이 주소의 기록을 찾지 못했어요. 링크가 잘리지 않았는지 확인해 주세요." : "보기 전용으로 연 기록에는 비서를 연결할 수 없어요."),
-      el("p", {}, el("a", { class: "link", href: "/#/connect-agent" }, "내 기록에 연결하기"))
-    );
-  });
-  if (!usable || s.state !== "ready") return;
-
-  const ws = workspace();
-  const picked = $(`input[name=agent][value="${agentKey()}"]`);
-  if (!choosing) picked.checked = true;
-  const name = AGENTS[picked.value];
-  $("#monitor-sub").textContent = `${name} 채팅창에 붙여 넣으면 ${CHECK_EVERY} 새 요청을 확인하기 시작해요.`;
-  $("#monitor-prompt").textContent = monitorPrompt(links(), agentKey());
-  if (!revising) $("#toggle-revise").checked = ws.auto_revise !== false;
-
-  // 주소를 한 번 연 것(opened)과 정해진 시간마다 확인하는 것(active)은 다르다. 한 번 열었다고 스스로 가져가지는 않는다.
-  const state = ws.monitoring_active ? "active" : ws.last_poll_at ? "stale" : ws.agent_verified ? "opened" : "none";
-  const when = ws.last_poll_at ? relativeTimeKo(ws.last_poll_at) : "";
-  const status = $("#test-status");
-  if (state === "active" && $("#ping-fold").contains(document.activeElement)) {
-    status.tabIndex = -1;
-    status.focus({ preventScroll: true });
+// ---- 확인 코드 · 공용 URL --------------------------------------------------------
+$("#public-url").addEventListener("change", (e) => {
+  state.publicUrl = e.target.checked;
+  store.set(PUBLIC_KEY, state.publicUrl ? "1" : "0");
+  if (state.publicUrl) {
+    stopPolling();
+    renderReceipt(null);
   }
-  $("#ping-fold").hidden = state === "active";
-  renderInto(status, [state, agentName(), when], () => {
-    if (state === "active") return [el("p", { class: "state pass" }, icon("check", "mark"), `${josa(agentName(), "과", "와")} 연결돼 있어요`), el("p", { class: "small muted" }, `${when} 확인했어요. 이제 요청하면 스스로 가져가요.`), el("p", {}, el("a", { class: "link", href: "#/ask" }, "요청하러 가기"))];
-    if (state === "stale") return [el("p", { class: "state warn" }, icon("bang", "mark"), "지금은 새 요청을 확인하지 않고 있어요"), el("p", { class: "small muted" }, `${josa(agentName(), "이", "가")} 마지막으로 ${when}에 확인했어요. 비서의 반복 작업이 꺼졌다면 연결 문장을 다시 보내 주세요.`)];
-    if (state === "opened") return [el("p", { class: "state pass" }, icon("check", "mark"), `${josa(agentName(), "이", "가")} 핀셋에 들어왔어요`), el("p", { class: "small muted" }, "아직 새 요청을 스스로 확인하지는 않아요. 연결 문장을 보내면 확인하기 시작해요.")];
-    return [el("p", {}, "비서가 들어오기를 기다리고 있어요"), el("p", { class: "small muted" }, "연결 문장을 받은 비서가 들어오면 여기에 바로 표시돼요.")];
-  });
+  render();
+  if (!state.publicUrl && store.get(ARMED_KEY) === state.sid) armPolling();
+});
 
-  const old = session.previous();
-  renderInto($("#previous"), old, () =>
-    old.length
-      ? el(
-          "details",
-          { class: "fold", "data-fold": "previous" },
-          el("summary", {}, "이전 기록 열기"),
-          el(
-            "ul",
-            { class: "rows" },
-            old.map((p) =>
-              el(
-                "li",
-                { class: "setting" },
-                el("div", {}, el("h3", {}, p.at ? `${new Date(p.at).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })}까지 쓰던 기록` : "이전 기록")),
-                el(
-                  "button",
-                  {
-                    type: "button",
-                    class: "btn",
-                    onclick: async (e) => {
-                      await whileBusy(e.currentTarget, () => session.open({ code: p.code }));
-                      go("#/ask");
-                    },
-                  },
-                  "열기"
-                )
-              )
-            )
-          )
-        )
-      : null
-  );
+$("#sid-new").addEventListener("click", () => {
+  if (!confirm("새 확인 코드를 만들면 이미 저장한 설정의 코드로 들어오는 호출은 이 시트에 보이지 않습니다. 설정을 다시 복사해 저장해야 합니다. 계속할까요?")) return;
+  state.sid = makeSid();
+  store.set(SID_KEY, state.sid);
+  state.status = "waiting";
+  state.last = null;
+  stopPolling();
+  POLL.armed = false;
+  markTick("config", false);
+  renderReceipt(null);
+  render();
+  toast("새 확인 코드를 만들었습니다. 설정을 다시 복사해 주세요.");
+});
+
+// ---- 병합기 ------------------------------------------------------------------
+function runMerge({ quiet = false } = {}) {
+  const errBox = $("#merge-error");
+  const note = $("#merge-note");
+  const out = $("#merge-out");
+  const copyBtn = $("#merge-copy");
+  errBox.textContent = "";
+  note.textContent = "";
+  try {
+    const tool = state.tool === "other" ? "claude" : state.tool;
+    const r = mergeConfig($("#merge-input").value, tool, url());
+    out.textContent = r.json;
+    out.hidden = false;
+    copyBtn.hidden = false;
+    const parts = [];
+    if (r.empty) parts.push("빈 파일로 보고 새 설정을 만들었습니다.");
+    else parts.push(`${r.kept.length ? `기존 서버(${r.kept.join(", ")})는 그대로 두고 ` : ""}agentlint를 ${r.replaced ? "새 설정으로 교체" : "추가"}했습니다.`);
+    if (r.fixes.length) parts.push(`자동으로 고친 부분: ${r.fixes.join(", ")}.`);
+    parts.push("결과 전체를 복사해 설정 파일 내용을 통째로 바꾸고 저장하세요.");
+    note.textContent = parts.join(" ");
+  } catch (e) {
+    out.hidden = true;
+    copyBtn.hidden = true;
+    if (!quiet || e instanceof MergeError) errBox.textContent = e instanceof MergeError ? e.message : "합치는 중 오류가 났습니다. 내용을 다시 확인해 주세요.";
+  }
 }
-let createFailed = null;
-let choosing = false; // 서버에 저장하는 동안 방금 고른 비서가 되돌아가지 않게 한다
-let revising = false;
+$("#merge-run").addEventListener("click", () => runMerge());
+$("#merge-copy").addEventListener("click", async (e) => {
+  if (!(await copyText($("#merge-out").textContent, "합친 설정을 복사했습니다", e.currentTarget))) return;
+  markTick("tool");
+  markTick("config");
+  armPolling();
+});
+$("#open-merger").addEventListener("click", () => {
+  if (state.tool === "other") selectTool("claude");
+  const m = $("#merger");
+  m.open = true;
+  m.scrollIntoView({ behavior: "smooth", block: "start" });
+  setTimeout(() => $("#merge-input").focus({ preventScroll: true }), 300);
+});
 
-$("#monitor-copy").append(
-  copyButton("연결 문장 복사", {
-    class: "btn primary",
-    text: async () => {
-      await session.ensure();
-      return monitorPrompt(links(), agentKey());
-    },
-    message: "복사했어요. 비서 채팅창에 붙여 넣어 주세요.",
-  })
-);
-$("#ping-copy").append(copyButton("확인 문장 복사", { text: async () => (await session.ensure(), pingPrompt(links(), agentKey())), message: "복사했어요. 비서 채팅창에 붙여 넣어 주세요." }));
-$("#owner-copy").append(copyButton("전용 링크 복사", { text: async () => (await session.ensure(), links().owner), message: "전용 링크를 복사했어요." }));
+// ---- 세그먼트 연결 -------------------------------------------------------------
+const setTool = setupSeg($("#tool-seg"), "data-tool", (v) => {
+  state.tool = v;
+  markTick("tool");
+  render();
+});
+function selectTool(v) {
+  state.tool = v;
+  setTool(v);
+  render();
+}
+const setOs = setupSeg($("#os-seg"), "data-os", (v) => {
+  state.os = v;
+  render();
+});
+setupSeg($("#mode-seg"), "data-mode", (v) => {
+  state.mode = v;
+  render();
+});
+setTool(state.tool);
+setOs(state.os);
+render();
+if (!state.publicUrl && store.get(ARMED_KEY) === state.sid) armPolling();
 
-$("#btn-alone").addEventListener("click", useAlone);
-$("#btn-install").addEventListener("click", openInstallGuide);
+// ---- 붙여넣기 체험 ---------------------------------------------------------------
+const form = $("#lint-form");
+const text = $("#text");
+const errorBox = $("#form-error");
+const submit = $("#submit");
+const MAX = Number(text.getAttribute("maxlength"));
 
-// 쓰던 기록 이어서 열기. 아이폰의 홈 화면 앱은 브라우저와 저장 공간이 달라서 전용 링크를 눌러도 앱이 아니라 브라우저에서 열린다.
-$("#carry-form").addEventListener("submit", async (e) => {
+function updateCount() {
+  const n = text.value.length;
+  $("#count").textContent = n ? `${n.toLocaleString("ko-KR")} / ${MAX.toLocaleString("ko-KR")}자 · ` : "";
+}
+
+// ---- 예시 문구 채우기: 예시는 입력창 안(플레이스홀더)이 아니라 입력창 밖 칩으로 둔다 ----------
+// 문안은 src/data/samples.js의 샘플(가상 브랜드)과 같다. 샘플 스냅샷으로 판정되는 이름만 쓴다.
+const EXAMPLES = {
+  "sample-seongsu-date": {
+    author_ai: "chatgpt",
+    purpose: "date",
+    region: "seongsu",
+    text: `토요일 성수 데이트 코스를 짜 봤어요.
+
+1. **카페 오르빗** — 오후에 브런치와 커피로 시작해요. 창가 자리가 예뻐서 사진 찍기 좋아요.
+2. **갤러리 뷰** — 걸어서 갈 수 있는 전시 공간이에요. 요즘 성수에서 가장 인기 있는 곳이에요.
+3. **모노키친 성수** — 저녁은 여기서 드세요. 분위기가 좋아서 기념일 데이트에 딱이에요.
+4. **레코드바 소리** — 마무리는 LP 음악이 나오는 바에서 한잔하면 완벽해요.
+
+예약은 미리 해 두는 걸 추천해요!`,
+  },
+  "sample-parents-supplement": {
+    author_ai: "naver",
+    purpose: "gift",
+    region: "",
+    text: `부모님 선물용 영양제를 추천드릴게요.
+
+- **비타플랜 멀티**: 종합 비타민으로 가장 무난하고 선물 포장이 잘 되어 있어요.
+- **오메가케어**: 혈행 건강에 좋은 오메가3로, 50대 이상 부모님께 많이 선물해요.
+- "관절엔 큐": 관절 건강이 걱정되신다면 함께 드리면 좋아요.
+
+세 가지를 묶어서 선물 세트로 구성하시는 걸 추천합니다.`,
+  },
+  "sample-gangnam-dinner": {
+    author_ai: "gemini",
+    purpose: "team",
+    region: "gangnam",
+    text: `강남역 근처 팀 회식 동선을 정리했습니다.
+
+1) 한우명가 소담 - 1차는 룸이 있는 한우집으로, 단체 예약이 편합니다.
+2) 이자카야 하루 - 2차는 조용한 이자카야에서 이야기 나누기 좋습니다.
+3) 포차 빌리지 - 3차를 원하는 분들은 가볍게 포차로 이동하세요.
+4) 노래연습장 별 - 마지막은 노래방으로 마무리!
+
+10명 기준으로 1차는 미리 예약해 두세요.`,
+  },
+};
+const fillChips = [...document.querySelectorAll("[data-fill]")];
+
+function syncFillChips() {
+  for (const b of fillChips) b.setAttribute("aria-pressed", String(EXAMPLES[b.dataset.fill]?.text === text.value));
+}
+
+for (const b of fillChips) {
+  b.addEventListener("click", () => {
+    const ex = EXAMPLES[b.dataset.fill];
+    if (!ex) return;
+    const typed = text.value.trim() && !Object.values(EXAMPLES).some((x) => x.text === text.value);
+    if (typed && !confirm("입력창에 쓴 내용을 예시 문구로 바꿀까요?")) return;
+    text.value = ex.text;
+    $("#author_ai").value = ex.author_ai;
+    $("#purpose").value = ex.purpose;
+    $("#region").value = ex.region;
+    $(".opts").open = true; // 함께 채운 작성 AI·목적·지역이 보이게
+    errorBox.textContent = "";
+    updateCount();
+    syncFillChips();
+  });
+}
+
+text.addEventListener("input", () => {
+  updateCount();
+  syncFillChips();
+});
+
+form.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const input = $("#carry-link");
-  const error = $("#carry-error");
-  let link = null;
+  errorBox.textContent = "";
+  if (!text.value.trim()) {
+    errorBox.textContent = "에이전트가 짜 준 계획(답변) 원문을 붙여넣어 주세요.";
+    text.focus();
+    return;
+  }
+  submit.disabled = true;
+  submit.textContent = "검수 중…";
   try {
-    const url = new URL(input.value.trim());
-    if (url.origin === location.origin) link = parseUrl(url);
-  } catch {}
-  if (!link?.code || !link.key) return fieldError(input, error, "전용 링크가 아니에요. 브라우저의 '비서 연결'에서 '전용 링크 복사'를 눌러 주세요.");
-  fieldError(input, error, "");
-  await whileBusy($("#carry-submit"), async () => {
-    const s = await session.open(link);
-    if (session.canEdit()) {
-      input.value = "";
-      go("#/ask");
-      return toast("쓰던 기록을 열었어요.");
-    }
-    const why = s.state === "error" ? s.error.message : s.state === "missing" ? "이 링크의 기록을 찾지 못했어요. 링크가 잘리지 않았는지 확인해 주세요." : "링크에 든 열쇠가 바뀌었어요. 브라우저에서 새 전용 링크를 복사해 주세요.";
-    await session.open(); // 이 앱에 있던 기록으로 되돌린다
-    fieldError(input, error, why);
-  });
-});
-
-/** 설정 하나를 서버에 저장한다. 실패하면 undo로 화면을 되돌린다. */
-async function saveSetting(body, undo) {
-  try {
-    const s = await session.ensure();
-    await api(`/api/w/${s.code}`, { method: "PATCH", key: s.key, body });
-    await session.load();
-    return true;
+    const res = await fetch("/api/lint", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        text: text.value,
+        author_ai: $("#author_ai").value,
+        purpose: $("#purpose").value,
+        region: $("#region").value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || "검수에 실패했습니다.");
+    // 원문 조각(segments)은 이 브라우저 세션에만 보관한다.
+    sessionStorage.setItem(`agentlint:${data.id}`, JSON.stringify(data));
+    location.href = `/lint/${data.id}`;
   } catch (err) {
-    undo();
-    toast(`바꾸지 못했어요. ${err.message}`);
-    return false;
-  }
-}
-$("#agent-picker").addEventListener("change", async (e) => {
-  const before = agentKey();
-  choosing = true;
-  await saveSetting({ preferred_agent: e.target.value }, () => ($(`input[name=agent][value="${before}"]`).checked = true));
-  choosing = false;
-  update();
-});
-$("#toggle-revise").addEventListener("change", async (e) => {
-  const on = e.target.checked;
-  revising = true;
-  await saveSetting({ auto_revise: on }, () => (e.target.checked = !on));
-  revising = false;
-});
-$("#btn-rotate-key").addEventListener("click", async (e) => {
-  const button = e.currentTarget;
-  const ok = await confirmDialog({
-    title: "전용 링크를 바꿀까요?",
-    body: ["지금까지 쓰던 링크로는 요청하거나 지울 수 없게 돼요. 보는 것까지 막으려면 새로 시작해 주세요.", "연결한 비서도 끊겨요. 바꾼 뒤 연결 문장을 다시 보내 주세요."],
-    confirm: "링크 바꾸기",
-  });
-  if (!ok) return;
-  await whileBusy(button, async () => {
-    try {
-      await session.rotateKey();
-      toast("전용 링크를 바꿨어요. 비서에게 연결 문장을 다시 보내 주세요.");
-    } catch (err) {
-      toast(`링크를 바꾸지 못했어요. ${err.message}`);
-    }
-  });
-});
-$("#btn-new-record").addEventListener("click", async (e) => {
-  const button = e.currentTarget;
-  const ok = await confirmDialog({
-    title: "빈 기록으로 새로 시작할까요?",
-    body: ["지금 기록은 지워지지 않아요. 이 브라우저의 '이전 기록 열기'에서 다시 열 수 있어요.", "브라우저 데이터를 지우면 목록에서 사라지니, 전용 링크를 따로 적어 두세요."],
-    extra: { label: "전용 링크 복사", done: "복사했어요", run: (b) => copyText(links().owner, "전용 링크를 복사했어요.", b) },
-    confirm: "새로 시작",
-    danger: false,
-  });
-  if (!ok) return;
-  await whileBusy(button, async () => {
-    try {
-      await session.create({ agent: agentKey() });
-      showAll = false;
-      go("#/ask");
-      toast("새 기록으로 시작했어요.");
-    } catch (err) {
-      toast(`새로 시작하지 못했어요. 지금 기록은 그대로예요. ${err.message}`);
-    }
-  });
-});
-
-// ---- 브랜드 찾기 -------------------------------------------------------------
-const explore = createExplore({ go, onAsk: (name) => prefill({ prompt: `${name} 요즘 어떤지, 실제 후기와 가격을 찾아 줘` }) });
-
-// ---- 주기 새로고침 -----------------------------------------------------------
-let timer = 0;
-function pause() {
-  clearTimeout(timer);
-  timer = 0;
-}
-function schedule() {
-  pause();
-  const s = session.get();
-  if (document.hidden || !s.code || s.state === "missing") return;
-  const waiting = plans().some((p) => p.stage !== "done" || recheckOf(p.id)?.running);
-  const base = VIEW[here.route] === "connect" && !workspace()?.monitoring_active ? 3000 : waiting || s.state === "error" ? 6000 : 30000;
-  timer = setTimeout(
-    async () => {
-      await session.load();
-      schedule();
-    },
-    Math.min(60000, base * 2 ** Math.min(s.failures, 4))
-  );
-}
-document.addEventListener("visibilitychange", async () => {
-  if (document.hidden) return pause();
-  if (session.get().code) await session.load();
-  schedule();
-});
-
-// ---- 시작 ------------------------------------------------------------------
-document.addEventListener("click", (e) => {
-  const a = e.target.closest?.("a[href]");
-  if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
-  if (a.classList.contains("skip")) {
-    e.preventDefault(); // 주소의 # 부분은 화면을 고르는 데 쓴다
-    focusHeading();
-  } else if (a.hash.startsWith("#/") && a.pathname === location.pathname) {
-    forward = true;
-    if (a.hash === location.hash) go(a.hash);
+    errorBox.textContent = err.message;
+    submit.disabled = false;
+    submit.textContent = "검수하기";
   }
 });
-window.addEventListener("hashchange", moveTo);
-window.addEventListener("scroll", () => scrolls.set(location.hash, window.scrollY), { passive: true });
-history.scrollRestoration = "manual";
-
-/** 앱을 켰을 때의 첫 화면. 비서를 이미 연결했으면 요청 화면, 아니면 연결 화면이다. boot.js가 미리 고른 화면이 맞으면 그대로 둔다. */
-function firstScreen() {
-  const { dataset } = document.documentElement;
-  const launched = dataset.launch !== undefined;
-  delete dataset.launch;
-  if (!launched || !canEdit() || !["ask", "connect"].includes(here.route) || document.activeElement?.matches("input, textarea, select")) return;
-  const first = connected() || alone ? "ask" : "connect";
-  if (here.route === first) return;
-  history.replaceState(null, "", first === "ask" ? "/#/ask" : "/#/connect-agent");
-  here = parseUrl(location);
-}
-
-async function start() {
-  loadHealth();
-  const { code, key } = here;
-  const opening = session.open({ code, key }); // 먼저 상태를 '불러오는 중'으로 바꾼 뒤에 그린다
-  update();
-  schedule();
-  await opening;
-  // 내 기록으로 열었으면 주소에서 열쇠와 코드를 지운다. 화면을 캡처하거나 주소를 복사해도 새지 않는다.
-  if (code && session.canEdit() && session.saved()?.code === code) {
-    history.replaceState(null, "", `/${cleanHash()}`);
-    here = parseUrl(location);
-  } else if (key) {
-    history.replaceState(null, "", location.pathname + cleanHash());
-    here = parseUrl(location);
-  }
-  firstScreen();
-  update();
-  if (here.route === "test") $("#view-test").scrollIntoView({ block: "center" });
-  schedule();
-}
-start();
-// 이 파일을 받기 전에 누른 '요청하기'를 이어서 처리한다(boot.js).
-const { early } = document.documentElement.dataset;
-if (early) document.getElementById(early)?.requestSubmit();
-else if (here.route === "ask" && !here.code) welcomeInstall(); // 알림이나 공유 링크로 연 화면은 가리지 않는다
