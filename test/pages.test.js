@@ -345,8 +345,8 @@ test("choosing 'connect an assistant' shows a two-step tour first, with skip, th
   assert.match(js, /function toAsk\(\) \{\n\s+linkDone\(\);\n\s+mode = "ask";/, "연결 뒤에는 '원하는 조건으로 질문 만들기' 탭을 골라 둔다");
   assert.ok(js.includes('else if ((afterLink || watching) && !document.hidden) offerAsk();'), "연결이 확인되면 팝업으로 이어 준다");
   assert.ok(js.includes('"질문 만들러 가기"'), "연결 화면에 다음 단계 버튼이 나타난다");
-  // 예시 결과로 가는 링크를 누르면 둘러보기를 닫는다. Esc·바깥 누르기·닫기 버튼으로도 닫힌다.
-  assert.ok(js.includes(`if (e.target.closest?.('a[href^="#/"]')) tour.close();`));
+  // 예시 결과로 가는 링크를 누르면 둘러보기를 닫고 그 주소로 간다(돌아오는 길은 tour-back.test.js). Esc·바깥 누르기·닫기 버튼으로도 닫힌다.
+  assert.match(js, /const a = e\.target\.closest\?\.\('a\[href\^="#\/"\]'\);[\s\S]*?tour\.close\(\);\n\s+go\(a\.hash, state\);/);
   // 움직임은 짧게, 움직임 줄이기 설정이면 끈다
   const css = await read("style.css");
   const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));

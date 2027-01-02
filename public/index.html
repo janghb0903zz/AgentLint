@@ -155,7 +155,8 @@
 <!-- 요청 하나의 진행 상황과 결과 -->
 <section class="view" id="view-plan" aria-labelledby="plan-title"><div class="shell thread">
   <div>
-    <a class="back" href="#/ask">요청·결과</a>
+    <!-- 둘러보기의 예시에서 연 예시 결과면 home.js가 '예시로 돌아가기'로 바꾸고, 누르면 둘러보기의 같은 단계로 돌아간다(tour-back.js). -->
+    <a class="back" id="plan-back" href="#/ask">요청·결과</a>
     <h1 id="plan-title">요청을 불러오고 있어요</h1>
     <div id="plan-result"></div>
     <section id="plan-wait" aria-labelledby="wait-title" hidden>

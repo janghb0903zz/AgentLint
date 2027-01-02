@@ -195,6 +195,7 @@ agentlint/
 │  ├─ index.html           홈. boot.js(첫 그림 전 실행) → home.js, explore.js, install.js
 │  ├─ app.js               공용 도우미: 서버 요청, 알림, 확인 창, 복사, 다시 그리기
 │  ├─ session.js           내 기록 상태(DOM 없음, node로 테스트)
+│  ├─ tour-back.js         둘러보기의 예시에서 예시 결과로 갔다 돌아오는 길(DOM 없음, node로 테스트)
 │  ├─ plain.js             화면에 쓰는 우리말(DOM 없음)
 │  ├─ prompts.js           비서에게 보내는 문장과 비공개 주소(DOM 없음)
 │  ├─ result.js            확인 결과 그리기(내 결과·예시·공유 화면이 함께 쓴다)

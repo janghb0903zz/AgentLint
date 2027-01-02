@@ -6,6 +6,7 @@ import { AGENTS, PURPOSES, REGIONS, findingText, josa, relativeTimeKo, weekLabel
 import { CHECK_EVERY, linksFor, monitorPrompt, pingPrompt, renamePrompt, requestPrompt, revisionPrompt } from "./prompts.js";
 import { renderResult } from "./result.js";
 import { createSession, isRequest, parseUrl } from "./session.js";
+import { createTourBack } from "./tour-back.js";
 
 const MAX_REQUEST = 1200; // 서버의 LIMITS.MAX_REQUEST_CHARS
 const MAX_ANSWER = 4000; // 서버의 LIMITS.MAX_TEXT_CHARS
@@ -59,17 +60,24 @@ const retryNote = (text, run = () => session.load()) =>
 // ---- 주소와 화면 -----------------------------------------------------------
 const scrolls = new Map(); // 주소별로 읽던 위치. 뒤로 가기 때 되돌린다.
 let forward = false; // 링크나 버튼으로 옮겨 가는 중이면 참, 뒤로·앞으로 가기면 거짓
+// 둘러보기의 예시에서 연 예시 결과는 뒤로 가기로 둘러보기의 같은 단계에 돌아온다. 이 탭의 저장소에 남겨 새로 고쳐도 이어진다.
+const tourBack = createTourBack({
+  history,
+  storage: { getItem: (k) => sessionStorage.getItem(k), setItem: (k, v) => sessionStorage.setItem(k, v), removeItem: (k) => sessionStorage.removeItem(k) },
+});
 
-/** 화면을 바로 바꾼다. 돌아온 뒤에는 새 화면이 그려져 있으므로 이어서 초점을 옮겨도 된다. */
-function go(hash) {
+/** 화면을 바로 바꾼다. 돌아온 뒤에는 새 화면이 그려져 있으므로 이어서 초점을 옮겨도 된다. state는 새 방문 기록에 함께 적는다. */
+function go(hash, state = null) {
   forward = true;
-  if (location.hash !== hash) history.pushState(null, "", hash);
+  if (location.hash !== hash) history.pushState(state, "", hash);
   moveTo();
 }
 
 function moveTo() {
   const before = here;
   here = parseUrl(location);
+  // 둘러보기는 연 화면에 딸려 있다. 다른 화면으로 옮겨 가면(뒤로·앞으로 가기 포함) 닫되 남겨 둔 것은 지우지 않는다. 돌아오면 아래에서 다시 연다.
+  if (tour.open) tour.close();
   if (VIEW[here.route] !== "connect") watching = false; // 연결 화면을 떠나면 연결되는 순간을 지켜보지 않는다(연결 완료 팝업)
   pickMode();
   const back = forward ? null : (scrolls.get(location.hash) ?? 0);
@@ -82,6 +90,9 @@ function moveTo() {
   // #/test-agent는 연결 단계를 숨기고 점검 목록만 맨 위에 보여 주므로 따로 굴리지 않는다.
   window.scrollTo(0, back ?? 0);
   focusHeading();
+  // 뒤로·앞으로 가기(back이 있음)로 둘러보기를 보던 화면에 돌아왔으면 같은 단계로 다시 연다. 링크·버튼으로 연 화면에는 띄우지 않는다.
+  // 제목에 초점을 둔 뒤에 열어야 둘러보기를 닫을 때 초점이 이 화면의 제목으로 돌아온다.
+  if (back !== null) reopenTour();
 }
 
 // 연결 없이 쓰기로 했는지. 이 기기에만 남긴다.
@@ -184,6 +195,9 @@ function update() {
   $("#ask-link").classList.toggle("done", stay);
   $("#offline").hidden = !(s.state === "ready" && s.failures >= 2);
   if (canEdit()) carryRecord(links().owner);
+  // 왼쪽 위 뒤로 가기: 둘러보기의 예시에서 연 예시 결과면 그 둘러보기로 돌아가고, 아니면(요청 하나, 주소로 바로 연 예시) 요청·결과로 간다.
+  const backText = here.route === "example" && tourBack.canReturn() ? "예시로 돌아가기" : "요청·결과";
+  if ($("#plan-back").textContent !== backText) $("#plan-back").textContent = backText;
 
   if (here.route === "ask") renderAsk();
   else if (here.route === "plan") renderPlan();
@@ -478,6 +492,7 @@ linkedBox.addEventListener("click", (e) => e.target === linkedBox && linkedBox.c
 // ---- 둘러보기: 연결하기 전에 두 단계를 '다음'으로 넘기며 예시로 본다 ----------------------
 // 1 조건을 적으면 검수용 질문이 만들어진다 → 2 비서가 가져가서 찾아 오면 검수 결과가 온다.
 // then이 "connect"면 마지막 '연결하러 가기'나 '건너뛰기'가 연결 화면으로 간다. 닫기(×, Esc)는 고르지 않은 것으로 보고 그 자리에 둔다.
+// 둘째 단계의 예시 링크로 예시 결과에 갔다가 뒤로 가기(왼쪽 위 링크든 브라우저든)로 오면 같은 단계, 같은 then으로 다시 연다(tourBack).
 const tour = $("#tour");
 const tourSteps = [...tour.querySelectorAll(".tour-step")];
 let tourAt = 0;
@@ -496,31 +511,54 @@ function showTourStep(i, focus = true) {
   if (focus) tourSteps[i].querySelector("h2").focus({ preventScroll: true });
 }
 
-function openTour(then) {
+/** at: 처음 보여 줄 단계. 뒤로 가기로 돌아와 다시 열 때만 0이 아니다. */
+function openTour(then, at = 0) {
   if (tour.open) return;
   tourThen = then;
   $("#tour-skip").textContent = then === "connect" ? "건너뛰고 연결하기" : "건너뛰기";
-  tourAt = 0;
-  showTourStep(0, false);
+  tourAt = at;
+  showTourStep(at, false);
   tour.showModal();
-  tourSteps[0].querySelector("h2").focus({ preventScroll: true });
+  tourSteps[at].querySelector("h2").focus({ preventScroll: true });
+}
+
+/** 뒤로 가기로 둘러보기를 보던 화면에 돌아왔으면, 남겨 둔 단계와 then, 읽던 위치 그대로 다시 연다. */
+function reopenTour() {
+  const back = tourBack.restore();
+  if (!back || $("dialog[open]")) return;
+  openTour(back.then, tourSteps[back.at] ? back.at : 0);
+  $("#tour-body").scrollTop = back.top;
+}
+
+/** 사용자가 닫았다(×·바깥). 남겨 둔 것을 지워 뒤로 가기로 되살리지 않는다. */
+function closeTour() {
+  tourBack.forget();
+  tour.close();
 }
 
 /** 다 봤거나 건너뛰었다. 닫으면 브라우저가 초점을 연 버튼으로 돌려주고, 연결 화면으로 가면 그 화면의 제목으로 옮긴다. */
 function finishTour() {
   const then = tourThen;
+  tourBack.forget(); // 연결 화면에서 뒤로 가기를 눌러도 둘러보기를 되살리지 않는다
   tour.close();
   if (then === "connect") goConnect();
 }
 $("#tour-next").addEventListener("click", () => (tourAt < tourSteps.length - 1 ? showTourStep(tourAt + 1) : finishTour()));
 $("#tour-prev").addEventListener("click", () => showTourStep(Math.max(0, tourAt - 1)));
 $("#tour-skip").addEventListener("click", finishTour);
-$("#tour-close").addEventListener("click", () => tour.close());
-tour.addEventListener("close", () => (tourThen = ""));
+$("#tour-close").addEventListener("click", closeTour);
+tour.addEventListener("cancel", () => tourBack.forget()); // Esc·안드로이드 뒤로 가기로 닫을 때
+tour.addEventListener("close", () => tour.open || (tourThen = "")); // close는 늦게 온다. 그사이 뒤로 가기로 다시 열었으면 그대로 둔다.
 tour.addEventListener("click", (e) => {
-  if (e.target === tour) return tour.close(); // 바깥 어두운 곳
-  // 예시 결과 보기(#/example/…)로 가면 둘러보기를 닫는다. 주소를 바꾸는 일은 링크가 그대로 한다.
-  if (e.target.closest?.('a[href^="#/"]')) tour.close();
+  if (e.target === tour) return closeTour(); // 바깥 어두운 곳
+  // 예시 결과 보기(#/example/…): 지금 단계와 then, 읽던 위치를 남기고 둘러보기를 닫은 뒤 그 주소로 간다.
+  // tourThen은 close 때 지워지므로 닫기 전에 남긴다. 새 탭으로 여는 클릭은 브라우저에 맡긴다.
+  const a = e.target.closest?.('a[href^="#/"]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  const state = tourBack.leave({ then: tourThen, at: tourAt, top: $("#tour-body").scrollTop });
+  tour.close();
+  go(a.hash, state);
 });
 tour.addEventListener("keydown", (e) => {
   if (e.target.closest("a, button, input, textarea, select")) return;
@@ -925,6 +963,13 @@ function renderExample() {
     ),
   ]);
 }
+// '예시로 돌아가기'는 새 방문 기록을 쌓지 않고 하나 되돌린다. 둘러보기를 보던 화면에 돌아가면 moveTo가 같은 단계로 다시 열어,
+// 브라우저의 뒤로 가기와 같은 곳에 닿는다. 그 밖에는 링크 그대로 요청·결과로 간다.
+$("#plan-back").addEventListener("click", (e) => {
+  if (here.route !== "example" || !tourBack.canReturn() || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  history.back();
+});
 
 // ---- 비서 연결 --------------------------------------------------------------
 function renderConnect() {
@@ -1206,7 +1251,8 @@ document.addEventListener("visibilitychange", async () => {
 // ---- 시작 ------------------------------------------------------------------
 document.addEventListener("click", (e) => {
   const a = e.target.closest?.("a[href]");
-  if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  // 먼저 처리한 링크(둘러보기의 예시, '예시로 돌아가기')는 건너뛴다. 뒤로 가기인데 forward가 켜지면 읽던 위치를 되돌리지 못한다.
+  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey) return;
   if (a.classList.contains("skip")) {
     e.preventDefault(); // 주소의 # 부분은 화면을 고르는 데 쓴다
     focusHeading();
