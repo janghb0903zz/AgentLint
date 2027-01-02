@@ -63,6 +63,14 @@ test("a long name is a candidate when an address or a source comes with it, and 
   assert.deepEqual(mixed.brands.map((b) => b.name), ["미도리"]);
   assert.deepEqual(mixed.unread, [hotels[0], "명동역 근처에 있는 아주 조용한 일식집 묵호회집"], "안내 문장은 빠뜨린 후보가 아니다");
   assert.deepEqual(read("1. 미도리\n2. 총 예산: 사만 원\n3. 네이버 예약\n- 출처: https://a.example/1").unread, []);
+
+  // 목록에서 읽은 이름이 예약 서비스뿐이라 문장으로 다시 찾아도, 읽지 못한 줄은 후보로 잡히거나 읽지 못한 줄로 남는다.
+  const onlyService = read(`1. 네이버 예약\n2. ${hotels[0]}\n- 분위기`);
+  assert.ok(
+    onlyService.brands.some((b) => hotels[0].includes(b.name)) || onlyService.unread.includes(hotels[0]),
+    `결과에서 말없이 사라졌다: ${JSON.stringify({ brands: onlyService.brands.map((b) => b.name), unread: onlyService.unread })}`
+  );
+  assert.ok(!onlyService.brands.some((b) => b.name === "네이버 예약"), "예약 서비스는 여전히 후보가 아니다");
 });
 
 test("a name on file in another field is not the shop the person is looking for", () => {

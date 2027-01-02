@@ -39,12 +39,17 @@ function fullTitle(plan) {
   return cut && plan.request_prompt.length <= 60 ? plan.request_prompt : plan.title;
 }
 const links = () => linksFor({ origin: location.origin, code: session.get().code, key: session.get().key });
-const agentKey = () => {
+/** 서버에 저장된 비서. 아직 고른 적이 없으면 "" */
+const savedAgent = () => {
   const saved = workspace()?.preferred_agent;
-  return AGENTS[saved] ? saved : saved ? "other" : $("input[name=agent]:checked").value;
+  return AGENTS[saved] ? saved : saved ? "other" : "";
 };
-/** 비서가 이 기록에 한 번이라도 들어왔는지. 들어왔으면 연결을 다시 권하지 않는다. */
+let choosing = 0; // 비서를 고르고 서버에 저장하는 중인 횟수. 그동안에는 방금 고른 비서를 먼저 쓴다.
+const agentKey = () => (choosing ? "" : savedAgent()) || $("input[name=agent]:checked").value;
+/** 비서가 이 기록에 한 번이라도 들어왔는지. 앱을 켰을 때 연결 화면부터 열지 정하는 데만 쓴다. */
 const connected = () => Boolean(workspace()?.agent_verified);
+/** 비서가 지금 새 요청을 스스로 확인하고 있는지. 메뉴의 점과 요청 화면의 연결 안내가 이 한 가지 기준을 함께 본다. */
+const live = () => Boolean(workspace()?.monitoring_active);
 /** 내 기록을 실제로 확인하고 있는 비서의 이름 */
 const agentName = () => workspace()?.last_poll_agent || workspace()?.last_agent_name || AGENTS[agentKey()];
 
@@ -80,7 +85,14 @@ function moveTo() {
 
 // 연결 없이 쓰기로 했는지. 이 기기에만 남긴다.
 const ALONE_KEY = "agentlint:alone";
-let alone = document.documentElement.dataset.linked === "alone";
+// 첫 그림의 data-linked는 비서가 지금 확인하고 있으면 "yes"가 먼저라, 연결 없이 쓰기로 한 것은 저장소에서 따로 읽는다.
+let alone = (() => {
+  try {
+    return Boolean(localStorage.getItem(ALONE_KEY));
+  } catch {
+    return document.documentElement.dataset.linked === "alone";
+  }
+})();
 function useAlone() {
   alone = true;
   try {
@@ -109,22 +121,25 @@ function update() {
     if (a.dataset.nav === NAV[here.route]) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
-  const active = Boolean(workspace()?.monitoring_active);
   const known = s.state === "ready" || s.state === "none";
+  const active = known && live();
   for (const n of document.querySelectorAll("[data-dot]")) {
     n.classList.toggle("known", known);
     n.classList.toggle("on", active);
   }
   for (const n of document.querySelectorAll("[data-dot-text]")) n.textContent = !known ? "" : active ? " (연결됨)" : " (연결 안 됨)";
+  // 요청 화면의 연결 안내는 메뉴의 점과 같은 기준(active)만 본다. 비서가 주소를 한 번 열었을 뿐이면 '연결됐어요'라고 하지 않는다.
+  let stay = false;
   if (known) {
     const { dataset } = document.documentElement;
-    const linked = connected() ? "yes" : alone ? "alone" : "";
+    const linked = active ? "yes" : alone ? "alone" : "";
     // 요청 화면에서 안내를 보고 있을 때 연결되면, 다른 화면으로 갈 때까지 자리를 남겨 요청 칸이 튀지 않게 한다.
-    const stay = linked === "yes" && !dataset.linked && VIEW[here.route] === "ask";
-    $("#ask-link").classList.toggle("done", stay);
+    stay = linked === "yes" && !dataset.linked && VIEW[here.route] === "ask";
     if (linked && !stay) dataset.linked = linked;
     else delete dataset.linked;
   }
+  // 기록을 바꾸거나 다시 불러오는 동안에도 앞 기록의 '연결됐어요'가 남지 않게, 모를 때는 늘 끈다.
+  $("#ask-link").classList.toggle("done", stay);
   $("#offline").hidden = !(s.state === "ready" && s.failures >= 2);
   if (canEdit()) carryRecord(links().owner);
 
@@ -169,9 +184,9 @@ function renderAsk() {
     return lost ? el("p", { class: "note warn" }, "저장해 둔 기록을 서버에서 찾지 못했어요. 새로 요청하면 빈 기록으로 시작해요.") : null;
   });
 
-  $("#ask-next").textContent = workspace()?.monitoring_active
-    ? `${josa(agentName(), "이", "가")} ${CHECK_EVERY} 새 요청을 확인하고 있어요. 요청하면 스스로 가져가요.`
-    : "요청하면 비서에게 보낼 문장을 만들어 드려요. 가입하지 않아도 돼요.";
+  $("#ask-next").textContent = live()
+    ? `${josa(agentName(), "이", "가")} ${CHECK_EVERY} 새 요청을 확인하고 있어요. 조건을 적으면 스스로 가져가서 검수까지 이어져요.`
+    : "누르면 AI에게 보낼 질문을 만들어 드려요. 가입하지 않아도 돼요.";
 
   $("#mine-title").textContent = viewOnly ? "요청" : "내 요청";
   const list = plans();
@@ -383,7 +398,8 @@ function renderPlan() {
     renderInto($("#plan-result"), [plan.id, plan.result, plan.decision, plan.plan_text, again?.task.revision_note, again?.running, name, canEdit()], () => [
       again?.running && el("div", { class: "note" }, el("strong", {}, `${josa(name, "이", "가")} 한 번 더 확인하고 있어요`), el("p", {}, "새 답이 올라오면 결과가 바뀌어요. 지금 결과로 골라도 괜찮아요.")),
       ...renderResult(plan.result, plan.decision),
-      found && plan.result?.unread?.length > 0 && unreadNote(plan),
+      // 후보를 하나도 찾지 못했어도 읽지 못한 줄은 보여 준다. 말없이 사라지면 왜 결과가 비었는지 알 수 없다.
+      plan.result?.unread?.length > 0 && unreadNote(plan),
       again &&
         !again.running &&
         plan.decision?.excluded.length > 0 &&
@@ -597,7 +613,11 @@ function renderExample() {
   showWait("");
   renderInto($("#plan-result"), ["example", id, Boolean(data)], () =>
     data
-      ? [el("p", { class: "note" }, "예시예요. 가게와 제품 이름은 지어낸 것이라 실제로는 없어요."), originAnswer(data), ...renderResult(data, data.decision)]
+      ? [
+          el("div", { class: "note sample-note" }, el("p", { class: "sample-badge" }, "예시 데이터"), el("p", {}, "가게와 제품 이름은 지어낸 것이라 실제로는 없어요. 그래서 지도나 GenRank 링크도 달지 않았어요.")),
+          originAnswer(data),
+          ...renderResult(data, data.decision, { example: true }),
+        ]
       : skeleton()
   );
   renderInto($("#plan-side"), ["example", id], () => [
@@ -607,7 +627,7 @@ function renderExample() {
       ["목적", PURPOSES[ex.purpose]],
       ["지역", REGIONS[ex.region]],
     ]),
-    el("div", { class: "actions" }, el("button", { type: "button", class: "btn primary", onclick: () => prefill(ex) }, "이 조건으로 요청하기")),
+    el("div", { class: "actions" }, el("button", { type: "button", class: "btn primary", onclick: () => prefill(ex) }, "이 조건으로 직접 해 보기")),
   ]);
 }
 
@@ -645,7 +665,10 @@ function renderConnect() {
 
   const ws = workspace();
   const picked = $(`input[name=agent][value="${agentKey()}"]`);
-  if (!choosing) picked.checked = true;
+  if (!choosing) {
+    picked.checked = true;
+    shownAgent = picked.value;
+  }
   const name = AGENTS[picked.value];
   $("#monitor-sub").textContent = `${name} 채팅창에 붙여 넣으면 ${CHECK_EVERY} 새 요청을 확인하기 시작해요.`;
   $("#monitor-prompt").textContent = monitorPrompt(links(), agentKey());
@@ -702,7 +725,7 @@ function renderConnect() {
   );
 }
 let createFailed = null;
-let choosing = false; // 서버에 저장하는 동안 방금 고른 비서가 되돌아가지 않게 한다
+let shownAgent = "pickle"; // 마지막으로 서버 값에 맞춰 보여 준 비서. 저장에 실패하면 이 값으로 되돌린다.
 let revising = false;
 
 $("#monitor-copy").append(
@@ -759,11 +782,13 @@ async function saveSetting(body, undo) {
     return false;
   }
 }
+// 고르면 연결 문장(agent=…)과 안내의 비서 이름을 저장을 기다리지 않고 바로 바꾼다. 저장에 실패하면 앞의 비서로 되돌린다.
 $("#agent-picker").addEventListener("change", async (e) => {
-  const before = agentKey();
-  choosing = true;
+  const before = savedAgent() || shownAgent;
+  choosing += 1;
+  update();
   await saveSetting({ preferred_agent: e.target.value }, () => ($(`input[name=agent][value="${before}"]`).checked = true));
-  choosing = false;
+  choosing -= 1;
   update();
 });
 $("#toggle-revise").addEventListener("change", async (e) => {
@@ -889,7 +914,7 @@ async function start() {
   schedule();
 }
 start();
-// 이 파일을 받기 전에 누른 '요청하기'를 이어서 처리한다(boot.js).
+// 이 파일을 받기 전에 누른 '검수용 질문 만들기'를 이어서 처리한다(boot.js).
 const { early } = document.documentElement.dataset;
 if (early) document.getElementById(early)?.requestSubmit();
 else if (here.route === "ask" && !here.code) welcomeInstall(); // 알림이나 공유 링크로 연 화면은 가리지 않는다

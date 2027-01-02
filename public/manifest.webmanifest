@@ -1,7 +1,7 @@
 {
   "name": "핀셋 (Pincet)",
   "short_name": "핀셋",
-  "description": "AI가 추천한 곳을 추천 기록과 맞춰 보고, 고를 만한 곳과 더 확인할 곳을 나눠 드려요. 출처: GenRank.com",
+  "description": "AI한테 받은 추천을 실행 전에 추천 기록과 맞춰 검수하고, 고를 만한 곳과 더 확인할 곳을 나눠 드려요. 출처: GenRank.com",
   "lang": "ko",
   "start_url": "/",
   "display": "standalone",

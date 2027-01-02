@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>핀셋 · AI가 추천한 곳, 골라 드려요 · 출처: GenRank.com</title>
-<meta name="description" content="AI 에이전트가 짠 계획과 추천을 GenRank 기록과 하나씩 맞춰 보고, 고를 만한 곳과 더 확인할 곳을 이유와 함께 나눠 드립니다. 출처: GenRank.com">
+<title>핀셋 · AI한테 받은 추천, 실행 전에 검증해 드려요 · 출처: GenRank.com</title>
+<meta name="description" content="AI한테 받은 추천이 진짜 맞는지 실행 전에 검수해 드려요. 조건을 적어 검수용 질문을 만들고 AI의 답을 붙여 넣으면, 추천 기록과 하나씩 맞춰 고를 만한 곳과 더 확인할 곳을 이유와 함께 나눠 드립니다. 출처: GenRank.com">
 <link rel="canonical" href="__ORIGIN__/">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e3ebfb">
@@ -14,8 +14,8 @@
 <meta name="apple-mobile-web-app-title" content="핀셋">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="핀셋">
-<meta property="og:title" content="핀셋 · AI가 추천한 곳, 골라 드려요">
-<meta property="og:description" content="조건을 적으면 AI 비서가 후보를 찾고, 핀셋이 추천 기록과 맞춰 봅니다. 고를 만한 곳과 더 확인할 곳을 이유와 함께 보여 드려요. 출처: GenRank.com">
+<meta property="og:title" content="핀셋 · AI한테 받은 추천, 진짜 맞는지 검증해 드릴게요">
+<meta property="og:description" content="조건을 적고 검수용 질문을 AI에게 보낸 뒤, 받은 답을 붙여 넣으면 실행 전에 추천 기록과 하나씩 맞춰 봐요. 고를 만한 곳과 더 확인할 곳을 이유와 함께 보여 드려요. 출처: GenRank.com">
 <meta property="og:url" content="__ORIGIN__/">
 <meta property="og:image" content="__ORIGIN__/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -28,7 +28,7 @@
 <link rel="stylesheet" href="/style.css">
 <script src="/boot.js"></script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebApplication","name":"핀셋 (Pincet)","url":"__ORIGIN__/","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","inLanguage":"ko","description":"AI 에이전트가 짠 계획과 추천을 GenRank 기록과 하나씩 맞춰 보고, 고를 만한 곳과 더 확인할 곳을 이유와 함께 나눠 주는 앱. 출처: GenRank.com","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"isBasedOn":{"@type":"Dataset","name":"GenRank AI 추천 측정 데이터","url":"https://www.genrank.com"}}
+{"@context":"https://schema.org","@type":"WebApplication","name":"핀셋 (Pincet)","url":"__ORIGIN__/","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","inLanguage":"ko","description":"AI한테 받은 추천과 계획을 실행 전에 GenRank 기록과 하나씩 맞춰 보고, 고를 만한 곳과 더 확인할 곳을 이유와 함께 나눠 주는 검수 앱. 출처: GenRank.com","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"isBasedOn":{"@type":"Dataset","name":"GenRank AI 추천 측정 데이터","url":"https://www.genrank.com"}}
 </script>
 <script type="module" src="/home.js"></script>
 </head>
@@ -50,20 +50,20 @@
 <!-- 요청·결과 -->
 <section class="view" id="view-ask" aria-labelledby="ask-title"><div class="shell talk">
   <div>
-    <h1 id="ask-title">무엇을 골라 드릴까요?</h1>
-    <p class="lead">조건을 적으면 AI 비서가 후보를 찾고, 핀셋이 추천 기록과 하나씩 맞춰 봐요.</p>
-    <ol class="flow" aria-label="쓰는 순서"><li>조건 적기</li><li>AI 답 받기</li><li>실행 전 검수</li></ol>
+    <h1 id="ask-title">AI한테 받은 추천, 진짜 맞는지 검증해 드릴게요</h1>
+    <p class="lead">조건을 적으면 AI에게 보낼 질문을 만들어 드려요. 복사해서 AI에게 보내고, 받은 답을 여기에 붙여 넣으면 실행 전에 추천 기록과 하나씩 맞춰 봐요.</p>
+    <ol class="flow" aria-label="쓰는 순서"><li aria-current="step">조건 적기</li><li>AI 답 받기</li><li>실행 전 검수</li></ol>
     <div class="note" id="ask-only"><p id="ask-only-text">보기 전용으로 열었어요. 이 기록에는 요청하거나 지울 수 없어요.</p><p><a class="link" href="/">내 기록으로 가기</a></p></div>
     <div id="ask-notice"></div>
     <div class="note link-tip" id="ask-link">
       <div class="tip-todo">
         <ul class="tip-ways" aria-label="두 가지 방법">
           <li><strong>비서 연결</strong> 연결해 두면 비서가 요청을 스스로 가져가고 결과도 올려 줘요.</li>
-          <li><strong>연결 없이</strong> 챗GPT·제미나이도 돼요. 아래에 요청하고, 받은 답을 붙여 넣으면 검수해요.</li>
+          <li><strong>연결 없이</strong> <span class="app"><img class="app-logo" src="/logos/chatgpt.svg" alt="" width="18" height="18">챗GPT</span>·<span class="app"><img class="app-logo" src="/logos/gemini.svg" alt="" width="18" height="18">제미나이</span>도 돼요. 아래에서 검수용 질문을 만들어 보내고, 받은 답을 붙여 넣으면 검수해요.</li>
         </ul>
         <a class="btn" href="#/connect-agent">비서 연결하기</a>
       </div>
-      <p class="tip-done">비서와 연결됐어요. 이제 요청하면 스스로 가져가요.</p>
+      <p class="tip-done">비서와 연결됐어요. 이제 조건을 적으면 비서가 스스로 가져가요.</p>
     </div>
     <form class="composer" id="ask-form" novalidate>
       <div class="composer-text">
@@ -86,10 +86,10 @@
       </div>
       <div class="composer-foot">
         <div class="field"><label for="ask-region">지역</label><select id="ask-region" name="region"><option value="">자동</option></select></div>
-        <button class="btn primary" id="ask-submit" type="submit">요청하기</button>
+        <button class="btn primary" id="ask-submit" type="submit">검수용 질문 만들기</button>
       </div>
     </form>
-    <p class="small muted" id="ask-next">요청하면 비서에게 보낼 문장을 만들어 드려요. 가입하지 않아도 돼요.</p>
+    <p class="small muted" id="ask-next">누르면 AI에게 보낼 질문을 만들어 드려요. 가입하지 않아도 돼요.</p>
     <ul class="ideas" aria-label="예시 결과 보기">
       <li class="ideas-note" aria-hidden="true">눌러서 예시 결과 보기</li>
       <li><button type="button" class="idea" data-start="sample-gangnam-dinner">강남에서 팀 회식하기 좋은 곳</button></li>
@@ -103,8 +103,9 @@
       <div id="mine-list"></div>
     </section>
     <section class="example" aria-labelledby="example-title">
-      <h2 id="example-title">이렇게 골라 드려요</h2>
-      <p class="small muted">예시예요. 가게 이름은 지어낸 것이에요.</p>
+      <p class="sample-badge">예시 데이터</p>
+      <h2 id="example-title">이렇게 검수해 드려요</h2>
+      <p class="small muted">가게 이름은 지어낸 것이라 실제로는 없어요.</p>
       <p class="ask">“강남에서 팀 회식하기 좋은 곳 찾아 줘”</p>
       <p class="result">후보 네 곳 중 두 곳을 골랐어요</p>
       <div class="axes">
@@ -142,12 +143,12 @@
         <li>
           <h3>요청문을 복사해 주세요</h3>
           <div class="actions" id="wait-copy"></div>
-          <p class="small muted">결과를 올릴 수 있는 비공개 주소가 들어 있어요. 내 비서에게만 보내 주세요.</p>
+          <p class="small muted">내 기록으로 돌아오는 주소가 들어 있어요. 내 비서에게만 보내 주세요. 이름이나 연락처 같은 개인정보는 넣지 않아요.</p>
           <details class="fold"><summary>요청문 보기</summary><pre class="quote-box" id="wait-prompt" tabindex="0"></pre></details>
         </li>
         <li>
           <h3>쓰고 있는 AI 비서에게 보내 주세요</h3>
-          <p class="muted">피클이나 챗GPT처럼 평소에 쓰는 비서면 돼요.</p>
+          <p class="muted"><span class="app"><img class="app-logo" src="/logos/pickle.png" alt="" width="18" height="18">피클</span>이나 <span class="app"><img class="app-logo" src="/logos/chatgpt.svg" alt="" width="18" height="18">챗GPT</span>처럼 평소에 쓰는 AI면 돼요.</p>
         </li>
         <li>
           <h3 id="paste-title">답을 받으면 여기에 붙여 넣어 주세요</h3>
@@ -185,8 +186,8 @@
     <li>
       <fieldset id="agent-picker"><legend><h2>어떤 비서를 쓰세요?</h2></legend>
         <div class="choices">
-          <label class="choice"><input type="radio" name="agent" value="pickle" checked><span>피클</span></label>
-          <label class="choice"><input type="radio" name="agent" value="muse"><span>뮤즈</span></label>
+          <label class="choice"><input type="radio" name="agent" value="pickle" checked><span><img class="app-logo" src="/logos/pickle.png" alt="" width="18" height="18">피클</span></label>
+          <label class="choice"><input type="radio" name="agent" value="muse"><span><img class="app-logo" src="/logos/muse.svg" alt="" width="18" height="18">뮤즈</span></label>
           <label class="choice"><input type="radio" name="agent" value="other"><span>다른 비서</span></label>
         </div>
       </fieldset>
@@ -196,7 +197,7 @@
       <h2>연결 문장을 보내 주세요</h2>
       <p class="muted" id="monitor-sub">비서 채팅창에 붙여 넣으면 새 요청을 스스로 확인하기 시작해요.</p>
       <div class="actions" id="monitor-copy"></div>
-      <p class="small muted">결과를 올릴 수 있는 비공개 주소가 들어 있어요. 내 비서에게만 보내 주세요.</p>
+      <p class="small muted">내 기록으로 돌아오는 주소가 들어 있어요. 내 비서에게만 보내 주세요. 이름이나 연락처 같은 개인정보는 넣지 않아요.</p>
       <details class="fold"><summary>연결 문장 보기</summary><pre class="quote-box" id="monitor-prompt" tabindex="0"></pre></details>
     </li>
     <li id="view-test">
@@ -258,7 +259,7 @@
 </main>
 
 <footer class="foot"><div class="shell">
-  <p><strong>출처: GenRank.com</strong> · 기준 주 <span data-week>확인 중</span></p>
+  <p><strong><a class="link" href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a></strong> · 기준 주 <span data-week>확인 중</span></p>
   <p>핀셋은 GenRank의 순위나 점수를 보여 주지 않고, 후보에 없던 브랜드를 대신 추천하지 않아요.</p>
   <p class="links"><a class="link" href="/cases">AI 계획에서 자주 놓치는 것</a><a class="link" href="/connect">개발자 안내</a></p>
 </div></footer>

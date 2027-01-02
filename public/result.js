@@ -1,6 +1,6 @@
 // 확인 결과를 그리는 곳. 내 요청 화면·예시·공유 화면이 함께 쓴다. 순위는 서버가 계산한 decision을 그대로 따른다.
 import { copyButton, el, icon } from "./app.js";
-import { AXES, AXIS, checkLabel, checkSentence, findingNote, findingText, foundLabel, fromAnswer, inferDomain, josa, koCount, mapLinks, meterText, missingSentence, unknownLabel } from "./plain.js";
+import { AXES, AXIS, checkLabel, checkSentence, findingNote, findingText, foundLabel, fromAnswer, inferDomain, koCount, mapLinks, meterText, missingSentence, unknownLabel } from "./plain.js";
 import { MAX_CANDIDATES, recheckPrompt } from "./prompts.js";
 
 const TONE = { PASS: "pass", WARN: "warn", UNVERIFIED: "unv" };
@@ -35,19 +35,36 @@ function meter(checks) {
   );
 }
 
-/** 후보 한 곳. rank가 있으면 고른 곳, 없으면 확인이 더 필요한 곳이다. */
-function candidate(item, { checks, ctx, rank = 0, picked = true }) {
+/** 기록이 없는 후보에 붙는 까닭. 고른 곳이든 확인이 더 필요한 곳이든 이 말이 늘 보인다. */
+const NO_RECORD = "추천 기록 없음 · 직접 확인 필요";
+
+/** 지도·쇼핑 검색, GenRank, 비서가 남긴 출처. 예시의 가게는 지어낸 것이라 바깥 링크를 달지 않는다. */
+function outLinks(item, { ctx, domain, example }) {
+  if (example) return null;
+  const meta = item.agent_meta;
+  return el(
+    "p",
+    { class: "links" },
+    mapLinks(item.name, { region: ctx.region, domain }).map((m) => outLink(m.href, m.label)),
+    item.genrank_link && outLink(item.genrank_link, "GenRank"),
+    meta?.proof_url && outLink(meta.proof_url, "비서가 남긴 출처")
+  );
+}
+
+/** 후보 한 곳. rank가 있으면 고른 곳, 없으면 확인이 더 필요한 곳이다. example이면 지어낸 가게라 바깥 링크를 그리지 않는다. */
+function candidate(item, { checks, ctx, rank = 0, picked = true, example = false }) {
   const domain = inferDomain(item, ctx.purpose);
   const words = { ...ctx, domain };
+  const noRecord = item.matched === false;
   const mine = distinctChecks(item, checks).sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   const problems = mine.filter((c) => c.status !== "PASS");
   const known = mine.filter((c) => c.status !== "UNVERIFIED" && (picked || c.status === "WARN"));
   const unknown = mine.filter((c) => c.status === "UNVERIFIED");
   const meta = item.agent_meta;
   const facts = [meta?.price_hours, meta?.reservation_stock].filter(Boolean);
-  const found = item.matched === false ? foundLabel(item.evidence) : ""; // 기록이 없으면 비서가 무엇을 찾아 왔는지 보여 준다
-  const source = item.matched === false ? item.evidence?.source_url : "";
-  const advice = !picked && problems.length ? (item.matched === false && missingSentence(item.evidence, domain)) || checkSentence(problems[0], words) : "";
+  const found = noRecord ? foundLabel(item.evidence) : ""; // 기록이 없으면 비서가 무엇을 찾아 왔는지 보여 준다
+  const source = noRecord && !example ? item.evidence?.source_url : "";
+  const advice = !picked && problems.length ? (noRecord && missingSentence(item.evidence, domain)) || checkSentence(problems[0], words) : "";
 
   return el(
     "li",
@@ -62,7 +79,8 @@ function candidate(item, { checks, ctx, rank = 0, picked = true }) {
         "ul",
         { class: "checks" },
         known.map((c) => checkItem(c, [AXIS[c.axis] && el("span", { class: "axis" }, AXIS[c.axis]), checkLabel(c, ctx)])),
-        unknown.length > 0 && checkItem(unknown[0], item.matched === false ? "추천 기록 없음" : unknownLabel(unknown)),
+        // 기록이 없는 후보는 확인 항목이 비어 있어도 까닭을 빠뜨리지 않는다.
+        noRecord ? checkItem(unknown[0] ?? { status: "UNVERIFIED" }, NO_RECORD) : unknown.length > 0 && checkItem(unknown[0], unknownLabel(unknown)),
         found && el("li", { class: "unv" }, icon("check", "mark"), el("span", {}, found))
       ),
       source && sourceLine(source),
@@ -74,19 +92,13 @@ function candidate(item, { checks, ctx, rank = 0, picked = true }) {
         el(
           "details",
           { class: "fold", "data-fold": `c-${item.key}` },
-          el("summary", { "data-focus": `c-${item.key}` }, "이유와 지도 보기"),
+          el("summary", { "data-focus": `c-${item.key}` }, example ? "이유 보기" : "이유와 지도 보기"),
           el(
             "div",
             { class: "stack-sm" },
             el("ul", { class: "reasons" }, mine.map((c) => checkItem(c, checkSentence(c, words)))),
             meta?.agent_report && el("div", {}, el("p", { class: "small muted" }, "비서가 확인한 내용"), el("p", { class: "pre" }, meta.agent_report)),
-            el(
-              "p",
-              { class: "links" },
-              mapLinks(item.name, { region: ctx.region, domain }).map((m) => outLink(m.href, m.label)),
-              item.genrank_link && outLink(item.genrank_link, "GenRank"),
-              meta?.proof_url && outLink(meta.proof_url, "비서가 남긴 출처")
-            )
+            outLinks(item, { ctx, domain, example })
           )
         ),
         copyButton(picked ? "최신 정보 묻기" : "비서에게 다시 묻기", {
@@ -115,12 +127,39 @@ function group(title, items, options, tag = "ul") {
   return el("section", { class: "group" }, el("h2", {}, title), el(tag, { class: "cands" }, items.map((it) => candidate(it, options))));
 }
 
+/** 한 번에 확인하는 수를 넘어 이번에 맞춰 보지 않은 후보. 말없이 빼지 않고 이름과 까닭을 남기며, 실제 후보면 지도에서 바로 찾아볼 수 있게 한다. */
+function skippedGroup(skipped, { decision, ctx, example }) {
+  if (!skipped.length) return null;
+  const unit = decision.unit || "곳";
+  const domain = decision.domain === "product" ? "product" : "place";
+  return el(
+    "section",
+    { class: "group" },
+    el("h2", {}, `이번에 확인하지 않은 ${unit === "개" ? "것" : "곳"}`),
+    el("p", { class: "muted" }, `한 번에 ${koCount(MAX_CANDIDATES, unit)}까지 확인해요. 아래는 추천 기록과 맞춰 보지 않았으니 직접 확인해 주세요. 확인하려면 따로 요청해 주세요.`),
+    el(
+      "ul",
+      { class: "why skipped" },
+      skipped.map((name) =>
+        el(
+          "li",
+          {},
+          el("strong", {}, name),
+          el("span", { class: "muted" }, "확인 안 함 · 직접 확인 필요"),
+          !example && el("span", { class: "links" }, mapLinks(name, { region: ctx.region, domain }).map((m) => outLink(m.href, m.label)))
+        )
+      )
+    )
+  );
+}
+
 /**
  * @param result 확인 결과(checks·input·skipped)
  * @param decision 서버가 나눈 후보 묶음
+ * @param options.example 지어낸 가게로 만든 예시면 참. 지도·GenRank 같은 바깥 링크를 그리지 않는다.
  * @returns 화면에 넣을 노드 목록
  */
-export function renderResult(result, decision) {
+export function renderResult(result, decision, { example = false } = {}) {
   const checks = result?.checks ?? [];
   const ctx = { purpose: result?.input?.purpose ?? "", region: result?.input?.region ?? "" };
   const top = decision?.top_picks ?? [];
@@ -147,14 +186,9 @@ export function renderResult(result, decision) {
       el("p", { class: "muted" }, findingNote(result, decision)),
       axesNote()
     ),
-    top.length > 0 && el("ol", { class: "cands" }, top.map((it, i) => candidate(it, { checks, ctx, rank: i + 1 }))),
-    group(`그 밖에 고른 ${decision.unit === "개" ? "것" : "곳"}`, extra, { checks, ctx }),
-    group(`확인이 더 필요한 ${decision.unit === "개" ? "것" : "곳"}`, more, { checks, ctx, picked: false }),
-    skipped.length > 0 &&
-      el(
-        "p",
-        { class: "note" },
-        `한 번에 ${koCount(MAX_CANDIDATES, decision.unit || "곳")}까지 확인해요. ${josa(skipped.join(", "), "은", "는")} 이번 확인에 넣지 않았어요. 확인하려면 따로 요청해 주세요.`
-      ),
+    top.length > 0 && el("ol", { class: "cands" }, top.map((it, i) => candidate(it, { checks, ctx, rank: i + 1, example }))),
+    group(`그 밖에 고른 ${decision.unit === "개" ? "것" : "곳"}`, extra, { checks, ctx, example }),
+    group(`확인이 더 필요한 ${decision.unit === "개" ? "것" : "곳"}`, more, { checks, ctx, picked: false, example }),
+    skippedGroup(skipped, { decision, ctx, example }),
   ].filter(Boolean);
 }

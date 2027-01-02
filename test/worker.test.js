@@ -73,7 +73,7 @@ test("quota guard: per-bucket caps and hard cap → cache_only", () => {
 
 test("pages: home, connect, cases, /lint/:id fallback, __ORIGIN__ replaced, CSP set", async () => {
   for (const [path, needle] of [
-    ["/", "AI 에이전트가 짠 계획"],
+    ["/", "AI한테 받은 추천, 진짜 맞는지 검증해 드릴게요"],
     ["/connect", "JSON-RPC 인스펙터"],
     ["/cases", "패턴 도감"],
     ["/cases/narrow-observation", "소수 AI"],

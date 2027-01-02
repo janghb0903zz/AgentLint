@@ -11,7 +11,8 @@
   };
 
   const saved = read("agentlint:workspace:v2");
-  const linked = saved?.linked ? "yes" : read("agentlint:alone") ? "alone" : "";
+  // 연결 안내는 메뉴의 점과 같은 기준(live: 비서가 지금 스스로 확인하고 있음)으로만 숨긴다. 한 번 들어왔을 뿐(linked)이면 안내를 그대로 둔다.
+  const linked = saved?.live ? "yes" : read("agentlint:alone") ? "alone" : "";
   const app = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 
   // 홈 화면의 아이콘으로 앱을 켰는지. 아이폰의 아이콘은 쓰던 기록의 전용 링크를 연다(install.js의 carryRecord).
@@ -45,7 +46,7 @@
     }
   }
 
-  // 나머지 스크립트를 다 받기 전에 '요청하기'를 누르면, 적은 글을 지키고 준비되는 대로 보낸다(home.js 끝).
+  // 나머지 스크립트를 다 받기 전에 '검수용 질문 만들기'를 누르면, 적은 글을 지키고 준비되는 대로 보낸다(home.js 끝).
   addEventListener("submit", (e) => {
     if (e.defaultPrevented || e.target.method === "dialog") return; // 확인 창은 브라우저가 닫게 둔다
     e.preventDefault();

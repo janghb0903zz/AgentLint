@@ -490,6 +490,24 @@ body.bare main {
 .foot .links {
   justify-content: center;
 }
+/* 꼬리말의 출처는 알약이 아니라 글자 그대로 두고 밑줄만 그어 GenRank로 가는 링크임을 보인다. */
+.foot strong .link {
+  display: inline;
+  position: static;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.foot strong .link::before,
+.foot strong .link::after {
+  content: none;
+}
 /* 눌러서 다른 곳으로 가는 글자 링크. 고르는 칸(.choice)과 같은 둥근 알약에 화살표를 붙여 누를 곳임을 보인다. */
 .link {
   display: inline-flex;
@@ -1608,6 +1626,15 @@ legend {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  color: var(--muted);
+}
+/* 지금 할 단계만 강조한다. 요청 화면에서는 늘 첫 단계 '조건 적기'다(index.html의 aria-current="step"). */
+.flow [aria-current="step"] {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
 }
 .flow li + li::before {
   content: "";
@@ -1680,7 +1707,8 @@ legend {
 #mine-list {
   margin-top: 10px;
 }
-/* 비서 연결 안내: 연결했거나(yes) 연결 없이 쓰기로 했으면(alone) 보이지 않는다. 첫 그림 전에 boot.js가 정한다. */
+/* 비서 연결 안내: 비서가 지금 스스로 확인하고 있거나(yes, 메뉴의 점이 켜진 것과 같은 기준) 연결 없이 쓰기로 했으면(alone) 보이지 않는다.
+   첫 그림 전에 boot.js가, 그다음에는 home.js의 update()가 정한다. '연결됐어요'(.tip-done)는 #ask-link.done일 때만 보인다. */
 :root:is([data-linked], [data-only]) #ask-link,
 :root[data-linked] #alone,
 :root[data-linked="yes"] #carry,
@@ -1721,6 +1749,50 @@ legend {
 .tip-ways strong {
   margin-right: 6px;
   font-weight: 700;
+}
+/* 앱 이름 옆 작은 로고. 이름을 글로 함께 적으므로 그림은 꾸밈(alt="")이다. */
+.app {
+  white-space: nowrap;
+}
+.app-logo {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  border-radius: 4px;
+  object-fit: contain;
+  vertical-align: -4px;
+}
+.choice .app-logo {
+  margin-right: 6px;
+}
+/* 지어낸 가게로 만든 예시임을 먼저 알린다. 판정 색(통과·확인 필요·기록 없음)과 헷갈리지 않게 먹색을 쓴다. */
+.sample-badge {
+  display: block;
+  width: fit-content;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  line-height: 1.6;
+}
+.example > .sample-badge {
+  margin: 0 auto 10px;
+}
+.sample-note .sample-badge {
+  margin-bottom: 6px;
+}
+/* 한 번에 확인하는 수를 넘어 맞춰 보지 않은 후보 */
+.why.skipped li {
+  align-items: center;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.why.skipped .links {
+  flex-basis: 100%;
 }
 .link-tip:not(.done) .tip-done,
 .link-tip.done .tip-todo {

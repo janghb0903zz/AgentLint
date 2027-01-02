@@ -96,12 +96,16 @@ test("before the first paint: the right view, room for the list, and no form on 
 
   // 홈 화면에 추가한 앱: 연결하기 전이면 연결부터. 연결했거나, 연결 없이 쓰기로 했거나, 다른 주소로 열었으면 그대로 둔다.
   const app = { app: true };
-  const linked = { "agentlint:workspace:v2": { code: "abcdefghij", key: "k", rows: 0, linked: true } };
+  const linked = { "agentlint:workspace:v2": { code: "abcdefghij", key: "k", rows: 0, linked: true, live: true } };
+  const visited = { "agentlint:workspace:v2": { code: "abcdefghij", key: "k", rows: 0, linked: true, live: false } };
   const notYet = { "agentlint:workspace:v2": { code: "abcdefghij", key: "k", rows: 9, linked: false } };
   assert.deepEqual(boot("/", {}, app), { launch: "", view: "connect", app: "" });
   assert.deepEqual(boot("/", notYet, app), { launch: "", view: "connect", app: "", rows: 6 }, "요청한 적이 있어도 연결 전이면 연결부터 보인다");
   assert.deepEqual(boot("/", mine, app), { launch: "", view: "ask", app: "", rows: 6 }, "연결했는지 모르면 다시 연결하라고 하지 않는다");
   assert.deepEqual(boot("/", linked, app), { launch: "", view: "ask", app: "", linked: "yes" });
+  // 비서가 한 번 들어왔을 뿐 지금 확인하지 않으면(메뉴의 점이 꺼짐) 연결 안내를 숨기지 않는다. 연결 화면으로 되돌리지도 않는다.
+  assert.deepEqual(boot("/", visited, app), { launch: "", view: "ask", app: "" });
+  assert.deepEqual(boot("/", { ...visited, "agentlint:alone": 1 }, app), { launch: "", view: "ask", app: "", linked: "alone" });
   assert.deepEqual(boot("/", { "agentlint:alone": 1 }, app), { launch: "", view: "ask", app: "", linked: "alone" });
   // 아이폰의 아이콘은 쓰던 기록의 전용 링크를 연다. 저장 공간이 비어 있어도 연결 화면으로 보내지 않는다.
   assert.deepEqual(boot("/w/abcdefghij#k=secret", {}, app), { launch: "", view: "ask", app: "", rows: 3 });
@@ -202,9 +206,49 @@ test("the first screen names the four checks, and sample chips open an example t
   }
 
   // 세 단계 요약과, 연결 안내의 두 갈래(비서 연결 / 연결 없이 붙여 넣기)
-  assert.deepEqual([...home.match(/<ol class="flow"[^>]*>([\s\S]*?)<\/ol>/)[1].matchAll(/<li>([^<]+)<\/li>/g)].map((m) => m[1]), ["조건 적기", "AI 답 받기", "실행 전 검수"]);
+  const flow = [...home.match(/<ol class="flow"[^>]*>([\s\S]*?)<\/ol>/)[1].matchAll(/<li([^>]*)>([^<]+)<\/li>/g)];
+  assert.deepEqual(flow.map((m) => m[2]), ["조건 적기", "AI 답 받기", "실행 전 검수"]);
+  assert.deepEqual(flow.map((m) => m[1].includes('aria-current="step"')), [true, false, false], "처음에는 첫 단계 '조건 적기'만 지금 할 단계로 보인다");
+  const css = await read("style.css");
+  assert.match(css, /\.flow \[aria-current="step"\] \{/, "지금 할 단계의 강조는 순서(nth-child)가 아니라 aria-current로 정한다");
+  assert.ok(!/\.flow[^{]*:nth-(?:child|of-type)/.test(css), "단계 강조를 순서로 정하면 가운데 단계가 먼저인 것처럼 보일 수 있다");
   const tip = home.match(/<ul class="tip-ways"[\s\S]*?<\/ul>/)[0];
   assert.ok(tip.includes("비서 연결") && tip.includes("연결 없이") && tip.includes("붙여 넣"));
+});
+
+test("the first screen says it checks AI answers, names the button by what it does, and keeps private words folded", async () => {
+  const home = await read("index.html");
+  const ask = home.match(/<section class="view" id="view-ask"[\s\S]*?<\/section>\n/)[0];
+  assert.match(ask, /<h1 id="ask-title">[^<]*검증[^<]*<\/h1>/, "첫 제목에서 검수 서비스임이 드러난다");
+  assert.match(ask, /<button class="btn primary" id="ask-submit" type="submit">검수용 질문 만들기<\/button>/);
+  assert.match(home.match(/<title>([^<]+)<\/title>/)[1], /검증|검수/);
+  assert.match(home.match(/<meta property="og:title" content="([^"]+)"/)[1], /검증|검수/);
+  // 화면에 보이는 글에는 '비공개 주소'나 agent= 같은 주소 조각이 없다. 주소는 접힌 요청문(pre) 안에만 있다.
+  const visible = home.replace(/<pre[\s\S]*?<\/pre>/g, "").replace(/<[^>]+>/g, " ");
+  assert.ok(!visible.includes("비공개 주소"), "비공개 주소");
+  assert.ok(!/agent=/.test(visible), "agent=");
+  // 앱 이름 옆 로고: 있는 파일이고, 이름을 글로 함께 적으니 그림은 꾸밈(alt="")이다
+  const logos = [...home.matchAll(/<img class="app-logo" src="\/logos\/([\w.-]+)" alt="" width="18" height="18">([^<]+)/g)].map((m) => [m[1], m[2].trim()]);
+  for (const [file, name] of [["pickle.png", "피클"], ["muse.svg", "뮤즈"], ["chatgpt.svg", "챗GPT"], ["gemini.svg", "제미나이"]]) {
+    assert.ok(logos.some(([f, n]) => f === file && n.startsWith(name)), `${name} 옆에 ${file}`);
+    assert.ok(existsSync(new URL(`logos/${file}`, root)), file);
+  }
+  // 예시는 예시라고 눈에 띄게 적는다
+  assert.ok(home.match(/<section class="example[\s\S]*?<\/section>/)[0].includes('<p class="sample-badge">예시 데이터</p>'));
+  for (const f of ["home.js", "lint.js"]) assert.ok((await read(f)).includes('"예시 데이터"'), `${f}의 예시 결과에도 배지가 있다`);
+});
+
+test("fictional example shops get no map or GenRank links, and every page links the source", async () => {
+  const result = await read("result.js");
+  assert.match(result, /export function renderResult\(result, decision, \{ example = false \} = \{\}\)/);
+  assert.match(result, /function outLinks\(item, \{ ctx, domain, example \}\) \{\n\s+if \(example\) return null;/, "예시면 지도·GenRank·출처 링크를 그리지 않는다");
+  assert.ok(!/mapLinks\(item\.name/.test(result.replace(/function outLinks[\s\S]*?\n}\n/, "")), "후보의 지도 링크는 outLinks 한 곳에서만 만든다");
+  assert.ok((await read("home.js")).includes("renderResult(data, data.decision, { example: true })"), "홈의 예시 결과");
+  assert.ok((await read("lint.js")).includes("renderResult(data, decision, { example })"), "공유 화면의 샘플 결과");
+  for (const p of PAGES) {
+    const foot = (await read(p)).match(/<footer class="foot">[\s\S]*?<\/footer>/)[0];
+    assert.ok(foot.includes('<a class="link" href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a>'), `${p}: 꼬리말의 출처가 GenRank로 이어진다`);
+  }
 });
 
 test("case pages are built from the current text and quote labels the result screen really shows", async () => {

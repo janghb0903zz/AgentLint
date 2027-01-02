@@ -147,6 +147,29 @@ test("pasting an answer by hand closes the request, keeps its title and does not
   assert.equal(snap.workspace.monitoring_active, false);
 });
 
+test("every candidate in a pasted answer stays on the result with a reason, including names with no record", async () => {
+  const w = await newRecord();
+  const { data } = await w.ask("강남역 근처 조용한 카페 골라 줘");
+  const text = "1. 스타벅스 강남점\n2. 메가커피 강남역점\n3. **가나다라동네카페**\n4. **차카타파동네카페**";
+  assert.equal((await call(`/api/w/${w.code}/plans`, { method: "POST", key: w.key, body: { id: data.plan.id, text, manual: true } })).status, 201);
+  const plan = (await w.snapshot()).plans[0];
+  const d = plan.decision;
+  const shown = [...d.top_picks, ...d.extra_passed, ...d.excluded]; // 결과 화면(result.js)은 이 세 묶음만 그린다
+  const names = (list) => list.map((b) => b.name).sort();
+  assert.equal(d.total_candidates, plan.result.brands.length);
+  assert.deepEqual(names(shown), names(plan.result.brands), "답에서 읽은 후보가 decision에서 빠지면 화면에서 말없이 사라진다");
+  const unlisted = shown.filter((b) => !b.matched);
+  for (const name of ["가나다라동네카페", "차카타파동네카페"]) assert.ok(unlisted.some((b) => b.name === name), `기록이 없는 ${name}도 결과에 남는다`);
+  for (const b of unlisted) {
+    assert.ok(b.short_reason, `${b.name}: 까닭이 비어 있다`);
+    assert.ok(b.excluded ? b.exclude_reason.includes("추천 기록 없음") : b.basis === "answer", `${b.name}: ${b.short_reason}`);
+  }
+  for (const b of d.excluded) assert.ok(b.exclude_reason && b.exclude_hint, `${b.name}: 확인이 더 필요한 까닭과 다시 물어볼 말이 함께 있어야 한다`);
+  // 공유 화면도 같은 후보를 모두 보여 준다
+  const shared = (await call(`/api/lint/${plan.id}`)).data.decision;
+  assert.deepEqual(names([...shared.top_picks, ...shared.extra_passed, ...shared.excluded]), names(shown));
+});
+
 // 시드 자료에는 동네 매장 항목이 비어 있어 운영에서만 나타나는 판정이다. GenRank 응답을 흉내 내어 확인한다.
 test("a missing neighbourhood-store record is shown but never drops a candidate by itself", async () => {
   const idOf = (name) => curatedSeedBrands().find((b) => b.name === name).id;

@@ -93,7 +93,9 @@ export function createSession({ api, storage, now = () => Date.now(), onChange =
     }
     const rows = (s.snapshot?.plans ?? []).filter(isRequest).length;
     // linked: 비서가 이 기록에 들어온 적이 있는지. 다음에 앱을 켤 때 연결 화면부터 열지 정한다(boot.js).
-    return write(WS_KEY, { code: s.code, key: s.key, rows, linked: Boolean(s.snapshot?.workspace?.agent_verified) });
+    // live: 비서가 지금 새 요청을 스스로 확인하고 있는지. 메뉴의 점과 같은 기준이고, 첫 그림 전에 연결 안내를 숨길지 정한다(boot.js).
+    const ws = s.snapshot?.workspace;
+    return write(WS_KEY, { code: s.code, key: s.key, rows, linked: Boolean(ws?.agent_verified), live: Boolean(ws?.monitoring_active) });
   }
 
   /** 주소에 적힌 기록이 먼저, 없으면 저장해 둔 기록 */

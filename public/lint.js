@@ -10,8 +10,13 @@ const id = location.pathname.split("/").filter(Boolean)[1] ?? "";
 function showResult(data) {
   const { input = {}, decision } = data;
   document.title = `${findingText(decision)} · 핀셋`;
+  // 샘플 스냅샷(data_mode=sample)은 지어낸 가게다. 눈에 띄게 알리고 지도·GenRank 링크를 달지 않는다.
+  const example = data.data_mode === "sample";
   box.replaceChildren(
-    ...[data.data_mode === "sample" && el("p", { class: "note" }, "예시예요. 가게와 제품 이름은 지어낸 것이라 실제로는 없어요."), ...renderResult(data, decision)].filter(Boolean)
+    ...[
+      example && el("div", { class: "note sample-note" }, el("p", { class: "sample-badge" }, "예시 데이터"), el("p", {}, "가게와 제품 이름은 지어낸 것이라 실제로는 없어요. 그래서 지도나 GenRank 링크도 달지 않았어요.")),
+      ...renderResult(data, decision, { example }),
+    ].filter(Boolean)
   );
   const facts = [
     ["목적", PURPOSES[input.purpose]],
@@ -21,7 +26,7 @@ function showResult(data) {
   side.replaceChildren(
     el("h2", { class: "sr-only" }, "요청 정보"),
     el("dl", { class: "facts-list" }, facts.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v)))),
-    el("div", { class: "actions" }, el("a", { class: "btn primary", href: "/#/ask" }, "나도 요청하기"))
+    el("div", { class: "actions" }, el("a", { class: "btn primary", href: "/#/ask" }, "나도 검수받기"))
   );
 }
 

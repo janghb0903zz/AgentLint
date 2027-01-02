@@ -78,10 +78,11 @@ function pickList(lines) {
   const rank = ([l]) => (ORDER.indexOf(l.kind) + 1) * 100 + Math.min(l.indent, 99); // 번호 목록은 ORDER에 없어 0
   const usable = [...lists.values()]
     .sort((a, b) => rank(a) - rank(b))
-    .map((list) => (list.some((l) => !l.aside && l.name) ? list.filter((l) => !l.aside) : list))
-    .filter((list) => list.some((l) => l.name));
+    .map((list) => (list.some((l) => !l.aside && (l.name || l.long)) ? list.filter((l) => !l.aside) : list))
+    .filter((list) => list.some((l) => l.name || l.long));
   // 이름이 절반 넘게 든 목록을 먼저 본다. "1. 가격 2. 위치"처럼 설명을 번호로 적은 답도 있다.
-  return usable.find((list) => list.filter((l) => l.name).length * 2 >= list.length) ?? usable[0] ?? [];
+  // 긴 이름만 든 목록도 버리지 않는다. 근거가 없으면 후보가 아니라 '읽지 못한 줄'로 알려야 하기 때문이다.
+  return usable.find((list) => list.filter((l) => l.name || l.long).length * 2 >= list.length) ?? usable[0] ?? [];
 }
 
 // ---- 비서가 함께 적은 근거 ----------------------------------------------------

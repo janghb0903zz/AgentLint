@@ -103,7 +103,7 @@ function casePage(c) {
   <p><button class="btn swap" type="button" data-copy-target="reask" data-copy-message="문장을 복사했어요. 이름을 바꿔 비서에게 보내 주세요." data-done="복사했어요"><span>문장 복사</span></button></p>
   <h2>알아 두세요</h2>
   <p>${esc(c.limit)}</p>
-  <p class="next"><a class="btn primary" href="/#/ask">내 조건으로 요청하기</a></p>`;
+  <p class="next"><a class="btn primary" href="/#/ask">내 조건으로 검수받기</a></p>`;
   return layout({ title: c.title, description: `${c.summary} 출처: GenRank.com`, path, jsonld, body });
 }
 

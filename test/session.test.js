@@ -175,4 +175,8 @@ test("session: remembers that an assistant has already come in, so the app does 
   ctl.workspace = { agent_verified: true, last_poll_at: null }; // 요청함을 스스로 확인하지는 않지만 결과를 올린 적이 있는 비서
   await session.load();
   assert.equal(savedNow().linked, true);
+  assert.equal(savedNow().live, false, "한 번 들어왔을 뿐이면 메뉴의 점처럼 '연결 안 됨'이다. 첫 그림에서 '연결됐어요'를 보이면 안 된다");
+  ctl.workspace = { agent_verified: true, monitoring_active: true, last_poll_at: "2027-01-02T00:00:00.000Z" };
+  await session.load();
+  assert.equal(savedNow().live, true);
 });

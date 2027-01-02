@@ -126,7 +126,8 @@ function fromList(text, dictionary, request) {
   const unread = [];
   for (const item of readItems(text)) {
     const brand = item.name ? lookup.byName(item.name) : lookup.inLine(item.line);
-    if (!brand && item.unread) unread.push(item.unread);
+    // 줄에서 다른 이름(예약 서비스 등)만 찾았어도, 읽지 못한 후보 줄은 말없이 버리지 않는다.
+    if (item.unread && !(brand && item.unread.toLowerCase().includes(brand.name.toLowerCase()))) unread.push(item.unread);
     if (!brand || (isServiceName(brand.name) && !asksForService(request))) continue;
     const key = brand.id ?? brand.name.toLowerCase();
     if (!found.has(key)) found.set(key, { ...brand, first: item.start, evidence: item.evidence });
@@ -193,7 +194,11 @@ export function extractBrands(text, dictionary, { max = LIMITS.MAX_CANDIDATES, r
     }
   }
   spans.sort((a, b) => a.start - b.start);
-  return { brands, spans, truncated, skipped: all.slice(max).map((b) => b.name), unread: listed.length ? unread.slice(0, max) : [] };
+  // 목록에서 가게 이름을 하나도 읽지 못해 문장으로 다시 찾았더라도, 찾은 이름이 들어 있지 않은 줄은 말없이 버리지 않는다.
+  // 예전에는 이때 읽지 못한 줄을 모두 버려서, 결과가 비어도 사용자는 무엇이 빠졌는지 알 수 없었다.
+  const caught = (line) => all.some((b) => [b.surface, b.name].some((n) => n && line.toLowerCase().includes(n.toLowerCase())));
+  const missed = listed.length ? unread : unread.filter((line) => !caught(line));
+  return { brands, spans, truncated, skipped: all.slice(max).map((b) => b.name), unread: missed.slice(0, max) };
 }
 
 /** MCP items[] 입력(브랜드 이름 목록) 해석. */

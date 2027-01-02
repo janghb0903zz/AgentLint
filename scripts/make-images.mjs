@@ -35,7 +35,7 @@ const icon = page(favicon.replace(/ rx="[^"]*"/, "").replace("<svg ", '<svg id="
 const pick = (name, passed, text) => `<li class="cand"><span class="rank"></span><div class="cand-body"><h3>${name}</h3><p class="meter"><span class="meter-bar">${[0, 1, 2, 3].map((i) => `<i class="${i < passed ? "pass" : ""}"></i>`).join("")}</span>${text}</p></div></li>`;
 const og = page(
   `<div class="og">
-  <div class="say"><p class="logo">${favicon}핀셋</p><h1>AI가 추천한 곳,<br>골라 드려요</h1><p class="sub">추천 기록과 하나씩 맞춰 보고<br>고를 만한 곳만 집어 드려요.</p><p class="src">출처: GenRank.com</p></div>
+  <div class="say"><p class="logo">${favicon}핀셋</p><h1>AI가 고른 곳,<br>검수해 드려요</h1><p class="sub">실행 전에 추천 기록과<br>하나씩 맞춰 봐요.</p><p class="src">출처: GenRank.com</p></div>
   <div class="example"><p class="ask">강남에서 팀 회식하기 좋은 곳 찾아 줘</p><p class="result">후보 네 곳 중 두 곳을 골랐어요</p><ol class="cands">${pick("한우명가 소담", 4, "네 가지 모두 확인")}${pick("포차 빌리지", 2, "네 가지 중 두 가지 확인")}</ol></div>
 </div>`,
   `.og { display: grid; grid-template-columns: 1fr 500px; align-items: center; gap: 48px; height: 630px; padding: 0 60px 0 72px; }
