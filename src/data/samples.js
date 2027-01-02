@@ -15,7 +15,7 @@ export const SAMPLES = {
 예약은 미리 해 두는 걸 추천해요!`,
   },
   "sample-parents-supplement": {
-    title: "부모님 영양제",
+    title: "부모님 선물 영양제",
     author_ai: "naver",
     purpose: "gift",
     region: "",

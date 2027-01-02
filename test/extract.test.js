@@ -54,7 +54,7 @@ test("candidates are capped at five and flagged as truncated", () => {
   const { brands, truncated } = extractBrands(text, dict);
   assert.equal(brands.length, 5);
   assert.equal(truncated, true);
-  assert.ok(brands.some((b) => b.id === "orbit-cafe"), "dictionary matches are prioritised within the cap");
+  assert.deepEqual(brands.map((b) => b.name), ["가나 상점", "다라 상점", "마바 상점", "사아 상점", "자차 상점"], "비서가 적은 순서를 지킨다. 사전에 있는 이름이 뒤에서 끼어들면 비서가 권한 곳이 밀려난다");
   assert.deepEqual(brands.map((b) => b.key), ["brand-a", "brand-b", "brand-c", "brand-d", "brand-e"]);
 });
 
@@ -76,7 +76,8 @@ test("resolveItems maps MCP items to dictionary entries or unverified names", ()
 test("dictionary aliases never ship to the client (public/ contains none)", async () => {
   const { readdir, readFile } = await import("node:fs/promises");
   const { join } = await import("node:path");
-  const root = new URL("../public/", import.meta.url).pathname;
+  const { fileURLToPath } = await import("node:url");
+  const root = fileURLToPath(new URL("../public/", import.meta.url));
   const files = [];
   const walk = async (d) => {
     for (const e of await readdir(d, { withFileTypes: true })) {

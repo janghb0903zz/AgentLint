@@ -24,9 +24,10 @@ test("initialize negotiates protocol version and advertises tools", async () => 
   assert.equal(unknown.result.protocolVersion, LATEST_PROTOCOL_VERSION);
 });
 
-test("tools/list exposes exactly verify_plan with valid JSON Schemas", async () => {
+test("tools/list exposes verify_plan and bidirectional workspace tools with valid JSON Schemas", async () => {
   const r = await handleRpc({ jsonrpc: "2.0", id: 3, method: "tools/list" });
-  assert.equal(r.result.tools.length, 1);
+  const names = r.result.tools.map((t) => t.name);
+  assert.deepEqual(names, ["verify_plan", "get_workspace", "list_tasks", "claim_next_task", "submit_plan", "complete_task"]);
   const tool = r.result.tools[0];
   assert.equal(tool.name, "verify_plan");
   assert.equal(tool.inputSchema.type, "object");

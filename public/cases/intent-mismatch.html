@@ -2,51 +2,64 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>다른 목적의 근거로 내 목적을 채우는 패턴 · AgentLint 패턴 도감 · 출처: GenRank.com</title>
-<meta name="description" content="가성비 맛집으로 자주 언급되는 곳을 기념일 데이트 코스에 넣는 것처럼, 목적과 다른 맥락의 근거로 추천하는 경우입니다. 출처: GenRank.com">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>다른 용도로 유명한 곳을 내 목적에 끼워 맞춰요 · 핀셋 패턴 도감 · 출처: GenRank.com</title>
+<meta name="description" content="가성비로 유명한 식당을 기념일 데이트 코스에 넣는 것처럼, 목적이 다른 추천을 가져다 쓸 때가 있어요. 출처: GenRank.com">
 <link rel="canonical" href="__ORIGIN__/cases/intent-mismatch">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e3ebfb">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#e3ebfb">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="AgentLint">
-<meta property="og:title" content="다른 목적의 근거로 내 목적을 채우는 패턴 — AgentLint 패턴 도감">
-<meta property="og:description" content="가성비 맛집으로 자주 언급되는 곳을 기념일 데이트 코스에 넣는 것처럼, 목적과 다른 맥락의 근거로 추천하는 경우입니다. 출처: GenRank.com">
+<meta property="og:site_name" content="핀셋">
+<meta property="og:title" content="다른 용도로 유명한 곳을 내 목적에 끼워 맞춰요">
+<meta property="og:description" content="가성비로 유명한 식당을 기념일 데이트 코스에 넣는 것처럼, 목적이 다른 추천을 가져다 쓸 때가 있어요. 출처: GenRank.com">
 <meta property="og:url" content="__ORIGIN__/cases/intent-mismatch">
 <meta property="og:image" content="__ORIGIN__/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jua@5.3.1/400.css">
 <link rel="stylesheet" href="/style.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"다른 목적의 근거로 내 목적을 채우는 패턴","description":"가성비 맛집으로 자주 언급되는 곳을 기념일 데이트 코스에 넣는 것처럼, 목적과 다른 맥락의 근거로 추천하는 경우입니다.","inLanguage":"ko","url":"__ORIGIN__/cases/intent-mismatch","image":"__ORIGIN__/og.png","publisher":{"@type":"Organization","name":"AgentLint"},"isBasedOn":"https://www.genrank.com","about":"목적 근거"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AgentLint","item":"__ORIGIN__/"},{"@type":"ListItem","position":2,"name":"패턴 도감","item":"__ORIGIN__/cases"},{"@type":"ListItem","position":3,"name":"다른 목적의 근거로 내 목적을 채우는 패턴","item":"__ORIGIN__/cases/intent-mismatch"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"다른 용도로 유명한 곳을 내 목적에 끼워 맞춰요","description":"가성비로 유명한 식당을 기념일 데이트 코스에 넣는 것처럼, 목적이 다른 추천을 가져다 쓸 때가 있어요.","inLanguage":"ko","url":"__ORIGIN__/cases/intent-mismatch","image":"__ORIGIN__/og.png","publisher":{"@type":"Organization","name":"핀셋"},"isBasedOn":"https://www.genrank.com","about":"목적"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"핀셋","item":"__ORIGIN__/"},{"@type":"ListItem","position":2,"name":"AI 계획에서 자주 놓치는 것","item":"__ORIGIN__/cases"},{"@type":"ListItem","position":3,"name":"다른 용도로 유명한 곳을 내 목적에 끼워 맞춰요","item":"__ORIGIN__/cases/intent-mismatch"}]}]}</script>
 <script type="module" src="/cases.js"></script>
 </head>
 <body>
-<header class="topbar"><div class="wrap">
-  <a class="brand" href="/">AgentLint</a>
-  <nav class="nav" aria-label="주 메뉴"><a href="/">연동</a><a href="/#try">체험</a><a href="/cases" aria-current="page">패턴 도감</a><a href="/connect">개발자</a></nav>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="top"><div class="shell top-in">
+  <a class="brand" href="/#/ask"><svg width="24" height="24" viewBox="4 5 24 24" fill="currentColor" stroke="currentColor" stroke-width=".6" stroke-linejoin="round" aria-hidden="true"><path d="M6.7 8.3C10.1 11.6 12.2 14.7 12.2 17.2C12.2 18.2 12.5 18.9 12.9 19.5C14.2 18.2 14.7 17 14.7 15.9C14.7 13.8 13.2 11 11.3 8.3Z"/><path d="M25.3 8.3C21.9 11.6 19.8 14.7 19.8 17.2C19.8 18.2 19.5 18.9 19.1 19.5C17.8 18.2 17.3 17 17.3 15.9C17.3 13.8 18.8 11 20.7 8.3Z"/><path d="M16 18.6C16.5 21 17.3 21.8 19.7 22.3C17.3 22.8 16.5 23.6 16 26C15.5 23.6 14.7 22.8 12.3 22.3C14.7 21.8 15.5 21 16 18.6Z"/></svg>핀셋</a>
+  <nav class="nav" aria-label="주 메뉴">
+    <a href="/#/ask" data-nav="ask"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7h12M8 12h12M8 17h7"/><path d="M4 7h.01M4 12h.01M4 17h.01"/></svg>요청·결과</a>
+    <a href="/#/explore" data-nav="explore"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/></svg>브랜드 찾기</a>
+    <a href="/#/connect-agent" data-nav="connect"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7L12 6.3"/><path d="M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1.1-1.1"/></svg>비서 연결<span class="dot" data-dot></span><span class="sr-only" data-dot-text></span></a>
+  </nav>
 </div></header>
-<main><div class="wrap">
-  <p class="crumbs"><a href="/cases">패턴 도감</a> / 목적 근거</p>
-  <p class="eyebrow">INTENT_EVIDENCE</p>
-  <h1>다른 목적의 근거로 내 목적을 채우는 패턴</h1>
-  <p class="lead">가성비 맛집으로 자주 언급되는 곳을 기념일 데이트 코스에 넣는 것처럼, 목적과 다른 맥락의 근거로 추천하는 경우입니다.</p>
-  <h2>에이전트 초안 예시 <span class="tag">익명 예시</span></h2>
-  <blockquote>기념일 저녁은 **식당 B**에서 드세요. 분위기가 좋아서 데이트에 딱이에요.</blockquote>
-  <h2>AgentLint가 보는 신호</h2>
-  <p>식당 B는 데이트 목적 질문군에서는 관측 근거가 확인되지 않고, 다른 목적의 질문에서만 관측됩니다. 목적 근거 축이 확인 필요로 표시됩니다.</p>
-  <h2>왜 문제인가</h2>
-  <p>AI는 유명한 이름을 여러 목적에 재활용하는 경향이 있습니다. 목적별 질문군에서의 관측 여부를 보면 이 재활용을 잡아낼 수 있습니다.</p>
-  <h2>재질문 문구</h2>
-  <blockquote>&quot;식당 B&quot;: 이 추천은 '데이트'가 아닌 다른 목적에서 주로 언급돼. 내 목적에 맞는 이유를 구체적으로 설명하거나, 맞지 않으면 그렇다고 알려 줘.
 
-(AgentLint 검수 · 출처: GenRank.com)</blockquote>
-  <h2>한계</h2>
-  <p class="muted">목적 질문군이 없는 분야는 판정 불가로 남깁니다. 관측되지 않았다고 목적에 맞지 않는다는 뜻은 아닙니다.</p>
-  <hr>
-  <p><a href="/#setup">에이전트가 실행 전에 스스로 검수하게 연결하기 →</a> · <a href="/#try">붙여넣어 검수하기</a></p>
-  <p class="small"><a href="/cases">← 패턴 도감 목록</a></p>
-</div></main>
-<footer class="foot"><div class="wrap">
-  <p><strong>출처: GenRank.com</strong> · 측정 주 <span data-week>확인 중</span></p>
-  <p>패턴 도감은 실제 브랜드를 다루지 않는 익명 예시입니다. AgentLint는 GenRank 원천 순위·점수를 표시하지 않으며 대체 브랜드를 제안하지 않습니다.</p>
+<main id="main" tabindex="-1"><div class="shell narrow"><div class="sheet-card prose">
+  <a class="back" href="/cases">AI 계획에서 자주 놓치는 것</a>
+  <h1>다른 용도로 유명한 곳을 내 목적에 끼워 맞춰요</h1>
+  <p class="lead">가성비로 유명한 식당을 기념일 데이트 코스에 넣는 것처럼, 목적이 다른 추천을 가져다 쓸 때가 있어요.</p>
+  <h2>이런 답에서 보여요</h2>
+  <blockquote>기념일 저녁은 식당 B에서 드세요. 분위기가 좋아서 데이트에 딱이에요.</blockquote>
+  <p class="small muted">지어낸 예시예요.</p>
+  <h2>핀셋은 이렇게 알려 드려요</h2>
+  <p>이런 곳에는 ‘다른 용도로 추천됨’이라고 표시해요. 데이트 장소를 묻는 질문에서는 추천된 기록이 없고 다른 질문에서만 나온 경우예요.</p>
+  <h2>왜 확인해야 하나요</h2>
+  <p>AI는 유명한 이름을 여러 목적에 돌려 쓰곤 해요. 내 목적을 묻는 질문에서도 추천됐는지 보면 가려낼 수 있어요.</p>
+  <h2>비서에게 이렇게 물어보세요</h2>
+  <blockquote id="reask">식당 B가 데이트에 어울리는 이유를 실제 후기에서 찾아 줘. 맞지 않으면 맞지 않는다고 알려 줘.</blockquote>
+  <p><button class="btn swap" type="button" data-copy-target="reask" data-copy-message="문장을 복사했어요. 이름을 바꿔 비서에게 보내 주세요." data-done="복사했어요"><span>문장 복사</span></button></p>
+  <h2>알아 두세요</h2>
+  <p>기록이 없다고 그 목적에 안 맞는 곳이라는 뜻은 아니에요. 목적별 기록이 없는 분야는 ‘확인 못 함’으로 남겨 둬요.</p>
+  <p class="next"><a class="btn primary" href="/#/ask">내 조건으로 요청하기</a></p>
+</div></div></main>
+
+<footer class="foot"><div class="shell">
+  <p><strong>출처: GenRank.com</strong> · 기준 주 <span data-week>확인 중</span></p>
+  <p>핀셋은 GenRank의 순위나 점수를 보여 주지 않고, 후보에 없던 브랜드를 대신 추천하지 않아요.</p>
+  <p class="links"><a class="link" href="/cases">AI 계획에서 자주 놓치는 것</a><a class="link" href="/connect">개발자 안내</a></p>
 </div></footer>
 </body>
 </html>

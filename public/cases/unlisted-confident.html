@@ -2,51 +2,64 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>데이터로 확인되지 않는 이름을 단정적으로 추천하는 패턴 · AgentLint 패턴 도감 · 출처: GenRank.com</title>
-<meta name="description" content="굵게 강조하거나 번호 목록에 넣었지만 GenRank 데이터에서 확인되지 않는 이름입니다. 출처: GenRank.com">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>기록이 없는 곳을 단정하며 권해요 · 핀셋 패턴 도감 · 출처: GenRank.com</title>
+<meta name="description" content="AI가 자신 있게 추천했지만 추천 기록에서는 찾을 수 없는 이름이에요. 출처: GenRank.com">
 <link rel="canonical" href="__ORIGIN__/cases/unlisted-confident">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e3ebfb">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#e3ebfb">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="AgentLint">
-<meta property="og:title" content="데이터로 확인되지 않는 이름을 단정적으로 추천하는 패턴 — AgentLint 패턴 도감">
-<meta property="og:description" content="굵게 강조하거나 번호 목록에 넣었지만 GenRank 데이터에서 확인되지 않는 이름입니다. 출처: GenRank.com">
+<meta property="og:site_name" content="핀셋">
+<meta property="og:title" content="기록이 없는 곳을 단정하며 권해요">
+<meta property="og:description" content="AI가 자신 있게 추천했지만 추천 기록에서는 찾을 수 없는 이름이에요. 출처: GenRank.com">
 <meta property="og:url" content="__ORIGIN__/cases/unlisted-confident">
 <meta property="og:image" content="__ORIGIN__/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jua@5.3.1/400.css">
 <link rel="stylesheet" href="/style.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"데이터로 확인되지 않는 이름을 단정적으로 추천하는 패턴","description":"굵게 강조하거나 번호 목록에 넣었지만 GenRank 데이터에서 확인되지 않는 이름입니다.","inLanguage":"ko","url":"__ORIGIN__/cases/unlisted-confident","image":"__ORIGIN__/og.png","publisher":{"@type":"Organization","name":"AgentLint"},"isBasedOn":"https://www.genrank.com","about":"판정 불가"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AgentLint","item":"__ORIGIN__/"},{"@type":"ListItem","position":2,"name":"패턴 도감","item":"__ORIGIN__/cases"},{"@type":"ListItem","position":3,"name":"데이터로 확인되지 않는 이름을 단정적으로 추천하는 패턴","item":"__ORIGIN__/cases/unlisted-confident"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"기록이 없는 곳을 단정하며 권해요","description":"AI가 자신 있게 추천했지만 추천 기록에서는 찾을 수 없는 이름이에요.","inLanguage":"ko","url":"__ORIGIN__/cases/unlisted-confident","image":"__ORIGIN__/og.png","publisher":{"@type":"Organization","name":"핀셋"},"isBasedOn":"https://www.genrank.com","about":"추천 기록"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"핀셋","item":"__ORIGIN__/"},{"@type":"ListItem","position":2,"name":"AI 계획에서 자주 놓치는 것","item":"__ORIGIN__/cases"},{"@type":"ListItem","position":3,"name":"기록이 없는 곳을 단정하며 권해요","item":"__ORIGIN__/cases/unlisted-confident"}]}]}</script>
 <script type="module" src="/cases.js"></script>
 </head>
 <body>
-<header class="topbar"><div class="wrap">
-  <a class="brand" href="/">AgentLint</a>
-  <nav class="nav" aria-label="주 메뉴"><a href="/">연동</a><a href="/#try">체험</a><a href="/cases" aria-current="page">패턴 도감</a><a href="/connect">개발자</a></nav>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="top"><div class="shell top-in">
+  <a class="brand" href="/#/ask"><svg width="24" height="24" viewBox="4 5 24 24" fill="currentColor" stroke="currentColor" stroke-width=".6" stroke-linejoin="round" aria-hidden="true"><path d="M6.7 8.3C10.1 11.6 12.2 14.7 12.2 17.2C12.2 18.2 12.5 18.9 12.9 19.5C14.2 18.2 14.7 17 14.7 15.9C14.7 13.8 13.2 11 11.3 8.3Z"/><path d="M25.3 8.3C21.9 11.6 19.8 14.7 19.8 17.2C19.8 18.2 19.5 18.9 19.1 19.5C17.8 18.2 17.3 17 17.3 15.9C17.3 13.8 18.8 11 20.7 8.3Z"/><path d="M16 18.6C16.5 21 17.3 21.8 19.7 22.3C17.3 22.8 16.5 23.6 16 26C15.5 23.6 14.7 22.8 12.3 22.3C14.7 21.8 15.5 21 16 18.6Z"/></svg>핀셋</a>
+  <nav class="nav" aria-label="주 메뉴">
+    <a href="/#/ask" data-nav="ask"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7h12M8 12h12M8 17h7"/><path d="M4 7h.01M4 12h.01M4 17h.01"/></svg>요청·결과</a>
+    <a href="/#/explore" data-nav="explore"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/></svg>브랜드 찾기</a>
+    <a href="/#/connect-agent" data-nav="connect"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7L12 6.3"/><path d="M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1.1-1.1"/></svg>비서 연결<span class="dot" data-dot></span><span class="sr-only" data-dot-text></span></a>
+  </nav>
 </div></header>
-<main><div class="wrap">
-  <p class="crumbs"><a href="/cases">패턴 도감</a> / 판정 불가</p>
-  <p class="eyebrow">UNVERIFIED</p>
-  <h1>데이터로 확인되지 않는 이름을 단정적으로 추천하는 패턴</h1>
-  <p class="lead">굵게 강조하거나 번호 목록에 넣었지만 GenRank 데이터에서 확인되지 않는 이름입니다.</p>
-  <h2>에이전트 초안 예시 <span class="tag">익명 예시</span></h2>
-  <blockquote>마지막은 **바 E**로 가세요. 분위기 최고예요!</blockquote>
-  <h2>AgentLint가 보는 신호</h2>
-  <p>바 E는 구조상 브랜드 후보로 인식되지만 데이터에서 확인되지 않아 모든 축이 판정 불가로 표시됩니다.</p>
-  <h2>왜 문제인가</h2>
-  <p>판정 불가는 '문제없음'이 아닙니다. 근거가 없는 이름일수록 에이전트에게 근거와 출처를 요구해야 합니다.</p>
-  <h2>재질문 문구</h2>
-  <blockquote>&quot;바 E&quot;: 데이터로 확인되지 않은 항목이 있어. 근거를 명시하고, 확인할 수 없는 내용은 '확인 불가'라고 표시해 줘.
 
-(AgentLint 검수 · 출처: GenRank.com)</blockquote>
-  <h2>한계</h2>
-  <p class="muted">GenRank가 측정하지 않는 분야나 신규 매장일 수 있습니다. 판정 불가는 평가가 아니라 확인 요청입니다.</p>
-  <hr>
-  <p><a href="/#setup">에이전트가 실행 전에 스스로 검수하게 연결하기 →</a> · <a href="/#try">붙여넣어 검수하기</a></p>
-  <p class="small"><a href="/cases">← 패턴 도감 목록</a></p>
-</div></main>
-<footer class="foot"><div class="wrap">
-  <p><strong>출처: GenRank.com</strong> · 측정 주 <span data-week>확인 중</span></p>
-  <p>패턴 도감은 실제 브랜드를 다루지 않는 익명 예시입니다. AgentLint는 GenRank 원천 순위·점수를 표시하지 않으며 대체 브랜드를 제안하지 않습니다.</p>
+<main id="main" tabindex="-1"><div class="shell narrow"><div class="sheet-card prose">
+  <a class="back" href="/cases">AI 계획에서 자주 놓치는 것</a>
+  <h1>기록이 없는 곳을 단정하며 권해요</h1>
+  <p class="lead">AI가 자신 있게 추천했지만 추천 기록에서는 찾을 수 없는 이름이에요.</p>
+  <h2>이런 답에서 보여요</h2>
+  <blockquote>마지막은 바 E로 가세요. 분위기 최고예요!</blockquote>
+  <p class="small muted">지어낸 예시예요.</p>
+  <h2>핀셋은 이렇게 알려 드려요</h2>
+  <p>이런 곳에는 ‘추천 기록 없음’이라고 표시해요. 비서의 답에 주소와 출처가 함께 없으면 ‘확인이 더 필요한 곳’으로 나눠 드려요.</p>
+  <h2>왜 확인해야 하나요</h2>
+  <p>기록이 없다는 것은 문제가 없다는 뜻이 아니라 아직 모른다는 뜻이에요. 근거가 없는 이름일수록 출처를 물어봐야 해요.</p>
+  <h2>비서에게 이렇게 물어보세요</h2>
+  <blockquote id="reask">바 E가 실제로 있는 곳인지 확인하고 주소와 출처 링크를 적어 줘. 확인할 수 없으면 '확인 불가'라고 적어 줘.</blockquote>
+  <p><button class="btn swap" type="button" data-copy-target="reask" data-copy-message="문장을 복사했어요. 이름을 바꿔 비서에게 보내 주세요." data-done="복사했어요"><span>문장 복사</span></button></p>
+  <h2>알아 두세요</h2>
+  <p>새로 문을 연 곳이거나 GenRank가 아직 다루지 않는 분야일 수 있어요. 기록이 없다고 나쁜 곳은 아니에요.</p>
+  <p class="next"><a class="btn primary" href="/#/ask">내 조건으로 요청하기</a></p>
+</div></div></main>
+
+<footer class="foot"><div class="shell">
+  <p><strong>출처: GenRank.com</strong> · 기준 주 <span data-week>확인 중</span></p>
+  <p>핀셋은 GenRank의 순위나 점수를 보여 주지 않고, 후보에 없던 브랜드를 대신 추천하지 않아요.</p>
+  <p class="links"><a class="link" href="/cases">AI 계획에서 자주 놓치는 것</a><a class="link" href="/connect">개발자 안내</a></p>
 </div></footer>
 </body>
 </html>

@@ -52,6 +52,25 @@
     root.dataset.early = e.target.id;
   });
 
+  // 휴대폰 키보드가 올라와 있는지 html의 kb-open으로 알린다. style.css가 그동안 아래에 떠 있는 메뉴를 숨긴다.
+  // 글을 적는 칸에 초점이 있고, 보이는 화면 높이가 평소보다 크게 줄었을 때만 키보드로 본다(주소창이 접히는 정도는 무시).
+  // 안드로이드는 viewport 메타의 interactive-widget=resizes-content로 창 높이까지 줄어드니, 창 높이가 아니라 평소 높이와 견준다.
+  const vv = globalThis.visualViewport;
+  if (vv && root.classList) {
+    let width = vv.width;
+    let full = vv.height * vv.scale;
+    const keyboard = () => {
+      const seen = vv.height * vv.scale; // 확대해도 키보드로 착각하지 않게 배율을 되돌린다
+      if (vv.width !== width) [width, full] = [vv.width, seen]; // 화면을 돌리면 평소 높이를 새로 잰다
+      const typing = document.activeElement?.matches?.("textarea, select, [contenteditable], input:not([type=checkbox], [type=radio], [type=button], [type=submit])");
+      if (!typing) full = Math.max(full, seen);
+      root.classList.toggle("kb-open", Boolean(typing) && full - seen > 150);
+    };
+    vv.addEventListener("resize", keyboard);
+    addEventListener("focusin", keyboard);
+    addEventListener("focusout", () => setTimeout(keyboard)); // 초점이 다른 칸으로 옮겨 가는 중이면 그 칸을 보고 정한다
+  }
+
   // 스크립트를 받지 못하면 화면이 '불러오는 중'에 멈춘다. 까닭과 할 일을 알린다.
   const broken = () => {
     const bar = document.createElement("p");

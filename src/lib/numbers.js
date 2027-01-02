@@ -16,6 +16,7 @@ const SKIP_KEYS = new Set([
   "report_url",
   "skill_md_url",
   "genrank_link",
+  "source_url", // 비서가 답에 적은 출처 주소
   "mcp_endpoint",
   "brand",
   "name",
