@@ -524,15 +524,38 @@ async function serveAsset(request, env, origin, pathOverride) {
   const url = new URL(request.url);
   if (pathOverride) url.pathname = pathOverride;
   const res = await env.ASSETS.fetch(new Request(url, { method: "GET", headers: request.headers }));
+  // 자산 업로드 시 mime이 octet-stream으로 잘못 저장돼도 확장자 기준으로 강제한다.
+  // (홈이 폰에서 다운로드 파일로 뜨는 사고 방지)
+  const MIME = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".webmanifest": "application/manifest+json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".md": "text/markdown; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+    ".xml": "application/xml; charset=utf-8",
+  };
+  const ext = url.pathname.match(/\.[a-z0-9]+$/i)?.[0].toLowerCase() || ".html";
+  const forced = MIME[ext];
   const type = res.headers.get("content-type") || "";
-  const textual = type.includes("text/html") || type.includes("markdown") || url.pathname.endsWith(".md");
-  if (!textual || res.status !== 200) return res;
+  const textual = ext === ".html" || ext === ".md" || type.includes("text/html") || type.includes("markdown");
+  if (res.status !== 200) return res;
+  if (!textual) {
+    if (!forced || type.startsWith(forced.split(";")[0])) return res;
+    const headers = new Headers(res.headers);
+    headers.set("content-type", forced);
+    return new Response(res.body, { status: res.status, headers });
+  }
   const body = (await res.text()).replaceAll("__ORIGIN__", origin);
   const headers = new Headers(res.headers);
   headers.delete("content-length");
   headers.delete("etag");
+  if (forced) headers.set("content-type", forced);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
-  if (type.includes("text/html")) headers.set("content-security-policy", HTML_CSP);
+  if (ext === ".html") headers.set("content-security-policy", HTML_CSP);
   if (url.pathname.endsWith(".md")) {
     headers.set("content-type", "text/markdown; charset=utf-8");
     headers.set("content-disposition", 'attachment; filename="SKILL.md"');
