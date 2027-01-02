@@ -57,7 +57,7 @@ npm run build         # /cases·404 정적 페이지와 공유 이미지·아이
 
 | 경로 | 내용 |
 |---|---|
-| `/` | 요청·결과(`#/ask`, `#/plan/:id`), 예시(`#/example/:id`), 브랜드 찾기(`#/explore`), 비서 연결(`#/connect-agent`) |
+| `/` | 요청·결과(`#/ask`, `#/plan/:id`), 예시(`#/example/:id`), 브랜드 찾기(`#/explore`), 비서 연결(`#/connect-agent`), 연결 확인(`#/test-agent`: 연결 단계 없이 지금 연결 상태 점검 목록만) |
 | `/w/:code` | 내 기록 열기. 전용 링크(`#k=열쇠`)로 열면 요청하고 지울 수 있고, 열쇠가 없으면 보기 전용입니다. |
 | `/w/:code/report?key=` | AI 비서가 결과를 올리는 비공개 보고 화면 |
 | `/w/:code/brief.md?key=` | AI 비서용 작업 지시서 |
@@ -145,6 +145,25 @@ npm run build         # /cases·404 정적 페이지와 공유 이미지·아이
 - 경고(`WARN`)가 있는 후보는 고른 곳에서 뺍니다. 다만 동네 매장 기록이 없다는 경고(`NATIONAL_ONLY`)만 있으면 빼지 않고, '매장은 확인 필요'라고 표시만 합니다. GenRank에 동네 매장 기록이 드물기 때문입니다.
 - 고른 곳과 순서는 `src/lib/ranking.js` 한 곳에서만 계산합니다. 화면, 공유 페이지, MCP가 같은 결과를 씁니다.
 - 내부 임계값(예: "여러 AI"의 기준)은 출력하지 않습니다.
+
+### 까닭 플래그와 신호 강도 (`src/lib/judge.js`)
+
+같은 `UNVERIFIED`·`WARN`이라도 에이전트가 다르게 움직여야 해서 열거형 플래그를 함께 보냅니다. 숫자는 싣지 않습니다.
+
+| 필드 | 값 | 뜻 |
+|---|---|---|
+| `brands[].flag` | `NOT_LISTED` | GenRank DB 미등록. 신규·동네 가게로 추정하며 나쁘다는 뜻이 아닙니다. |
+| | `RISK_SIGNAL` | 데이터상 추천 하락(`DECLINE`)·소수 AI 편향(`BIAS`)·다른 목적(`CONTEXT_MISMATCH`)이 감지됨 |
+| | `DATA_GAP` | 등록됐지만 일부 기록 공백(필드 없음·전주 없음·동네 매장 기록 없음 등) |
+| | `CLEAR` | 확인한 항목에 문제 없음 |
+| `brands[].signals` | 위 세부 플래그 목록 | `checks[].flag`를 브랜드별로 모은 것 |
+| `brands[].signal_strength` | `level`(STRONG·MODERATE·WEAK·NONE), `ai_agreement`(MANY_AIS·FEW_AIS·UNKNOWN), `observation_window`(WEEK_OVER_WEEK·SINGLE_WEEK·NONE) | 판정에 쓴 근거의 양. 추천 품질 점수가 아닙니다. |
+| `freshness` | `{ cadence: "WEEKLY_BATCH", realtime: false, data_week, notice }` | 주간 배치 데이터라 실시간이 아님을 알립니다. |
+
+### 크롤러
+
+- `robots.txt`는 `/api/`, `/mcp`, `/lint/`, `/w/`를 막고 나머지(홈·`/connect`·`/cases`)를 엽니다. `/lint/*`, `/w/*` 응답에는 `X-Robots-Tag: noindex`도 붙입니다.
+- AI 학습용 크롤러는 기본으로 막지 않습니다. 구글의 AI 학습(`Google-Extended`)만 빼려면 Worker 변수 `GOOGLE_EXTENDED_OPT_OUT=1`을 넣습니다. 검색(`Googlebot`)에는 영향이 없습니다.
 
 ## 구조
 

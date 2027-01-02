@@ -32,6 +32,8 @@
     const name = location.hash.replace(/^#\/?/, "").split(/[/?]/)[0];
     const view = { plan: "plan", example: "plan", explore: "explore", "connect-agent": "connect", connect: "connect", "test-agent": "connect", test: "connect" };
     root.dataset.view = view[name] || "ask";
+    // #/test-agent는 연결 화면 가운데 지금 연결 상태만 보여 준다(style.css). 연결 단계가 먼저 그려졌다 사라지지 않게 미리 정한다.
+    if (name === "test-agent" || name === "test") root.dataset.sub = "test";
 
     if (app) root.dataset.app = "";
     if (linked) root.dataset.linked = linked;

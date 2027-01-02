@@ -30,4 +30,5 @@
     }
   ]
   // Origin 허용 목록이 필요하면 vars에 ALLOWED_ORIGINS="https://a.example,https://b.example"
+  // 구글 AI 학습 크롤러(Google-Extended)만 막으려면 vars에 GOOGLE_EXTENDED_OPT_OUT="1" (기본은 허용, 검색 노출과 무관)
 }

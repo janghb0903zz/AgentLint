@@ -1,6 +1,6 @@
 // 확인 결과를 그리는 곳. 내 요청 화면·예시·공유 화면이 함께 쓴다. 순위는 서버가 계산한 decision을 그대로 따른다.
-import { copyButton, el, icon } from "./app.js";
-import { AXES, AXIS, AXIS_PLAIN, answerClaims, checkLabel, checkSentence, findingNote, findingText, foundLabel, fromAnswer, inferDomain, koCount, mapLinks, meterText, missingSentence, REGIONS, unknownLabel } from "./plain.js";
+import { copyButton, el, freshLine, icon } from "./app.js";
+import { ALT_KIND, AXES, AXIS, AXIS_PLAIN, altKind, answerClaims, checkLabel, checkSentence, findingNote, findingText, foundLabel, fromAnswer, inferDomain, koCount, mapLinks, meterText, missingSentence, REGIONS, unknownLabel } from "./plain.js";
 import { MAX_CANDIDATES, recheckPrompt } from "./prompts.js";
 
 const TONE = { PASS: "pass", WARN: "warn", UNVERIFIED: "unv" };
@@ -65,16 +65,26 @@ function candidate(item, { checks, ctx, rank = 0, picked = true, example = false
   const found = noRecord ? foundLabel(item.evidence) : ""; // 기록이 없으면 비서가 무엇을 찾아 왔는지 보여 준다
   const source = noRecord && !example ? item.evidence?.source_url : "";
   const advice = !picked && problems.length ? (noRecord && missingSentence(item.evidence, domain)) || checkSentence(problems[0], words) : "";
+  // 확인이 더 필요한 곳도 AI가 추천한 후보다. 고른 곳보다 한 단계 낮은 카드에 'AI 추천' 배지와, 기록이 없는 것인지(새 가게·동네 가게일 수 있음)
+  // 기록에 주의 신호가 있는 것인지를 함께 적는다.
+  const kind = picked ? "" : altKind(item);
 
   return el(
     "li",
-    { class: `cand${rank === 1 ? " first" : ""}` },
+    { class: `cand${rank === 1 ? " first" : ""}${picked ? "" : " alt"}` },
     rank > 0 && el("span", { class: "rank", "aria-hidden": "true" }, rank),
     el(
       "div",
       { class: "cand-body" },
-      el("div", { class: "cand-head" }, el("h3", {}, rank > 0 && el("span", { class: "sr-only" }, `${rank}번째 `), item.name), item.category_label && el("span", { class: "muted small" }, item.category_label)),
+      el(
+        "div",
+        { class: "cand-head" },
+        kind && el("p", { class: "alt-tags" }, el("span", { class: "alt-badge" }, "AI 추천"), el("span", { class: `alt-kind${kind === "RISK_SIGNAL" ? " warn" : ""}` }, ALT_KIND[kind === "NOT_LISTED" && domain === "product" ? "NOT_LISTED_PRODUCT" : kind])),
+        el("h3", {}, rank > 0 && el("span", { class: "sr-only" }, `${rank}번째 `), item.name),
+        item.category_label && el("span", { class: "muted small" }, item.category_label)
+      ),
       picked && !fromAnswer(item) && meter(mine),
+      kind && el("p", { class: "alt-caption" }, "확인이 필요한 이유"),
       el(
         "ul",
         { class: "checks" },
@@ -169,9 +179,15 @@ function claimsGroup(answer, { brands, ctx, decision, example }) {
   );
 }
 
-function group(title, items, options, tag = "ul") {
+function group(title, items, options, { note = "", cls = "" } = {}) {
   if (!items?.length) return null;
-  return el("section", { class: "group" }, el("h2", {}, title), el(tag, { class: "cands" }, items.map((it) => candidate(it, options))));
+  return el(
+    "section",
+    { class: `group${cls ? ` ${cls}` : ""}` },
+    el("h2", {}, title),
+    note && el("p", { class: "muted group-note" }, note),
+    el("ul", { class: "cands" }, items.map((it) => candidate(it, options)))
+  );
 }
 
 /** 한 번에 확인하는 수를 넘어 이번에 맞춰 보지 않은 후보. 말없이 빼지 않고 이름과 까닭을 남기며, 실제 후보면 지도에서 바로 찾아볼 수 있게 한다. */
@@ -233,11 +249,13 @@ export function renderResult(result, decision, { example = false } = {}) {
       { class: "finding" },
       el("h2", {}, findingText(decision)),
       el("p", { class: "muted" }, findingNote(result, decision)),
-      axesNote()
+      axesNote(),
+      // 지어낸 가게로 만든 예시에는 실제 기준 주가 없다
+      !example && freshLine(result)
     ),
     top.length > 0 && el("ol", { class: "cands" }, top.map((it, i) => candidate(it, { checks, ctx, rank: i + 1, example }))),
     group(`그 밖에 고른 ${decision.unit === "개" ? "것" : "곳"}`, extra, { checks, ctx, example }),
-    group(`확인이 더 필요한 ${decision.unit === "개" ? "것" : "곳"}`, more, { checks, ctx, picked: false, example }),
+    group(`확인이 더 필요한 ${decision.unit === "개" ? "것" : "곳"}`, more, { checks, ctx, picked: false, example }, { cls: "alts-group", note: `AI가 추천했지만 아래 이유로 바로 고르지 않았어요. ${decision.unit === "개" ? "사기" : "가기"} 전에 한 번 더 확인해 보세요.` }),
     skippedGroup(skipped, { decision, ctx, example }),
     answer && claimsGroup(answer, { brands: result?.brands ?? [], ctx, decision, example }),
   ].filter(Boolean);

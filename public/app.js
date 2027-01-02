@@ -289,6 +289,15 @@ export function renderInto(box, data, build) {
 }
 
 // ---- 데이터 기준 주 --------------------------------------------------------
+/**
+ * 추천 기록의 기준 주와 갱신 주기. GenRank 기록은 매주 한 번 모으는 주간 배치라, 실시간 정보로 읽히지 않게 늘 함께 적는다.
+ * 결과 화면·공유 화면·브랜드 상세가 같은 글을 쓴다(index.html의 브랜드 찾기 안내와도 같다).
+ */
+export function freshLine(result) {
+  const week = weekLabel(result?.data_week);
+  return el("p", { class: "fresh" }, week && el("span", {}, "추천 기록 기준 ", el("strong", {}, week)), el("span", {}, "매주 한 번 모아 갱신"), el("span", {}, "실시간 정보가 아니에요"));
+}
+
 function showWeek(week) {
   const text = weekLabel(week);
   if (text) for (const n of document.querySelectorAll("[data-week]")) n.textContent = text;

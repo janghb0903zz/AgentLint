@@ -178,7 +178,8 @@ test("the example on the first screen is the real result of that sample", async 
   const picks = [...decision.top_picks, ...decision.extra_passed];
   assert.deepEqual(texts(/<h3>([^<]+)<\/h3><p class="meter">/g), picks.map((b) => b.name));
   assert.deepEqual(texts(/<\/span>([^<]+)<\/p><\/div><\/li>/g), picks.map((b) => meterText(of(b.key))));
-  const why = [...box.matchAll(/<li><span>([^<]+)<\/span><span class="muted">([^<]+)<\/span><\/li>/g)].map((m) => [m[1], m[2]]);
+  // 확인이 더 필요한 곳도 AI가 추천한 후보라는 것이 보이게 카드·배지·이유로 그린다
+  const why = [...box.matchAll(/<li class="alt"><span class="alt-badge">AI 추천<\/span><span class="alt-name">([^<]+)<\/span><span class="alt-why">([^<]+)<\/span><\/li>/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(why.map(([name]) => name), decision.excluded.map((b) => b.name));
   for (const [i, [, label]] of why.entries()) {
     const b = decision.excluded[i];
@@ -215,6 +216,42 @@ test("the first screen names the four checks, and sample chips open an example t
   assert.ok(!/\.flow[^{]*:nth-(?:child|of-type)/.test(css), "단계 강조를 순서로 정하면 가운데 단계가 먼저인 것처럼 보일 수 있다");
   const tip = home.match(/<ul class="tip-ways"[\s\S]*?<\/ul>/)[0];
   assert.ok(tip.includes("비서 연결") && tip.includes("연결 없이") && tip.includes("붙여 넣"));
+  // 두 갈래는 카드 두 장: 카드마다 아이콘, 제목 한 줄, 설명 한 줄, 작은 버튼 하나
+  const ways = [...tip.matchAll(/<li class="way [\w-]+">([\s\S]*?)<\/li>/g)].map((m) => m[1]);
+  assert.equal(ways.length, 2);
+  for (const w of ways) {
+    for (const part of ['class="way-icon"', 'class="way-title"', 'class="way-text"', 'class="way-go']) assert.equal(w.split(part).length - 1, 1, part);
+    assert.ok(w.includes('class="app-logo"'), "카드마다 앱 로고가 있다");
+  }
+  assert.ok((await read("home.js")).includes('$("#ask-check-go").addEventListener("click", startCheck)'), "'연결 없이' 카드의 버튼은 바로 검수 칸을 연다");
+});
+
+test("the test-agent address shows the live connection check, not the setup steps", async () => {
+  const home = await read("index.html");
+  const js = await read("home.js");
+  const css = await read("style.css");
+  // boot.js가 첫 그림 전에, home.js가 주소가 바뀔 때마다 data-sub="test"를 정한다
+  assert.ok((await read("boot.js")).includes('if (name === "test-agent" || name === "test") root.dataset.sub = "test";'));
+  assert.ok(js.includes('if (here.route === "test") document.documentElement.dataset.sub = "test";'));
+  // 연결 단계·관리·개발 도구는 숨기고, 점검 목록과 다시 확인 버튼만 보인다
+  assert.match(css, /:root\[data-sub="test"\] #view-connect :is\([^)]*#connect-steps > li:not\(#view-test\)[^)]*\)/);
+  assert.match(home, /<ul class="verify-list test-only" id="test-checks"/);
+  assert.match(home, /<h1 id="connect-title"><span class="connect-only">AI 비서 연결<\/span><span class="test-only">연결 확인<\/span><\/h1>/);
+  assert.ok(js.includes('setTitle(test ? "연결 확인" : "비서 연결")'));
+});
+
+test("weekly data is labelled as weekly, not real-time, on every screen that shows it", async () => {
+  for (const p of PAGES) assert.ok((await read(p)).includes("매주 한 번 갱신(실시간 아님)"), `${p}: 꼬리말`);
+  assert.match(await read("index.html"), /<p class="fresh"><span>추천 기록 기준 <strong data-week>확인 중<\/strong><\/span><span>매주 한 번 모아 갱신<\/span><span>실시간 정보가 아니에요<\/span><\/p>/);
+  assert.ok((await read("result.js")).includes("freshLine(result)"), "결과 화면에도 기준 주와 갱신 주기");
+  assert.ok((await read("explore.js")).includes("freshLine({ data_week: data.week })"), "브랜드 상세에도 기준 주와 갱신 주기");
+});
+
+test("an empty brand search clears both the list and the detail pane", async () => {
+  const js = await read("explore.js");
+  assert.ok(js.includes("const none = found.state === \"ready\" && !found.items.length && !found.unlisted.length;"));
+  assert.ok(js.includes("if (none && sp.get(\"brand\"))"), "고른 브랜드가 있어도 결과가 없으면 지운다");
+  assert.ok(js.includes("emptyDetail(sp.get(\"q\") ?? \"\")"), "오른쪽 칸도 빈 상태 안내로 바뀐다");
 });
 
 test("the first screen says it checks AI answers, names the button by what it does, and keeps private words folded", async () => {

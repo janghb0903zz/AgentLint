@@ -18,6 +18,7 @@ const search = ({ title, description, path }) => `<meta name="description" conte
 <link rel="canonical" href="__ORIGIN__${path}">`;
 const share = ({ title, description, path }) => `<meta property="og:type" content="article">
 <meta property="og:site_name" content="핀셋">
+<meta property="og:locale" content="ko_KR">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="__ORIGIN__${path}">

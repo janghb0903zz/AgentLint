@@ -167,6 +167,20 @@ export function answerClaims(text, names = [], max = 6) {
   return out;
 }
 
+// ---- 확인이 더 필요한 곳: 같은 '직접 확인'이라도 까닭이 둘이다 ---------------------------
+// 서버의 brands[].flag와 같은 이름. NOT_LISTED는 GenRank에 아직 기록이 없는 곳(새 가게·동네 가게일 수 있음),
+// RISK_SIGNAL은 기록에서 추천 하락·소수 AI 편향·다른 목적 같은 주의 신호가 보인 곳이다.
+export const ALT_KIND = {
+  NOT_LISTED: "기록 없음 · 새 가게나 동네 가게일 수 있어요",
+  NOT_LISTED_PRODUCT: "기록 없음 · 새로 나온 제품일 수 있어요",
+  RISK_SIGNAL: "기록에 주의 신호가 있어요",
+};
+/** 확인이 더 필요한 후보의 까닭. 예전에 저장한 결과에는 flag가 없어서 기록 유무(matched)로 짐작한다. */
+export function altKind(item) {
+  if (item?.flag === "NOT_LISTED" || item?.flag === "RISK_SIGNAL") return item.flag;
+  return item?.matched === false ? "NOT_LISTED" : "RISK_SIGNAL";
+}
+
 /** 기록이 없어 확인하지 못한 항목은 한 줄로 모은다. 후보마다 '기록 없음'이 줄줄이 되풀이되지 않는다. */
 export function unknownLabel(checks) {
   return `확인 못 함: ${checks.map((c) => (AXIS[c.axis] ? `${AXIS[c.axis]}(${AXIS_PLAIN[c.axis]})` : "그 밖의 항목")).join(", ")}`;

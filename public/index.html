@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="핀셋">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="핀셋">
+<meta property="og:locale" content="ko_KR">
 <meta property="og:title" content="핀셋 · AI한테 받은 추천, 진짜 맞는지 검증해 드릴게요">
 <meta property="og:description" content="조건을 적고 검수용 질문을 AI에게 보낸 뒤, 받은 답을 붙여 넣으면 실행 전에 추천 기록과 하나씩 맞춰 봐요. 고를 만한 곳과 더 확인할 곳을 이유와 함께 보여 드려요. 출처: GenRank.com">
 <meta property="og:url" content="__ORIGIN__/">
@@ -118,13 +119,23 @@
     </ul>
     <!-- 비서 연결 안내는 첫 화면 입력을 가리지 않게 접어 둔다. 메뉴의 '비서 연결'로도 늘 갈 수 있다. -->
     <details class="fold more-ways" id="ask-more"><summary>AI 비서를 연결하면 복사 없이 알아서 가져가요</summary>
+    <!-- 두 갈래를 카드 두 장으로: 아이콘 · 제목 한 줄 · 설명 한 줄 · 작은 버튼 -->
     <div class="note link-tip" id="ask-link">
       <div class="tip-todo">
         <ul class="tip-ways" aria-label="두 가지 방법">
-          <li><strong>비서 연결</strong> 연결해 두면 비서가 요청을 스스로 가져가고 결과도 올려 줘요.</li>
-          <li><strong>연결 없이</strong> <span class="app"><img class="app-logo" src="/logos/chatgpt.svg" alt="" width="18" height="18">챗GPT</span>·<span class="app"><img class="app-logo" src="/logos/gemini.svg" alt="" width="18" height="18">제미나이</span>도 돼요. 위에서 검수용 질문을 만들어 보내거나, 이미 받은 답을 ‘바로 검수하기’에 붙여 넣으면 검수해요.</li>
+          <li class="way way-link">
+            <span class="way-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7L12 6.3"/><path d="M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1.1-1.1"/></svg></span>
+            <strong class="way-title">비서 연결</strong>
+            <p class="way-text"><span class="app"><img class="app-logo" src="/logos/pickle.png" alt="" width="18" height="18">피클</span>·<span class="app"><img class="app-logo" src="/logos/muse.svg" alt="" width="18" height="18">뮤즈</span>가 요청을 알아서 가져가요</p>
+            <a class="way-go solid" href="#/connect-agent">연결하기</a>
+          </li>
+          <li class="way way-paste">
+            <span class="way-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="17" rx="2.5"/><path d="M9.5 4V3h5v1"/><path d="M9.5 11h5M9.5 15h3"/></svg></span>
+            <strong class="way-title">연결 없이</strong>
+            <p class="way-text"><span class="app"><img class="app-logo" src="/logos/chatgpt.svg" alt="" width="18" height="18">챗GPT</span>·<span class="app"><img class="app-logo" src="/logos/gemini.svg" alt="" width="18" height="18">제미나이</span> 답을 붙여 넣으면 돼요</p>
+            <button type="button" class="way-go" id="ask-check-go">바로 검수하기</button>
+          </li>
         </ul>
-        <a class="btn" href="#/connect-agent">비서 연결하기</a>
       </div>
       <p class="tip-done">비서와 연결됐어요. 이제 조건을 적으면 비서가 스스로 가져가요.</p>
     </div>
@@ -150,13 +161,15 @@
         <li class="cand"><span class="rank" aria-hidden="true"></span><div class="cand-body"><h3>포차 빌리지</h3><p class="meter"><span class="meter-bar" aria-hidden="true"><i class="pass"></i><i class="pass"></i><i class="unv"></i><i class="unv"></i></span>네 가지 중 두 가지 확인</p></div></li>
       </ol>
       <h3>확인이 더 필요한 곳</h3>
-      <ul class="why">
-        <li><span>노래연습장 별</span><span class="muted">추천 기록 없음</span></li>
-        <li><span>이자카야 하루</span><span class="muted">일부 AI만 추천</span></li>
+      <p class="small muted alts-note">AI가 추천했지만 아래 이유로 바로 고르지 않았어요.</p>
+      <ul class="why alts">
+        <li class="alt"><span class="alt-badge">AI 추천</span><span class="alt-name">노래연습장 별</span><span class="alt-why">추천 기록 없음</span></li>
+        <li class="alt"><span class="alt-badge">AI 추천</span><span class="alt-name">이자카야 하루</span><span class="alt-why">일부 AI만 추천</span></li>
       </ul>
-      <p><a class="link" href="#/example/sample-gangnam-dinner" data-open-sample="sample-gangnam-dinner">고른 이유 보기</a></p>
-      <p class="links small"><span class="muted">다른 예시</span><a class="link" href="#/example/sample-seongsu-date" data-open-sample="sample-seongsu-date">성수 데이트</a><a class="link" href="#/example/sample-parents-supplement" data-open-sample="sample-parents-supplement">부모님 영양제</a></p>
-      <p class="links small"><span class="idea-tag">실제 브랜드</span><a class="link" href="#/example/sample-real-coffee" data-open-sample="sample-real-coffee">실제 커피 브랜드로 검수한 결과 보기</a></p>
+      <div class="ex-more">
+        <a class="pill solid" href="#/example/sample-gangnam-dinner" data-open-sample="sample-gangnam-dinner">고른 이유 보기</a>
+        <p class="pills"><span class="pills-label">다른 예시</span><a class="pill" href="#/example/sample-seongsu-date" data-open-sample="sample-seongsu-date">성수 데이트</a><a class="pill" href="#/example/sample-parents-supplement" data-open-sample="sample-parents-supplement">부모님 영양제</a><a class="pill" href="#/example/sample-real-coffee" data-open-sample="sample-real-coffee"><span class="idea-tag">실제 브랜드</span>커피 프랜차이즈</a></p>
+      </div>
     </section>
   </div>
 </div></section>
@@ -204,8 +217,10 @@
 <!-- 비서 연결 -->
 <section class="view" id="view-connect" aria-labelledby="connect-title"><div class="shell narrow stack-lg">
   <div>
-    <h1 id="connect-title">AI 비서 연결</h1>
-    <p class="lead">연결해 두면 비서가 새 요청을 스스로 가져가고 결과도 올려요. 처음에 한 번만 하면 돼요.</p>
+    <!-- #/connect-agent는 연결 단계, #/test-agent는 지금 연결 상태만 본다. boot.js가 첫 그림 전에 data-sub="test"를 정한다. -->
+    <h1 id="connect-title"><span class="connect-only">AI 비서 연결</span><span class="test-only">연결 확인</span></h1>
+    <p class="lead connect-only">연결해 두면 비서가 새 요청을 스스로 가져가고 결과도 올려요. 처음에 한 번만 하면 돼요.</p>
+    <p class="lead test-only">비서가 핀셋에 들어왔는지, 정해진 시간마다 새 요청을 확인하는지 지금 상태를 보여 드려요. 이 화면은 저절로 새로 고쳐져요.</p>
     <div id="connect-notice"></div>
     <details class="fold" id="carry"><summary>브라우저에서 이미 쓰고 있었나요?</summary>
       <form class="stack-sm" id="carry-form" novalidate>
@@ -237,6 +252,8 @@
     <li id="view-test">
       <h2>연결됐는지 확인해요</h2>
       <div class="note" id="test-status" role="status"></div>
+      <ul class="verify-list test-only" id="test-checks" aria-label="연결 상태 점검"></ul>
+      <div class="actions test-only"><button type="button" class="btn" id="btn-recheck">지금 다시 확인</button><a class="link" href="#/connect-agent">연결 단계 처음부터 보기</a></div>
       <details class="fold" id="ping-fold"><summary>화면이 바뀌지 않나요?</summary>
         <div class="stack-sm">
           <p class="muted">아래 문장을 보내면 비서가 주소를 한 번 열고, 이 화면이 바로 바뀌어요. 그래도 그대로라면 그 비서는 웹 화면을 열 수 없는 비서예요. 요청할 때마다 문장을 복사해 보내는 방법을 써 주세요.</p>
@@ -277,6 +294,7 @@
 <section class="view" id="view-explore" aria-labelledby="explore-title"><div class="shell">
   <h1 id="explore-title">브랜드 찾기</h1>
   <p class="lead">궁금한 브랜드를 여러 AI가 추천하는지, 지난주보다 늘었는지 줄었는지 볼 수 있어요.</p>
+  <p class="fresh"><span>추천 기록 기준 <strong data-week>확인 중</strong></span><span>매주 한 번 모아 갱신</span><span>실시간 정보가 아니에요</span></p>
   <form class="filters" id="explore-form" role="search" aria-label="브랜드">
     <div class="field"><label for="explore-q">브랜드 이름</label><input id="explore-q" type="search" name="q" autocomplete="off" enterkeyhint="search" placeholder="예) 스타벅스, 정관장"></div>
     <div class="field"><label for="explore-cat">분야</label><select id="explore-cat" name="cat"><option value="">모든 분야</option></select></div>
@@ -294,7 +312,7 @@
 </main>
 
 <footer class="foot"><div class="shell">
-  <p><strong><a class="link" href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a></strong> · 기준 주 <span data-week>확인 중</span></p>
+  <p><strong><a class="link" href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a></strong> · 기준 주 <span data-week>확인 중</span> · 매주 한 번 갱신(실시간 아님)</p>
   <p>핀셋은 GenRank의 순위나 점수를 보여 주지 않고, 후보에 없던 브랜드를 대신 추천하지 않아요.</p>
   <p class="links"><a class="link" href="/cases">AI 계획에서 자주 놓치는 것</a><a class="link" href="/connect">개발자 안내</a></p>
 </div></footer>

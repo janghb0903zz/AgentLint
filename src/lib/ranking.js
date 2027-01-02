@@ -150,6 +150,8 @@ function evaluateCandidate(brand, checks, { agentReport = null, purpose = "" } =
     core_unverified: coreUnverified,
     excluded,
     basis,
+    // DB 미등록(NOT_LISTED)인지 추천 하락·편향(RISK_SIGNAL)인지. 예전에 저장한 결과에는 없어서 빈 값이면 화면이 matched로 짐작한다.
+    flag: brand.flag || "",
     evidence: brand.evidence ?? null,
     short_reason: shortReason,
     exclude_reason: excluded ? shortReason : "",

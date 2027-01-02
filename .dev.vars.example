@@ -1,3 +1,5 @@
 # 복사해서 .dev.vars 로 저장하세요 (.dev.vars는 커밋 금지).
 # 비워 두면 샘플 스냅샷으로 동작합니다.
 GENRANK_API_KEY=
+# 1이면 robots.txt에서 구글 AI 학습 크롤러(Google-Extended)만 막습니다. 검색 노출(Googlebot)에는 영향이 없습니다. 기본은 허용.
+GOOGLE_EXTENDED_OPT_OUT=

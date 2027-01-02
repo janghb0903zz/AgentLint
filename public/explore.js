@@ -1,5 +1,5 @@
 // 브랜드 찾기. 검색어·분야·흐름·고른 브랜드를 모두 주소에 담아, 새로고침이나 뒤로 가기, 링크 공유로도 같은 화면이 열린다.
-import { $, announce, api, el, icon, renderInto, whileBusy } from "./app.js";
+import { $, announce, api, el, freshLine, icon, renderInto, whileBusy } from "./app.js";
 import { mapLinks } from "./plain.js";
 import { parseUrl } from "./session.js";
 
@@ -96,11 +96,29 @@ export function createExplore({ go, onAsk }) {
 
   function draw() {
     const sp = params();
+    // 찾은 것이 하나도 없으면 왼쪽(목록)과 오른쪽(상세) 모두 빈 상태 안내로 바꾼다. 주소에 남은 브랜드가 있어도 지운다.
+    const none = found.state === "ready" && !found.items.length && !found.unlisted.length;
+    if (none && sp.get("brand")) {
+      sp.delete("brand");
+      history.replaceState(history.state, "", hashFor(sp));
+    }
     const brand = sp.get("brand") ?? "";
     const filtered = FILTERS.some((k) => sp.get(k));
     const { state, items, unlisted } = found;
     const status =
-      state === "loading" ? "찾고 있어요" : state === "error" ? "" : items.length ? (sp.get("q") ? `‘${sp.get("q")}’ 검색 결과예요` : "브랜드를 누르면 자세히 볼 수 있어요") : unlisted.length ? "아직 추천 기록이 없는 브랜드예요" : "";
+      state === "loading"
+        ? "찾고 있어요"
+        : state === "error"
+          ? ""
+          : items.length
+            ? sp.get("q")
+              ? `‘${sp.get("q")}’ 검색 결과예요`
+              : "브랜드를 누르면 자세히 볼 수 있어요"
+            : unlisted.length
+              ? "아직 추천 기록이 없는 브랜드예요"
+              : sp.get("q")
+                ? `‘${sp.get("q")}’ 검색 결과가 없어요`
+                : "조건에 맞는 브랜드가 없어요";
     if ($("#explore-status").textContent !== status) $("#explore-status").textContent = status;
     list.setAttribute("aria-busy", String(state === "loading"));
     more.hidden = state !== "ready" || !found.more;
@@ -130,7 +148,7 @@ export function createExplore({ go, onAsk }) {
         );
       });
     }
-    drawDetail(brand);
+    drawDetail(brand, none);
   }
 
   const empty = (q) =>
@@ -157,14 +175,25 @@ export function createExplore({ go, onAsk }) {
     draw();
   }
 
-  function drawDetail(id) {
+  /** 검색 결과가 없을 때 오른쪽 칸. 예전에 보던 브랜드나 '목록에서 고르세요'를 남기지 않고, 고를 것이 없다는 것과 다음에 할 일을 알린다. */
+  const emptyDetail = (q) =>
+    el(
+      "div",
+      { class: "stack-sm" },
+      el("h2", { id: "detail-name" }, "보여 드릴 브랜드가 없어요"),
+      el("p", { class: "muted" }, q ? `‘${q}’에 맞는 브랜드가 목록에 없어요. 정식 이름이나 더 짧은 이름으로 찾아보세요.` : "고른 조건에 맞는 브랜드가 없어요. 분야나 지난주와 비교 조건을 풀어 보세요."),
+      el("p", { class: "small muted" }, "목록에 없다고 나쁜 곳은 아니에요. 아직 추천 기록이 모이지 않았을 수 있어요.")
+    );
+
+  function drawDetail(id, none = false) {
+    const sp = params();
     const unlisted = id.startsWith("~") ? (found.unlisted.find((u) => `~${u.name}` === id) ?? { name: id.slice(1), domain: "place" }) : null;
     if (id && !unlisted && !details.has(id)) loadDetail(id);
     const data = unlisted ?? details.get(id) ?? null;
     if (wide.matches) {
       closeSheet();
-      pane.classList.toggle("empty", !id);
-      renderInto(pane, [id, data?.message ?? data], () => detail(id, data));
+      pane.classList.toggle("empty", !id && !none);
+      renderInto(pane, [id, data?.message ?? data, none && (sp.get("q") ?? "")], () => (none ? emptyDetail(sp.get("q") ?? "") : detail(id, data)));
       if (id && data && pane.dataset.shown !== id) announce(data instanceof Error ? data.message : `${data.name} 정보를 보여 드려요.`);
       pane.dataset.shown = id && data ? id : "";
       return;
@@ -201,7 +230,8 @@ export function createExplore({ go, onAsk }) {
       el("div", {}, el("h2", { id: "detail-name" }, data.name), el("p", { class: "muted small" }, data.category_label)),
       s ? el("dl", { class: "facts-list" }, facts.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v)))) : el("p", {}, "아직 추천 기록이 없어요. 기록이 없다고 나쁜 곳은 아니니 비서에게 최신 후기를 알아봐 달라고 해 보세요."),
       el("p", { class: "links" }, out.map((m) => el("a", { class: "link", href: m.href, target: "_blank", rel: "noopener" }, m.label, icon("out"), el("span", { class: "sr-only" }, "새 창")))),
-      el("div", {}, el("button", { type: "button", class: "btn primary", onclick: () => onAsk(data.name) }, "이 브랜드 알아보기"))
+      el("div", {}, el("button", { type: "button", class: "btn primary", onclick: () => onAsk(data.name) }, "이 브랜드 알아보기")),
+      freshLine({ data_week: data.week })
     );
   }
 

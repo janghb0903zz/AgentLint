@@ -1648,6 +1648,79 @@ legend {
     right: 18px;
   }
 }
+/* 확인이 더 필요한 곳(결과 화면): 홈 예시의 .why.alts와 같은 말투. 고른 곳보다 한 단계 낮게 보이도록
+   점선 테두리·반투명 바탕·작은 이름을 쓰고, 'AI 추천' 배지와 까닭(기록 없음 / 주의 신호)을 머리에 단다. */
+.group-note {
+  max-width: 46em;
+  margin: -6px 0 14px;
+}
+.cand.alt {
+  padding: 18px 20px 10px;
+  border: 1.5px dashed color-mix(in srgb, var(--line-strong) 60%, transparent);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+.cand.alt .cand-head {
+  padding-right: 0;
+}
+.cand.alt h3 {
+  font-size: var(--t-xl);
+}
+.cand.alt .cand-body {
+  gap: 10px;
+}
+.alt-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 6px;
+}
+.alt-kind {
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+.alt-kind.warn {
+  color: var(--warn);
+}
+.alt-caption {
+  margin-bottom: -4px;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-weight: 700;
+}
+@media (max-width: 759px) {
+  .cand.alt {
+    padding: 16px 16px 8px;
+  }
+}
+/* 추천 기록의 기준 주와 갱신 주기: 주간 배치라 실시간이 아니라는 것을 함께 적는다 */
+.fresh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-weight: 500;
+}
+.fresh > span + span::before {
+  content: "·";
+  content: "·" / "";
+  margin-inline: 6px;
+}
+.fresh strong {
+  color: var(--ink-2);
+  font-weight: 700;
+}
+#view-explore .fresh {
+  margin-top: 6px;
+}
+.detail .fresh,
+#brand-detail .fresh {
+  margin-top: 0;
+}
 
 /* ---- 요청 화면 -------------------------------------------------------------- */
 /* 열쇠 없이 연 기록은 볼 수만 있다. boot.js가 첫 그림 전에 표시한다. */
@@ -1779,15 +1852,17 @@ legend {
   gap: 8px;
   margin-top: 14px;
 }
+/* 예시 칩: 보이는 높이 38px, 위아래 3px의 보이지 않는 누르는 자리를 더해 44px */
 .idea {
-  min-height: var(--tap);
-  padding: 8px 18px;
+  position: relative;
+  min-height: calc(var(--tap) - 6px);
+  padding: 5px 15px;
   border: 1.5px solid color-mix(in srgb, var(--accent) 40%, var(--line));
-  border-radius: 22px 22px 6px 22px;
+  border-radius: 20px 20px 6px 20px;
   background: var(--surface);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--accent);
-  font-size: 0.9375rem;
+  font-size: var(--t-sm);
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -1795,6 +1870,11 @@ legend {
     background-color 140ms ease,
     border-color 140ms ease,
     box-shadow 140ms ease;
+}
+.idea::before {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
 }
 .idea:active {
   border-color: var(--accent);
@@ -1813,8 +1893,7 @@ legend {
     gap: 6px;
   }
   .idea {
-    padding: 6px 14px;
-    font-size: var(--t-sm);
+    padding: 5px 13px;
   }
 }
 /* 내 요청이 몇 개인지는 첫 그림 전에 안다. 그만큼 자리를 잡아 두어 아래 내용이 밀리지 않게 한다. */
@@ -1848,31 +1927,144 @@ legend {
   display: grid;
   align-items: center;
   margin-bottom: 14px;
-  padding: 10px 14px 10px 24px;
+  padding: 10px;
   border-radius: var(--r-md);
   background: var(--butter);
-  font-weight: 600;
 }
 .link-tip > * {
   grid-area: 1 / 1;
 }
-.tip-todo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.tip-done {
+  padding: 10px 14px;
+  font-weight: 600;
+  text-align: center;
 }
-/* 두 갈래: 비서 연결 / 연결 없이 붙여 넣기. 좁은 화면에서는 버튼이 아래 줄로 내려간다. */
+/* 두 갈래: 비서 연결 / 연결 없이. 노란 판 위의 흰 카드 두 장. 카드마다 아이콘 · 제목 한 줄 · 설명 한 줄 · 작은 버튼.
+   넓으면 나란히, 좁은 휴대폰에서는 위아래로 쌓되 카드 안은 [아이콘 제목 버튼] / [설명] 두 줄이다. */
 .tip-ways {
   display: grid;
-  flex: 1 1 18em;
-  gap: 4px;
-  font-weight: 400;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
-.tip-ways strong {
-  margin-right: 6px;
+.way {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "icon title"
+    "text text"
+    "go go";
+  align-items: center;
+  gap: 8px 10px;
+  padding: 14px 16px 16px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.way-icon {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.way-paste .way-icon {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.way-title {
+  grid-area: title;
+  font-size: var(--t-md);
   font-weight: 700;
+  line-height: 1.3;
+}
+.way-text {
+  grid-area: text;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  line-height: 1.45;
+}
+.way-text .app {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+/* 작은 알약 버튼. 보이는 높이는 34px, 위아래 5px의 보이지 않는 누르는 자리를 더해 44px을 지킨다. */
+.way-go {
+  grid-area: go;
+  position: relative;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 5px 12px 5px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-sm);
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+  transition:
+    transform 140ms var(--ease-out),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+.way-go::before {
+  content: "";
+  position: absolute;
+  inset: -5px -2px;
+}
+.way-go::after,
+.pill::after {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 140ms var(--ease-out);
+}
+.way-go.solid {
+  background: var(--ink);
+  color: var(--surface);
+}
+.way-go:active {
+  background: var(--surface-2);
+  transform: scale(0.96);
+}
+.way-go.solid:active {
+  border-color: var(--ink-2);
+  background: var(--ink-2);
+}
+.way-go:focus-visible {
+  outline-offset: 3px;
+}
+@media (max-width: 559px) {
+  .tip-ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .way {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "icon title go"
+      "text text text";
+    padding: 12px 14px 14px;
+  }
+  .way-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+  .way-go {
+    justify-self: end;
+  }
 }
 /* 앱 이름 옆 작은 로고. 이름을 글로 함께 적으므로 그림은 꾸밈(alt="")이다. */
 .app {
@@ -1921,18 +2113,6 @@ legend {
 .link-tip:not(.done) .tip-done,
 .link-tip.done .tip-todo {
   visibility: hidden;
-}
-.link-tip .btn {
-  flex: none;
-}
-.link-tip .btn {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--surface);
-}
-.link-tip .btn:active {
-  border-color: var(--ink-2);
-  background: var(--ink-2);
 }
 :root[data-rows] #mine,
 #mine.on {
@@ -2057,9 +2237,156 @@ legend {
   gap: 0 12px;
   padding-block: 3px;
 }
-/* '고른 이유 보기' 알약과 다른 예시 알약들이 위아래로 붙지 않게 */
-.example .links {
-  margin-top: 8px;
+/* 확인이 더 필요한 곳: 고른 곳(흰·노란 카드)보다 한 단계 낮은 카드. 점선 테두리에 반투명 바탕,
+   'AI 추천' 배지로 AI가 권한 후보라는 것을, 느낌표와 함께 바로 고르지 않은 이유를 보여 준다. */
+.alts-note {
+  margin-top: 2px;
+}
+.why.alts {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+@media (min-width: 560px) {
+  .why.alts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.why.alts > li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 16px 14px;
+  border: 1.5px dashed color-mix(in srgb, var(--line-strong) 60%, transparent);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+.alt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 1px 9px 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  line-height: 1.6;
+}
+/* 배지 앞의 작은 반짝임: AI가 고른 것 */
+.alt-badge::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5C8.6 5.2 10.8 7.4 14.5 8C10.8 8.6 8.6 10.8 8 14.5C7.4 10.8 5.2 8.6 1.5 8C5.2 7.4 7.4 5.2 8 1.5Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.alt-name {
+  font-family: var(--round);
+  font-size: var(--t-lg);
+  line-height: 1.3;
+}
+.alt-why {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warn);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+/* 이유 앞의 작은 느낌표 동그라미. 글로 이유를 적으므로 읽어 주지 않는다. */
+.alt-why::before {
+  content: "!";
+  content: "!" / "";
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* 예시 아래 작은 알약 버튼: '고른 이유 보기'(진한 알약)와 '다른 예시' 줄 */
+.ex-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.pills-label {
+  margin-right: 2px;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+.pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 10px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  -webkit-touch-callout: none;
+  transition:
+    transform 140ms var(--ease-out),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+/* 보이지 않는 누르는 자리: 32px 알약 + 위아래 6px = 44px */
+.pill::before {
+  content: "";
+  position: absolute;
+  inset: -6px -2px;
+}
+.pill.solid {
+  min-height: 36px;
+  padding-inline: 16px 14px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.pill .idea-tag {
+  margin: 0 2px 0 -4px;
+}
+.pill:active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  transform: scale(0.96);
+}
+.pill.solid:active {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+.pill:focus-visible {
+  outline-offset: 3px;
 }
 
 /* ---- 요청 하나: 대화 --------------------------------------------------------- */
@@ -2302,6 +2629,37 @@ legend {
 }
 #view-connect #test-status {
   background: var(--butter-soft);
+}
+/* #/test-agent: 연결 단계·관리·개발 도구를 숨기고 지금 연결 상태(점검 목록)만 보여 준다. data-sub는 boot.js와 home.js가 정한다. */
+:root:not([data-sub="test"]) #view-connect .test-only,
+:root[data-sub="test"] #view-connect .connect-only,
+:root[data-sub="test"] #view-connect :is(#carry, #alone, #manage, #dev-advanced, #connect-steps > li:not(#view-test), #view-test > h2) {
+  display: none;
+}
+:root[data-sub="test"] #view-test {
+  padding-top: 24px;
+}
+.verify-list {
+  display: grid;
+  gap: 2px;
+}
+.verify-list > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.verify-list > li:last-child {
+  border-bottom: 0;
+}
+.verify-list strong {
+  display: block;
+  font-weight: 700;
+}
+.verify-list .mark {
+  flex: none;
+  margin-top: 1px;
 }
 #manage .rows > li:last-child {
   border-bottom: 0;
@@ -2962,9 +3320,26 @@ body.bare .offline {
     border-color: transparent;
     box-shadow: none;
   }
-  .link-tip .btn:hover {
+  .way-go:hover {
+    background: var(--ink);
+    color: var(--surface);
+  }
+  .way-go.solid:hover {
     border-color: var(--ink-2);
     background: var(--ink-2);
+  }
+  .pill:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .pill.solid:hover {
+    border-color: var(--accent-hover);
+    background: var(--accent-hover);
+    color: var(--on-accent);
+  }
+  .way-go:hover::after,
+  .pill:hover::after {
+    transform: translateX(2px);
   }
   .field :is(input, textarea, select):not(:focus, [aria-invalid="true"]):hover {
     border-color: var(--ink-2);
@@ -2999,8 +3374,12 @@ body.bare .offline {
   .btn:active,
   .link:active,
   .idea:active,
+  .way-go:active,
+  .pill:active,
   .choice input:active + span,
   .link:hover::after,
+  .way-go:hover::after,
+  .pill:hover::after,
   .dialog,
   .dialog[open],
   .sheet,

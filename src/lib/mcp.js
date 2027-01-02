@@ -10,6 +10,7 @@
 import { recordConnectEvent, toReceipt } from "./connect.js";
 import { AUTHOR_AIS, LIMITS, PURPOSES, REGIONS, SERVER_NAME, SERVER_VERSION, SOURCE } from "./constants.js";
 import { InputError } from "./guard.js";
+import { AI_AGREEMENT, BRAND_FLAGS, CHECK_FLAGS, OBSERVATION_WINDOWS, STRENGTH_LEVELS } from "./judge.js";
 import { runLint, toSharedSummary } from "./lint.js";
 import { saveResult } from "./store.js";
 import {
@@ -35,7 +36,9 @@ export const VERIFY_PLAN_TOOL = {
   name: "verify_plan",
   title: "AgentLint 계획 검수",
   description:
-    "개인 AI 에이전트가 짠 구매·방문·일정 계획을 실행 직전에 검수합니다. 계획 속 브랜드마다 관측 범위·목적 근거·주간 추세·지역 데이터 매칭을 PASS/WARN/UNVERIFIED로 판정하고, 재질문 조건만 담은 교정 패치를 돌려줍니다. 원천 순위·점수는 반환하지 않으며 대체 브랜드도 제안하지 않습니다. " +
+    "개인 AI 에이전트가 짠 구매·방문·일정 계획을 실행 직전에 검수합니다. 계획 속 브랜드마다 관측 범위·목적 근거·주간 추세·지역 데이터 매칭을 PASS/WARN/UNVERIFIED로 판정하고, 재질문 조건만 담은 교정 패치를 돌려줍니다. " +
+    "같은 '직접 확인'이라도 까닭을 brands[].flag로 나눕니다: NOT_LISTED(GenRank DB 미등록 — 신규·동네 가게 추정, 나쁘다는 뜻 아님), RISK_SIGNAL(데이터상 추천 하락·소수 AI 편향·목적 어긋남 감지), DATA_GAP(등록됐지만 일부 기록 공백), CLEAR. " +
+    "brands[].signal_strength는 근거의 양(level)·여러 AI 일치 정도(ai_agreement)·관측 기간(observation_window)을 열거형으로만 알려 줍니다. 데이터는 주간 배치(freshness)이며 실시간이 아닙니다. 원천 순위·점수는 반환하지 않으며 대체 브랜드도 제안하지 않습니다. " +
     SOURCE,
   inputSchema: {
     type: "object",
@@ -66,6 +69,17 @@ export const VERIFY_PLAN_TOOL = {
       data_mode: { type: "string", enum: ["sample", "seed", "live"] },
       data_notice: { type: "string" },
       data_week: { type: "string" },
+      freshness: {
+        type: "object",
+        description: "데이터 신선도. GenRank 기록은 매주 한 번 모으는 주간 배치이며 실시간이 아닙니다.",
+        properties: {
+          cadence: { type: "string", const: "WEEKLY_BATCH" },
+          realtime: { type: "boolean", const: false },
+          data_week: { type: "string" },
+          notice: { type: "string" },
+        },
+        required: ["cadence", "realtime", "data_week", "notice"],
+      },
       next_action: { type: "string", enum: ["PROCEED", "REVISE", "ASK_USER"] },
       issue_count: {
         type: "object",
@@ -82,6 +96,24 @@ export const VERIFY_PLAN_TOOL = {
             name: { type: "string" },
             matched: { type: "boolean" },
             status: { type: "string", enum: STATUS_ENUM },
+            flag: {
+              type: "string",
+              enum: BRAND_FLAGS,
+              description: "NOT_LISTED: GenRank DB 미등록(신규·동네 가게 추정). RISK_SIGNAL: 데이터상 추천 하락·편향·목적 어긋남 감지. DATA_GAP: 등록됐지만 기록 공백. CLEAR: 확인한 항목에 문제 없음.",
+            },
+            flag_label: { type: "string" },
+            signals: { type: "array", items: { type: "string", enum: CHECK_FLAGS.filter((f) => f !== "NONE") } },
+            signal_strength: {
+              type: "object",
+              description: "판정 근거의 최소 강도 메타데이터. 추천 품질 점수가 아니며 원천 개수·순위를 담지 않습니다.",
+              properties: {
+                level: { type: "string", enum: STRENGTH_LEVELS },
+                ai_agreement: { type: "string", enum: AI_AGREEMENT },
+                observation_window: { type: "string", enum: OBSERVATION_WINDOWS },
+                summary: { type: "string" },
+              },
+              required: ["level", "ai_agreement", "observation_window"],
+            },
             genrank_link: { type: "string" },
           },
         },
@@ -96,6 +128,7 @@ export const VERIFY_PLAN_TOOL = {
             axis: { type: "string", enum: AXIS_ENUM },
             status: { type: "string", enum: STATUS_ENUM },
             reason_code: { type: "string" },
+            flag: { type: "string", enum: CHECK_FLAGS, description: "NONE(통과)·NOT_LISTED(DB 미등록)·DECLINE(추천 하락)·BIAS(소수 AI 편향)·CONTEXT_MISMATCH(다른 목적)·LOCAL_GAP(동네 매장 기록 없음)·DATA_GAP(기록 공백)" },
             message: { type: "string" },
           },
           required: ["brand", "axis", "status", "reason_code", "message"],
@@ -108,7 +141,7 @@ export const VERIFY_PLAN_TOOL = {
       report_url: { type: "string" },
       genrank_link: { type: "string" },
     },
-    required: ["schema_version", "source", "data_mode", "data_week", "next_action", "issue_count", "checks", "patch"],
+    required: ["schema_version", "source", "data_mode", "data_week", "freshness", "next_action", "issue_count", "checks", "patch"],
   },
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
@@ -315,7 +348,7 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: SERVER_NAME, title: "AgentLint", version: SERVER_VERSION },
-        instructions: `사용자의 핀셋(AgentLint)과 연결되어 있습니다. 사용자가 부탁한 일은 list_tasks로 확인하고, 계획은 submit_plan 또는 verify_plan으로 검수한 뒤, 쉬운 일상 우리말로 complete_task에 보고하세요. GenRank 데이터에서 대체 브랜드를 찾거나 원천 순위를 인용하지 마세요. ${SOURCE}`,
+        instructions: `사용자의 핀셋(AgentLint)과 연결되어 있습니다. 사용자가 부탁한 일은 list_tasks로 확인하고, 계획은 submit_plan 또는 verify_plan으로 검수한 뒤, 쉬운 일상 우리말로 complete_task에 보고하세요. brands[].flag가 NOT_LISTED면 기록이 없을 뿐이니 주소·최근 후기로 실재 여부를 확인하고, RISK_SIGNAL이면 그 후보를 다시 조사하거나 바꿀지 사용자에게 물어보세요. 데이터는 주간 배치라 실시간 영업 정보가 아닙니다. GenRank 데이터에서 대체 브랜드를 찾거나 원천 순위를 인용하지 마세요. ${SOURCE}`,
       });
     }
     case "ping":
@@ -363,7 +396,7 @@ export async function handleRpc(msg, { env = {}, origin = "", sid = "", wsCtx = 
                 region: p.region,
                 next_action: p.result?.next_action,
                 issue_summary: p.result?.issue_summary,
-                brands: (p.result?.brands ?? []).map((b) => ({ name: b.name, status: b.status })),
+                brands: (p.result?.brands ?? []).map((b) => ({ name: b.name, status: b.status, flag: b.flag })),
               })),
               open_tasks: snap.tasks.filter((t) => t.status === "pending" || t.status === "in_progress"),
               portal_url: `${origin}/w/${code}`,

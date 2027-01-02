@@ -507,10 +507,24 @@ async function mcpEndpoint(request, env, origin, ctx) {
 }
 
 // ---- SEO ---------------------------------------------------------------
-function robots(origin) {
-  return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /lint/\nDisallow: /w/\n\nSitemap: ${origin}/sitemap.xml\n`, {
-    headers: { "content-type": "text/plain; charset=utf-8" },
+// 공개 화면(홈·/connect·/cases)만 연다. 개인 기록(/w/), 공유 결과(/lint/), API와 MCP는 크롤러가 열지 않게 한다.
+// AI 학습용 크롤러는 막지 않는 것이 기본이다. GOOGLE_EXTENDED_OPT_OUT=1이면 구글의 AI 학습(Google-Extended)만 뺀다.
+// Google-Extended는 검색 색인(Googlebot)과 따로 움직이므로 검색 노출에는 영향이 없다.
+const PRIVATE_PATHS = ["/api/", "/mcp", "/lint/", "/w/"];
+const isOn = (v) => /^(1|true|yes|on)$/i.test(String(v ?? "").trim());
+function robots(origin, env = {}) {
+  const lines = ["User-agent: *", "Allow: /", ...PRIVATE_PATHS.map((p) => `Disallow: ${p}`), ""];
+  if (isOn(env.GOOGLE_EXTENDED_OPT_OUT)) lines.push("User-agent: Google-Extended", "Disallow: /", "");
+  lines.push(`Sitemap: ${origin}/sitemap.xml`, "");
+  return new Response(lines.join("\n"), {
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" },
   });
+}
+/** 개인 기록과 공유 결과 화면은 주소가 알려져도 검색 결과에 남지 않게 한다. */
+function noIndex(res) {
+  const headers = new Headers(res.headers);
+  headers.set("x-robots-tag", "noindex, nofollow");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 function sitemap(origin) {
   const paths = ["/", "/connect", "/cases", ...CASES.map((c) => `/cases/${c.slug}`)];
@@ -590,7 +604,7 @@ export async function handleRequest(request, env = {}, ctx = null) {
     if (m && request.method === "GET") return await apiLintGet(m[1], env, origin);
     if (path.startsWith("/api/")) return errorJson("NOT_FOUND", "없는 API입니다.", 404);
 
-    if (path === "/robots.txt") return robots(origin);
+    if (path === "/robots.txt") return robots(origin, env);
     if (path === "/sitemap.xml") return sitemap(origin);
 
     // 피클 · 뮤즈용 에이전트 브리프 & 초간단 보고 페이지
@@ -601,7 +615,7 @@ export async function handleRequest(request, env = {}, ctx = null) {
       const key = url.searchParams.get("key") ?? "";
       const md = buildAgentBriefMarkdown(snap, { origin, agentKey: isValidAgentKey(key) ? key : "" });
       return new Response(md, {
-        headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS },
+        headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", ...SECURITY_HEADERS },
       });
     }
     const wmReport = path.match(/^\/w\/([^/]+)\/report\/?$/);
@@ -620,13 +634,14 @@ export async function handleRequest(request, env = {}, ctx = null) {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
           "content-security-policy": HTML_CSP,
+          "x-robots-tag": "noindex, nofollow",
           ...SECURITY_HEADERS,
         },
       });
     }
-    if (/^\/w\/[^/]+\/?$/.test(path)) return await serveAsset(request, env, origin, "/index.html");
+    if (/^\/w\/[^/]+\/?$/.test(path)) return noIndex(await serveAsset(request, env, origin, "/index.html"));
 
-    if (/^\/lint\/[^/]+\/?$/.test(path)) return await serveAsset(request, env, origin, "/lint.html");
+    if (/^\/lint\/[^/]+\/?$/.test(path)) return noIndex(await serveAsset(request, env, origin, "/lint.html"));
     if (path === "/lint" || path === "/lint/") return Response.redirect(`${origin}/`, 302);
     const asset = await serveAsset(request, env, origin);
     // 사람이 주소창에 없는 주소를 열었을 때만 안내 화면을 보낸다. 응답은 그대로 404다.

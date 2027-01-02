@@ -15,7 +15,7 @@ import {
 } from "./constants.js";
 import { buildSegments, extractBrands, guessFromKeywords, resolveItems } from "./extract.js";
 import { pickEnum } from "./guard.js";
-import { judgeAll } from "./judge.js";
+import { BRAND_FLAG_LABEL, brandFlag, flagOfCheck, judgeAll, signalStrength } from "./judge.js";
 import { assertNoSourceNumbers } from "./numbers.js";
 import { buildPatch, decideNextAction } from "./patch.js";
 import { newId } from "./store.js";
@@ -30,6 +30,9 @@ const NO_BRAND_NOTICE =
   "인식된 브랜드가 없습니다. 브랜드·매장 이름을 **굵게**, \"따옴표\", 또는 번호 목록으로 표시해 다시 붙여넣어 보세요. 인식되지 않았다고 문제가 없다는 뜻은 아닙니다.";
 // LIMITS.MAX_CANDIDATES와 같은 수. 원천 숫자 가드를 지나야 하므로 우리말로 적는다.
 const TRUNCATED_NOTICE = "후보가 많아 다섯 곳까지만 확인했어요. 나머지는 이번 확인에 들어가지 않았어요.";
+// 신선도: GenRank 기록은 주 단위로 모아 갱신된다. 실시간 순위·영업 정보로 읽히지 않게 응답마다 함께 보낸다.
+export const FRESHNESS_NOTICE =
+  "GenRank 추천 기록은 매주 한 번 모아 갱신하는 주간 배치 데이터예요. 실시간 정보가 아니어서 이번 주에 생긴 변화나 영업 상태는 반영되지 않을 수 있어요.";
 
 function resolveInput({ text, hint = "", purpose, author_ai, region }) {
   const userPurpose = pickEnum(purpose, PURPOSES);
@@ -113,6 +116,8 @@ export async function runLint(input, { env = {}, origin = "", id, forceSample = 
           : onlyUnvPurpose
             ? "다른 항목은 괜찮지만, 고르신 목적 기록이 비어 있어 직접 확인으로 표시했어요."
             : "일부 항목의 기록이 아직 부족해 직접 확인이 필요해요.";
+    // 같은 '직접 확인'이라도 DB 미등록(NOT_LISTED)과 추천 하락·편향 감지(RISK_SIGNAL)는 다르게 다뤄야 한다.
+    const flag = brandFlag(mine, Boolean(sig));
     return {
       key: b.key,
       name: b.name,
@@ -122,6 +127,10 @@ export async function runLint(input, { env = {}, origin = "", id, forceSample = 
       status,
       status_label: STATUS_LABEL[status],
       verdict_reason,
+      flag,
+      flag_label: BRAND_FLAG_LABEL[flag],
+      signals: [...new Set(mine.map(flagOfCheck).filter((f) => f !== "NONE"))],
+      signal_strength: signalStrength(sig, mine),
       genrank_link: adapter.deepLink(b.name),
       ...(b.evidence ? { evidence: b.evidence } : {}),
     };
@@ -135,6 +144,7 @@ export async function runLint(input, { env = {}, origin = "", id, forceSample = 
     data_mode: adapter.mode,
     data_notice: adapter.notice,
     data_week: week,
+    freshness: { cadence: "WEEKLY_BATCH", realtime: false, data_week: week, notice: FRESHNESS_NOTICE },
     input: resolved,
     next_action,
     next_action_label: NEXT_ACTION_LABEL[next_action],

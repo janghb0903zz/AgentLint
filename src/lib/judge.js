@@ -15,8 +15,68 @@ const LIMIT_TREND = "한 주 간격의 변화이므로 장기 추세로 해석�
 const LIMIT_LOCAL = "매장 데이터 수록 여부만 보며, 현재 영업 여부는 따로 확인이 필요합니다.";
 const LIMIT_UNLISTED = "데이터에 없다는 것은 문제가 없다는 뜻이 아닙니다.";
 
+// ---- 판정 불가·주의의 종류 -----------------------------------------------------
+// 같은 UNVERIFIED·WARN이라도 까닭이 다르다. 에이전트가 'GenRank DB에 아직 없는 곳(신규·동네 가게 추정)'과
+// '데이터상 추천 하락·편향이 보이는 곳'을 구분해 다르게 움직일 수 있게 열거형 플래그를 붙인다. 숫자는 싣지 않는다.
+/** 확인 항목 하나의 플래그. NONE은 통과. */
+export const CHECK_FLAGS = ["NONE", "NOT_LISTED", "DECLINE", "BIAS", "CONTEXT_MISMATCH", "LOCAL_GAP", "DATA_GAP"];
+const FLAG_OF_REASON = {
+  NOT_IN_DATA: "NOT_LISTED",
+  WEEKLY_DECLINE: "DECLINE",
+  NARROW_OBSERVATION: "BIAS",
+  NARROW_INCLUDES_AUTHOR: "BIAS",
+  OTHER_CONTEXT_ONLY: "CONTEXT_MISMATCH",
+  NATIONAL_ONLY: "LOCAL_GAP",
+  OUT_OF_REGION: "LOCAL_GAP",
+};
+export function flagOfCheck({ status, reason_code }) {
+  if (status === PASS) return "NONE";
+  return FLAG_OF_REASON[reason_code] ?? "DATA_GAP"; // 필드 없음·전주 없음·목적 질문 없음 같은 기록 공백
+}
+
+/** 브랜드 하나의 플래그. NOT_LISTED(DB 미등록) / RISK_SIGNAL(추천 하락·편향·목적 어긋남 감지) / DATA_GAP(등록됐지만 기록 공백) / CLEAR */
+export const BRAND_FLAGS = ["CLEAR", "NOT_LISTED", "RISK_SIGNAL", "DATA_GAP"];
+export const BRAND_FLAG_LABEL = {
+  CLEAR: "확인한 항목에서 문제가 보이지 않았어요",
+  NOT_LISTED: "GenRank DB 미등록 · 새로 생겼거나 동네 가게일 수 있어요",
+  RISK_SIGNAL: "데이터상 추천 하락이나 편향이 감지됐어요",
+  DATA_GAP: "등록돼 있지만 일부 항목의 기록이 부족해요",
+};
+const RISK_FLAGS = new Set(["DECLINE", "BIAS", "CONTEXT_MISMATCH"]);
+export function brandFlag(checks, matched) {
+  if (!matched) return "NOT_LISTED";
+  const flags = checks.map(flagOfCheck);
+  if (flags.some((f) => RISK_FLAGS.has(f))) return "RISK_SIGNAL";
+  return flags.some((f) => f !== "NONE") ? "DATA_GAP" : "CLEAR";
+}
+
+// ---- 신호 강도: 판정에 쓴 근거가 얼마나 되는지. 추천 품질 점수가 아니며 원천 숫자(개수·순위)를 싣지 않는다 ----
+export const STRENGTH_LEVELS = ["STRONG", "MODERATE", "WEAK", "NONE"];
+export const AI_AGREEMENT = ["MANY_AIS", "FEW_AIS", "UNKNOWN"];
+export const OBSERVATION_WINDOWS = ["WEEK_OVER_WEEK", "SINGLE_WEEK", "NONE"];
+const STRENGTH_LABEL = { STRONG: "근거 충분", MODERATE: "근거 보통", WEAK: "근거 적음", NONE: "근거 없음" };
+const AGREEMENT_LABEL = { MANY_AIS: "여러 AI가 일치", FEW_AIS: "소수 AI만 일치", UNKNOWN: "AI별 기록 없음" };
+const WINDOW_LABEL = { WEEK_OVER_WEEK: "이번 주와 지난주 비교", SINGLE_WEEK: "이번 주 한 번 관측", NONE: "관측 없음" };
+
+/**
+ * sig: 어댑터 신호(없으면 DB 미등록), checks: 그 브랜드의 확인 항목.
+ * level은 PASS·WARN으로 실제 판정한 축의 가짓수로 정한다(UNVERIFIED는 근거가 아니다).
+ */
+export function signalStrength(sig, checks) {
+  const judged = sig ? checks.filter((c) => c.status !== UNVERIFIED).length : 0;
+  const level = judged >= 3 ? "STRONG" : judged === 2 ? "MODERATE" : judged === 1 ? "WEAK" : "NONE";
+  const ai_agreement = sig?.scope === "BROAD" ? "MANY_AIS" : sig?.scope === "NARROW" ? "FEW_AIS" : "UNKNOWN";
+  const observation_window = !sig ? "NONE" : sig.trend ? "WEEK_OVER_WEEK" : "SINGLE_WEEK";
+  return {
+    level,
+    ai_agreement,
+    observation_window,
+    summary: `${STRENGTH_LABEL[level]} · ${AGREEMENT_LABEL[ai_agreement]} · ${WINDOW_LABEL[observation_window]}`,
+  };
+}
+
 function check(axis, status, reason_code, message) {
-  return { axis, axis_label: AXIS_LABEL[axis], status, reason_code, message };
+  return { axis, axis_label: AXIS_LABEL[axis], status, reason_code, flag: flagOfCheck({ status, reason_code }), message };
 }
 
 export function judgeObservationScope(sig, ctx) {

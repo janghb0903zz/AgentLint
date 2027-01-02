@@ -133,7 +133,16 @@ test("SKILL.md downloads with endpoint and source", async () => {
 test("robots.txt and sitemap.xml list public pages only", async () => {
   const robots = await (await handleRequest(new Request("https://al.example/robots.txt"), env)).text();
   assert.match(robots, /Sitemap: https:\/\/al\.example\/sitemap\.xml/);
-  assert.match(robots, /Disallow: \/lint\//);
+  for (const p of ["/api/", "/mcp", "/lint/", "/w/"]) assert.ok(robots.includes(`Disallow: ${p}\n`), p);
+  assert.ok(!robots.includes("Google-Extended"), "AI 학습 크롤러는 기본으로 막지 않는다");
+  const optOut = await (await handleRequest(new Request("https://al.example/robots.txt"), { ...env, GOOGLE_EXTENDED_OPT_OUT: "1" })).text();
+  assert.match(optOut, /User-agent: Google-Extended\nDisallow: \/\n/);
+  assert.match(optOut, /User-agent: \*\nAllow: \/\n/, "검색 크롤러의 허용 범위는 그대로다");
+  // 개인 기록과 공유 결과는 주소가 알려져도 색인하지 않는다. 공개 화면은 막지 않는다.
+  for (const p of ["/w/abcdefghij", "/lint/sample-seongsu-date"]) {
+    assert.equal((await handleRequest(new Request(`https://al.example${p}`), env)).headers.get("x-robots-tag"), "noindex, nofollow", p);
+  }
+  for (const p of ["/", "/connect", "/cases"]) assert.equal((await handleRequest(new Request(`https://al.example${p}`), env)).headers.get("x-robots-tag"), null, p);
   const sm = await (await handleRequest(new Request("https://al.example/sitemap.xml"), env)).text();
   const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   assert.equal(locs.length, 3 + 5);

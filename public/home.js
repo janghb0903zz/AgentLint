@@ -78,9 +78,8 @@ function moveTo() {
   schedule();
   // 브랜드 찾기 안에서 시트를 열고 닫는 것은 화면을 옮긴 것이 아니다. 보던 목록을 그대로 둔다.
   if (before.route === "explore" && here.route === "explore") return;
-  if (back !== null) window.scrollTo(0, back);
-  else if (here.route === "test") $("#view-test").scrollIntoView({ block: "center" });
-  else window.scrollTo(0, 0);
+  // #/test-agent는 연결 단계를 숨기고 점검 목록만 맨 위에 보여 주므로 따로 굴리지 않는다.
+  window.scrollTo(0, back ?? 0);
   focusHeading();
 }
 
@@ -118,6 +117,9 @@ function setTitle(text) {
 function update() {
   const s = session.get();
   document.documentElement.dataset.view = VIEW[here.route];
+  // 같은 연결 화면이라도 #/test-agent는 지금 연결 상태만 본다(연결 단계는 #/connect-agent). 첫 그림 전에는 boot.js가 정한다.
+  if (here.route === "test") document.documentElement.dataset.sub = "test";
+  else delete document.documentElement.dataset.sub;
   for (const a of document.querySelectorAll("[data-nav]")) {
     if (a.dataset.nav === NAV[here.route]) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
@@ -352,6 +354,8 @@ function startCheck() {
   go("#/ask");
   $("#direct-text").focus();
 }
+// 노란 카드의 '연결 없이' 갈래: 받은 답을 붙여 넣는 칸을 바로 연다
+$("#ask-check-go").addEventListener("click", startCheck);
 
 // 붙여 넣은 답을 요청 없이 바로 확인한다. 기존 붙여 넣기와 같은 주소(/plans, manual)를 쓰고, 결과는 요청 하나의 화면이 그대로 그린다.
 const directArea = $("#direct-text");
@@ -754,7 +758,8 @@ function renderExample() {
 // ---- 비서 연결 --------------------------------------------------------------
 function renderConnect() {
   const s = session.get();
-  setTitle("비서 연결");
+  const test = here.route === "test";
+  setTitle(test ? "연결 확인" : "비서 연결");
   if (s.state === "none" || (s.state === "missing" && !here.code)) {
     // 연결 문장에는 내 기록의 주소가 들어가므로 이 화면에 들어올 때 기록을 만든다.
     if (!createFailed) session.create({ agent: $("input[name=agent]:checked").value }).catch((e) => ((createFailed = e), update()));
@@ -810,7 +815,42 @@ function renderConnect() {
     if (state === "opened") return [el("p", { class: "state pass" }, icon("check", "mark"), `${josa(agentName(), "이", "가")} 핀셋에 들어왔어요`), el("p", { class: "small muted" }, "아직 새 요청을 스스로 확인하지는 않아요. 연결 문장을 보내면 확인하기 시작해요.")];
     return [el("p", {}, "비서가 들어오기를 기다리고 있어요"), el("p", { class: "small muted" }, "연결 문장을 받은 비서가 들어오면 여기에 바로 표시돼요.")];
   });
+  // #/test-agent: 무엇이 확인됐고 무엇이 남았는지 한 줄씩. 연결 단계(#/connect-agent)에서는 CSS가 숨긴다.
+  if (test) renderInto($("#test-checks"), [state, Boolean(ws.agent_verified), agentName(), when], () => verifyRows(ws, when));
+  renderPrevious();
+}
 
+const VERIFY_MARK = { pass: "check", warn: "bang", unv: "minus" };
+const VERIFY_SPOKEN = { pass: "확인됨", warn: "멈춤", unv: "아직" };
+/** 연결 점검 목록: 주소를 열었는지 · 정해진 시간마다 확인하는지 · 그래서 지금 요청하면 어떻게 되는지 */
+function verifyRows(ws, when) {
+  const name = agentName();
+  const rows = [
+    ws.agent_verified
+      ? ["pass", `${josa(name, "이", "가")} 핀셋 주소를 열었어요`, "연결 문장이나 확인 문장을 받고 들어온 기록이 있어요."]
+      : ["unv", "비서가 아직 들어오지 않았어요", "연결 문장을 보내면 비서가 주소를 열고, 여기에 바로 표시돼요."],
+    ws.monitoring_active
+      ? ["pass", "정해진 시간마다 새 요청을 확인하고 있어요", `마지막 확인: ${when}`]
+      : ws.last_poll_at
+        ? ["warn", "지금은 새 요청을 확인하지 않아요", `마지막 확인은 ${when}이에요. 비서의 반복 작업이 꺼졌다면 연결 문장을 다시 보내 주세요.`]
+        : ["unv", "새 요청을 스스로 확인한 적은 없어요", "주소를 한 번 연 것만으로는 스스로 가져가지 않아요. 연결 문장을 보내 주세요."],
+    ws.monitoring_active
+      ? ["pass", "지금 요청하면 비서가 알아서 가져가요", ""]
+      : ["unv", "지금은 요청할 때마다 문장을 복사해 보내야 해요", "연결이 확인되면 이 줄이 저절로 바뀌어요."],
+  ];
+  return rows.map(([tone, title, sub]) =>
+    el("li", { class: tone }, icon(VERIFY_MARK[tone], "mark"), el("div", {}, el("strong", {}, el("span", { class: "sr-only" }, `${VERIFY_SPOKEN[tone]}: `), title), sub && el("p", { class: "small muted" }, sub)))
+  );
+}
+$("#btn-recheck").addEventListener("click", (e) =>
+  whileBusy(e.currentTarget, async () => {
+    await session.load();
+    announce("연결 상태를 다시 확인했어요.");
+  })
+);
+
+/** 이 브라우저에서 예전에 쓰던 기록 */
+function renderPrevious() {
   const old = session.previous();
   renderInto($("#previous"), old, () =>
     old.length
@@ -1032,7 +1072,6 @@ async function start() {
   }
   firstScreen();
   update();
-  if (here.route === "test") $("#view-test").scrollIntoView({ block: "center" });
   schedule();
 }
 start();
