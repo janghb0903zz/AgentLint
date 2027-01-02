@@ -70,6 +70,7 @@ function go(hash) {
 function moveTo() {
   const before = here;
   here = parseUrl(location);
+  if (VIEW[here.route] !== "connect") watching = false; // 연결 화면을 떠나면 연결되는 순간을 지켜보지 않는다(연결 완료 팝업)
   pickMode();
   const back = forward ? null : (scrolls.get(location.hash) ?? 0);
   forward = false;
@@ -93,13 +94,21 @@ let alone = (() => {
     return document.documentElement.dataset.linked === "alone";
   }
 })();
-/** 연결 없이 쓰기로 한다. 요청 화면 맨 위의 방법 고르기 두 장이 다음에 열 때도 한 줄로 줄어 있다. */
-function chooseAlone() {
-  alone = true;
-  picked = true;
+function setAlone(on) {
+  alone = on;
   try {
-    localStorage.setItem(ALONE_KEY, "1");
+    if (on) localStorage.setItem(ALONE_KEY, "1");
+    else localStorage.removeItem(ALONE_KEY);
   } catch {}
+}
+/**
+ * 연결 없이 쓰기로 한다. 요청 화면 맨 위의 방법 고르기 두 장이 다음에 열 때도 한 줄로 줄어 있고,
+ * '받은 AI 답변 바로 검수하기' 탭이 골라진 채로 열린다(새로 고쳐도 같다. renderAsk·boot.js).
+ */
+function chooseAlone() {
+  setAlone(true);
+  mode = "check";
+  picked = true;
   setAfterLink(false);
 }
 function useAlone() {
@@ -124,6 +133,11 @@ function setAfterLink(on) {
     if (on) sessionStorage.setItem(AFTER_KEY, "1");
     else sessionStorage.removeItem(AFTER_KEY);
   } catch {}
+}
+/** 비서 연결을 마쳤다. 연결 화면으로 이어 주던 표시를 지우고, 연결 없이 쓰던 사람도 이제 연결해서 쓰는 것으로 본다. */
+function linkDone() {
+  setAfterLink(false);
+  setAlone(false);
 }
 
 /** 지금 화면의 주소에서 열쇠만 뺀 것 */
@@ -207,10 +221,13 @@ function renderAsk() {
   $("#ask-next").hidden = $("#ask-start").hidden = blocked;
   // '비서 연결'을 골라 연결하고 돌아왔으면 '질문 만들기'가 골라진 채로 연다(연결 화면의 toAsk와 같은 일).
   if (afterLink && live()) {
-    setAfterLink(false);
+    linkDone();
     mode = "ask";
     picked = true;
   }
+  // 탭을 직접 고르지 않았으면 연결 없이 쓰는 중일 때 '받은 AI 답변 바로 검수하기', 아니면 '원하는 조건으로 질문 만들기'를 골라 둔다.
+  // 연결 없이 쓰기는 이 기기에 남으므로 다시 와도, 새로 고쳐도 같다. 기록을 불러오는 동안에는 첫 그림(boot.js의 data-tab)을 그대로 둔다.
+  if (!picked && (s.state === "ready" || s.state === "none")) mode = alone && !live() ? "check" : "ask";
   showMode(blocked);
 
   renderInto($("#ask-notice"), [lost, here.code], () => {
@@ -338,7 +355,8 @@ $("#ask-form").addEventListener("submit", async (e) => {
 
 // ---- 시작하는 두 갈래: 조건으로 질문 만들기(ask) · 받은 답 바로 검수하기(check) -----------
 // 이미 AI 답을 받은 사람은 조건 적기와 요청문 복사를 건너뛴다. 주소 #/ask?mode=check로도 바로 연다.
-let mode = "ask";
+// 처음 고른 탭은 첫 그림(boot.js의 data-tab)과 같다. 연결 없이 쓰는 중이면 check다.
+let mode = document.documentElement.dataset.tab === "check" ? "check" : "ask";
 const modeTabs = [...document.querySelectorAll("[data-mode]")];
 
 /** 주소에 mode가 있으면 그 갈래로 연다. 화면을 옮길 때만 읽으므로, 탭을 바꾼 뒤 주기 새로고침이 와도 되돌리지 않는다. */
@@ -353,6 +371,7 @@ function pickMode() {
  * 방법을 아직 고르지 않은 처음 온 사람에게만 '방법 고르기'가 지금 할 단계다.
  */
 function showMode(blocked = false) {
+  document.documentElement.dataset.tab = mode; // 고른 탭. 첫 그림 전에는 boot.js가 정한다(style.css).
   for (const t of modeTabs) {
     const on = t.dataset.mode === mode;
     t.setAttribute("aria-selected", String(on));
@@ -414,9 +433,12 @@ function goConnect() {
   go("#/connect-agent");
 }
 
-/** 연결을 마치고 요청 화면으로. '원하는 조건으로 질문 만들기' 탭이 골라진 채로 열고, 탭을 한 번 살짝 반짝여 눈에 띄게 한다. */
+/**
+ * 연결을 마치고 요청 화면으로. '원하는 조건으로 질문 만들기' 탭이 골라진 채로 열고, 탭을 한 번 살짝 반짝여 눈에 띄게 한다.
+ * 초점도 그 탭에 둔다. 화면 읽기 프로그램이 '골라진 탭'이라고 읽어 주고, 키보드로는 바로 아래 조건 칸으로 넘어간다.
+ */
 function toAsk() {
-  setAfterLink(false);
+  linkDone();
   mode = "ask";
   picked = true;
   go("#/ask");
@@ -425,8 +447,33 @@ function toAsk() {
   void tab.offsetWidth; // 같은 움직임을 다시 시작한다
   tab.classList.add("nudge");
   $("#ask-modes").scrollIntoView({ block: "nearest" });
+  tab.focus({ preventScroll: true });
 }
 $("#mode-ask").addEventListener("animationend", (e) => e.currentTarget.classList.remove("nudge"));
+
+// ---- 연결 완료 팝업(#linked): 연결이 확인되면 저절로 옮기지 않고 '원하는 조건으로 질문 만들기'로 넘어갈지 묻는다 ----
+// 요청 화면에서 '비서 연결'을 골라 왔거나(afterLink) 연결 화면에서 연결 전 상태를 본 뒤에 연결됐을 때 한 번만 띄운다.
+// 이미 연결된 사람이 메뉴로 연결 화면에 들어오면 띄우지 않는다. 나중에 하기·닫기(×)·Esc·바깥 누르기로 닫으면 연결 화면에 남는다.
+const linkedBox = $("#linked");
+let watching = false; // 연결 화면에서 아직 연결되지 않은 상태를 봤는지. 연결되는 순간을 알아본다.
+
+function offerAsk() {
+  if ($("dialog[open]")) return; // 다른 창(둘러보기·확인 창·홈 화면 추가)이 떠 있으면 닫힌 뒤 다음 새로고침 때 띄운다
+  watching = false;
+  linkDone();
+  const name = agentName();
+  $("#linked-title").textContent = `${josa(name, "과", "와")} 연결됐어요`;
+  $("#linked-text").textContent = `이제 원하는 조건을 적으면 ${josa(name, "이", "가")} 스스로 가져가서 검수까지 이어져요.`;
+  linkedBox.showModal();
+  $("#linked-go").focus(); // 가장 할 만한 일에 초점. Enter 한 번으로 넘어간다.
+}
+$("#linked-go").addEventListener("click", () => {
+  linkedBox.close();
+  toAsk();
+});
+$("#linked-later").addEventListener("click", () => linkedBox.close());
+$("#linked-close").addEventListener("click", () => linkedBox.close());
+linkedBox.addEventListener("click", (e) => e.target === linkedBox && linkedBox.close()); // 바깥 어두운 곳. Esc는 브라우저가 닫는다.
 
 // ---- 둘러보기: 연결하기 전에 두 단계를 '다음'으로 넘기며 예시로 본다 ----------------------
 // 1 조건을 적으면 검수용 질문이 만들어진다 → 2 비서가 가져가서 찾아 오면 검수 결과가 온다.
@@ -933,16 +980,11 @@ function renderConnect() {
     status.focus({ preventScroll: true });
   }
   $("#ping-fold").hidden = state === "active";
-  // 요청 화면에서 '비서 연결'을 골라 온 사람은 연결이 확인되면 '질문 만들기'가 골라진 요청 화면으로 저절로 이어 준다.
-  // 바뀐 상태('연결돼 있어요')를 잠깐 보여 준 뒤에 옮긴다. 그사이 다른 화면으로 갔으면 옮기지 않는다.
-  // 비서 앱에 가 있는 동안(화면이 숨은 동안)에는 옮기지 않고, 돌아와서 화면이 보일 때 옮긴다.
-  if (state === "active" && afterLink && !test && !document.hidden && !moving) {
-    moving = setTimeout(() => {
-      moving = 0;
-      if (here.route !== "connect" || !afterLink) return;
-      toast("비서와 연결됐어요. 이제 원하는 조건을 적어 주세요.");
-      toAsk();
-    }, 1200);
+  // 연결이 확인되면 팝업(#linked)으로 '원하는 조건으로 질문 만들기'로 넘어갈지 묻는다. 저절로 옮기지 않는다.
+  // 비서 앱에 가 있는 동안(화면이 숨은 동안)에는 띄우지 않고, 돌아와서 화면이 보일 때 띄운다. #/test-agent는 상태만 본다.
+  if (!test) {
+    if (state !== "active") watching = true;
+    else if ((afterLink || watching) && !document.hidden) offerAsk();
   }
   renderInto(status, [state, agentName(), when], () => {
     if (state === "active") return [el("p", { class: "state pass" }, icon("check", "mark"), `${josa(agentName(), "과", "와")} 연결돼 있어요`), el("p", { class: "small muted" }, `${when} 확인했어요. 이제 요청하면 스스로 가져가요.`), el("p", { class: "next-step" }, el("button", { type: "button", class: "btn primary", "data-focus": "to-ask", onclick: toAsk }, "질문 만들러 가기"))];
@@ -1021,7 +1063,6 @@ function renderPrevious() {
   );
 }
 let createFailed = null;
-let moving = 0; // 연결이 확인돼 요청 화면으로 옮기기를 기다리는 중
 let shownAgent = "pickle"; // 마지막으로 서버 값에 맞춰 보여 준 비서. 저장에 실패하면 이 값으로 되돌린다.
 let revising = false;
 

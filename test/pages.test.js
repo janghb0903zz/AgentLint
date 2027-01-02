@@ -106,14 +106,24 @@ test("before the first paint: the right view, room for the list, and no form on 
   assert.deepEqual(boot("/", linked, app), { launch: "", view: "ask", app: "", linked: "yes" });
   // 비서가 한 번 들어왔을 뿐 지금 확인하지 않으면(메뉴의 점이 꺼짐) 연결 안내를 숨기지 않는다. 연결 화면으로 되돌리지도 않는다.
   assert.deepEqual(boot("/", visited, app), { launch: "", view: "ask", app: "" });
-  assert.deepEqual(boot("/", { ...visited, "agentlint:alone": 1 }, app), { launch: "", view: "ask", app: "", linked: "alone" });
-  assert.deepEqual(boot("/", { "agentlint:alone": 1 }, app), { launch: "", view: "ask", app: "", linked: "alone" });
+  // 연결 없이 쓰는 중이면 '받은 AI 답변 바로 검수하기' 탭(data-tab="check")이 골라진 채로 먼저 그려진다
+  assert.deepEqual(boot("/", { ...visited, "agentlint:alone": 1 }, app), { launch: "", view: "ask", app: "", linked: "alone", tab: "check" });
+  assert.deepEqual(boot("/", { "agentlint:alone": 1 }, app), { launch: "", view: "ask", app: "", linked: "alone", tab: "check" });
   // 아이폰의 아이콘은 쓰던 기록의 전용 링크를 연다. 저장 공간이 비어 있어도 연결 화면으로 보내지 않는다.
   assert.deepEqual(boot("/w/abcdefghij#k=secret", {}, app), { launch: "", view: "ask", app: "", rows: 3 });
   assert.deepEqual(boot("/w/abcdefghij#k=secret", notYet, app), { launch: "", view: "connect", app: "", rows: 6 });
   assert.deepEqual(boot("/w/abcdefghij", {}, { app: true, ios: true }), { launch: "", view: "connect", app: "" }, "링크에서 열쇠가 빠졌으면 처음처럼 시작한다");
   assert.deepEqual(boot("/#/plan/x", mine, app), { view: "plan", app: "", rows: 6 }, "알림 링크는 그 요청을 연다");
   assert.deepEqual(boot("/", linked), { view: "ask", linked: "yes" });
+
+  // 고른 탭: 연결 없이 쓰는 중이면 새로 고쳐도, 다른 화면에서 돌아와도 바로 검수 탭. 주소의 mode가 먼저고, 비서가 지금 확인하고 있으면 질문 만들기.
+  const alone = { "agentlint:alone": 1 };
+  assert.deepEqual(boot("/", alone), { view: "ask", linked: "alone", tab: "check" }, "새로 고쳐도 연결 없이 쓰는 중이면 바로 검수 탭");
+  assert.deepEqual(boot("/#/ask", { ...mine, ...alone }), { view: "ask", rows: 6, linked: "alone", tab: "check" });
+  assert.deepEqual(boot("/#/ask?mode=ask", alone), { view: "ask", linked: "alone" }, "주소에 mode=ask가 있으면 질문 만들기");
+  assert.deepEqual(boot("/#/ask?mode=check"), { view: "ask", tab: "check" }, "주소에 mode=check가 있으면 처음 온 사람도 바로 검수");
+  assert.deepEqual(boot("/", { ...linked, ...alone }), { view: "ask", linked: "yes" }, "비서가 지금 확인하고 있으면 질문 만들기");
+  assert.deepEqual(boot("/", visited), { view: "ask" }, "처음 온 사람과 연결 없이 쓰기를 고르지 않은 사람은 질문 만들기");
   assert.equal(JSON.parse(await read("manifest.webmanifest")).start_url, "/", "boot.js가 '/'로 열린 것을 앱을 켠 것으로 본다");
 
   // 나머지 스크립트를 받기 전에 누르면 페이지가 새로 열려 적은 글이 사라진다. 확인 창(method=dialog)은 막지 않는다.
@@ -332,8 +342,8 @@ test("choosing 'connect an assistant' shows a two-step tour first, with skip, th
   assert.ok(js.includes('$("#tour-skip").addEventListener("click", finishTour)'));
   assert.match(js, /function finishTour\(\) \{[\s\S]*?tour\.close\(\);\n\s+if \(then === "connect"\) goConnect\(\);/);
   assert.match(js, /function goConnect\(\) \{[\s\S]*?setAfterLink\(true\);\n\s+go\("#\/connect-agent"\);/);
-  assert.match(js, /function toAsk\(\) \{\n\s+setAfterLink\(false\);\n\s+mode = "ask";/, "연결 뒤에는 '원하는 조건으로 질문 만들기' 탭을 골라 둔다");
-  assert.ok(js.includes('if (state === "active" && afterLink && !test && !document.hidden && !moving)'), "연결이 확인되면 저절로 이어 준다");
+  assert.match(js, /function toAsk\(\) \{\n\s+linkDone\(\);\n\s+mode = "ask";/, "연결 뒤에는 '원하는 조건으로 질문 만들기' 탭을 골라 둔다");
+  assert.ok(js.includes('else if ((afterLink || watching) && !document.hidden) offerAsk();'), "연결이 확인되면 팝업으로 이어 준다");
   assert.ok(js.includes('"질문 만들러 가기"'), "연결 화면에 다음 단계 버튼이 나타난다");
   // 예시 결과로 가는 링크를 누르면 둘러보기를 닫는다. Esc·바깥 누르기·닫기 버튼으로도 닫힌다.
   assert.ok(js.includes(`if (e.target.closest?.('a[href^="#/"]')) tour.close();`));
@@ -341,6 +351,73 @@ test("choosing 'connect an assistant' shows a two-step tour first, with skip, th
   const css = await read("style.css");
   const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
   for (const sel of [".way", ".start-line", "#view-ask .composer", ".mode.nudge", ".tour-step:not([hidden])", ".tour .example"]) assert.ok(reduced.includes(sel), `움직임 줄이기: ${sel}`);
+});
+
+test("once the assistant connects, a popup offers the question tab instead of moving on its own", async () => {
+  const home = await read("index.html");
+  const js = await read("home.js");
+  const css = await read("style.css");
+  // 팝업: 접근성 있는 대화 상자. 제목·설명을 읽어 주고, 넘어가기·나중에 하기·닫기(×)가 있다.
+  const box = home.match(/<dialog class="dialog guide linked" id="linked" aria-labelledby="linked-title" aria-describedby="linked-text">[\s\S]*?<\/dialog>/)?.[0];
+  assert.ok(box, "연결 완료 팝업은 dialog다");
+  assert.match(box, /<h2 id="linked-title">[^<]*연결됐어요<\/h2>/);
+  assert.match(box, /<p class="guide-say" id="linked-text">/);
+  assert.match(box, /<button type="button" class="btn primary" id="linked-go">원하는 조건으로 질문 만들기<\/button>/, "넘어가는 버튼은 탭과 같은 이름");
+  assert.match(box, /<button type="button" class="btn" id="linked-later">나중에 하기<\/button>/);
+  assert.match(box, /id="linked-close" aria-label="닫기"/);
+  assert.ok(box.indexOf('id="linked-go"') < box.indexOf('id="linked-later"'), "넘어가는 버튼이 먼저");
+  assert.ok(!/\d/.test(box.replace(/<[^>]+>/g, "")), "보이는 글에 숫자가 없다");
+
+  // 저절로 옮기던 타이머(약 1.2초)는 없다. 연결이 확인되면 팝업을 띄우고, 누를 때만 옮긴다.
+  assert.ok(!/setTimeout\([\s\S]{0,200}toAsk\(\)/.test(js), "연결 뒤 저절로 요청 화면으로 옮기지 않는다");
+  assert.ok(!js.includes("moving"), "옮기기를 기다리던 상태가 남아 있지 않다");
+  assert.match(js, /if \(!test\) \{\n\s+if \(state !== "active"\) watching = true;\n\s+else if \(\(afterLink \|\| watching\) && !document\.hidden\) offerAsk\(\);/, "#/test-agent가 아닌 연결 화면에서, 연결되는 순간에만 띄운다");
+  assert.match(js, /function offerAsk\(\) \{\n\s+if \(\$\("dialog\[open\]"\)\) return;/, "다른 창이 떠 있으면 겹쳐 띄우지 않는다");
+  assert.match(js, /function offerAsk\(\) \{[\s\S]*?linkedBox\.showModal\(\);\n\s+\$\("#linked-go"\)\.focus\(\);/, "열면 넘어가는 버튼에 초점");
+  assert.ok(js.includes('if (VIEW[here.route] !== "connect") watching = false;'), "연결 화면을 떠나면 지켜보지 않는다");
+  // 누르면 팝업을 닫고 '원하는 조건으로 질문 만들기' 탭이 골라진(aria-selected) 요청 화면으로. 탭에 초점도 준다.
+  assert.match(js, /\$\("#linked-go"\)\.addEventListener\("click", \(\) => \{\n\s+linkedBox\.close\(\);\n\s+toAsk\(\);\n\}\);/);
+  assert.match(js, /function toAsk\(\) \{[\s\S]*?go\("#\/ask"\);[\s\S]*?tab\.focus\(\{ preventScroll: true \}\);\n\}/);
+  assert.match(js, /function showMode\(blocked = false\) \{[\s\S]*?t\.setAttribute\("aria-selected", String\(on\)\);/, "고른 탭은 aria-selected로 눌린 모습이 된다");
+  // 나중에 하기·닫기·바깥 누르기로 닫는다. Esc는 dialog가 스스로 닫는다(showModal).
+  assert.ok(js.includes('$("#linked-later").addEventListener("click", () => linkedBox.close());'));
+  assert.ok(js.includes('$("#linked-close").addEventListener("click", () => linkedBox.close());'));
+  assert.ok(js.includes("linkedBox.addEventListener(\"click\", (e) => e.target === linkedBox && linkedBox.close());"));
+  assert.ok(!/linkedBox\.addEventListener\("cancel"/.test(js), "Esc를 막지 않는다");
+  // 둘러보기와 같은 판(휴대폰에서는 아래에서 올라오는 시트)
+  assert.match(css, /\n\.linked > \.sheet-close \{/);
+  assert.match(css, /\n\.linked-mark \{/);
+});
+
+test("without an assistant the check-an-answer tab is picked, and stays picked after a reload", async () => {
+  const home = await read("index.html");
+  const js = await read("home.js");
+  const css = await read("style.css");
+  // 연결 없이 쓰기로 정하면(요청 화면의 '연결 없이' 카드나 연결 화면의 '연결 없이 쓰기') 바로 검수 탭을 고르고 이 기기에 남긴다
+  assert.match(js, /function chooseAlone\(\) \{\n\s+setAlone\(true\);\n\s+mode = "check";/);
+  assert.match(js, /function setAlone\(on\) \{[\s\S]*?localStorage\.setItem\(ALONE_KEY, "1"\)/);
+  assert.match(js, /function useAlone\(\) \{\n\s+chooseAlone\(\);/);
+  // 다시 오거나 새로 고치면: 탭을 직접 고르지 않았을 때 연결 없이 쓰는 중이면 check, 비서가 지금 확인하고 있으면 ask
+  assert.ok(js.includes('if (!picked && (s.state === "ready" || s.state === "none")) mode = alone && !live() ? "check" : "ask";'));
+  assert.ok(js.includes('let mode = document.documentElement.dataset.tab === "check" ? "check" : "ask";'), "처음 고른 탭은 첫 그림과 같다");
+  assert.ok(js.includes("document.documentElement.dataset.tab = mode;"), "고른 탭을 html에 적는다");
+  assert.ok(js.includes("const ALONE_KEY = \"agentlint:alone\";") && (await read("boot.js")).includes('read("agentlint:alone")'), "boot.js와 같은 저장 이름");
+  // 비서를 연결하면 연결 없이 쓰기에서 벗어난다
+  assert.match(js, /function linkDone\(\) \{\n\s+setAfterLink\(false\);\n\s+setAlone\(false\);/);
+  // 첫 그림: 스크립트가 그리기 전에도 고른 칸만 보인다. 바로 검수 칸은 hidden 대신 data-tab으로 숨긴다([hidden]은 !important라 CSS로 되살릴 수 없다).
+  assert.match(home, /<form class="composer" id="direct-form" role="tabpanel" aria-labelledby="mode-check" novalidate>/);
+  assert.match(css, /\n:root:not\(\[data-tab\]\) #direct-form,\n:root\[data-tab="check"\] #ask-form \{\n\s+display: none;/);
+  assert.match(css, /\n\.mode\[aria-selected="true"\],\n:root\[data-tab="check"\] #mode-check \{/);
+  assert.match(css, /\n:root\[data-tab="check"\] #mode-ask \{/);
+  // 탭 목록은 [data-mode]로 찾는다. html에 같은 이름을 쓰면 탭 목록에 html이 끼어든다.
+  assert.ok(!(await read("boot.js")).includes("dataset.mode"));
+  assert.ok(js.includes('const modeTabs = [...document.querySelectorAll("[data-mode]")];'));
+});
+
+test("the add-to-home-screen popup still opens only in a phone browser", async () => {
+  const install = await read("install.js");
+  assert.match(install, /export function welcomeInstall\(\) \{\n\s+if \(!phone\.kind \|\| isApp\(\) \|\|/, "휴대폰이 아니거나 이미 앱이면 띄우지 않는다");
+  assert.ok((await read("home.js")).includes('else if (here.route === "ask" && !here.code) welcomeInstall();'));
 });
 
 test("the four checks sit in a two-by-two grid, the other examples fit one row, and the old note about dots is gone", async () => {

@@ -1804,11 +1804,24 @@ legend {
     background-color 140ms ease,
     box-shadow 140ms ease;
 }
-.mode[aria-selected="true"] {
+.mode[aria-selected="true"],
+:root[data-tab="check"] #mode-check {
   background: var(--surface);
   box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 12%, transparent);
   color: var(--accent);
   font-weight: 700;
+}
+/* 고른 탭(html의 data-tab). 연결 없이 쓰는 중이면 '받은 AI 답변 바로 검수하기'(check)가 골라진 채로 열린다.
+   첫 그림 전에는 boot.js가, 그다음에는 home.js의 showMode가 적는다. 스크립트가 그리기 전에도 고른 칸만 보인다. */
+:root:not([data-tab]) #direct-form,
+:root[data-tab="check"] #ask-form {
+  display: none;
+}
+:root[data-tab="check"] #mode-ask {
+  background: none;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-weight: 600;
 }
 .mode:focus-visible {
   outline: 2px solid var(--accent);
@@ -3178,6 +3191,30 @@ dialog::backdrop {
 /* 연결 화면: 연결이 확인되면 다음 단계(질문 만들러 가기) 버튼이 나타난다 */
 #test-status .next-step {
   margin-top: 12px;
+}
+/* ---- 연결 완료(#linked): 연결이 확인되면 '원하는 조건으로 질문 만들기'로 넘어갈지 묻는다 --------------- */
+/* 둘러보기와 같은 판. 휴대폰에서는 아래에서 올라오고, 버튼 두 개는 늘 아래에 붙어 있다. */
+.linked > .sheet-close {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.linked > .sheet-close:focus-visible {
+  outline-color: var(--accent);
+}
+.linked-mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-top: 28px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.linked .guide-in > h2 {
+  margin-top: 14px;
+  font-size: var(--t-xl);
+  line-height: 1.35;
 }
 
 /* 두 방법을 겹쳐 둔다. 아이폰과 안드로이드를 바꿔 눌러도 창의 크기와 버튼 자리가 그대로다. */

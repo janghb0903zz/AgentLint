@@ -37,6 +37,10 @@
 
     if (app) root.dataset.app = "";
     if (linked) root.dataset.linked = linked;
+    // 연결 없이 쓰는 중이면 '받은 AI 답변 바로 검수하기' 탭이 골라진 채로 연다. 주소에 mode가 있으면 그것을 따른다(home.js의 pickMode).
+    // 새로 고쳐도 같은 탭이 먼저 그려진다. 그다음에는 home.js가 고른 탭을 data-tab에 적는다.
+    const mode = /[?&]mode=(\w+)/.exec(location.hash)?.[1];
+    if (mode ? mode === "check" : linked === "alone") root.dataset.tab = "check";
 
     const code = home[1];
     if (!code || saved?.code === code) {

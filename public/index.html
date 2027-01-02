@@ -114,8 +114,9 @@
         <button class="btn primary" id="ask-submit" type="submit">검수용 질문 만들기</button>
       </div>
     </form>
-    <!-- 이미 받은 답이 있는 사람: 조건 적기와 요청문 복사를 건너뛰고 붙여 넣은 답을 바로 검수한다 -->
-    <form class="composer" id="direct-form" role="tabpanel" aria-labelledby="mode-check" novalidate hidden>
+    <!-- 이미 받은 답이 있는 사람: 조건 적기와 요청문 복사를 건너뛰고 붙여 넣은 답을 바로 검수한다.
+         연결 없이 쓰는 중이면 이 칸이 골라진 채로 열린다. 첫 그림에서는 html의 data-tab(boot.js)이 어느 칸을 보일지 정하므로 hidden을 적지 않는다(style.css). -->
+    <form class="composer" id="direct-form" role="tabpanel" aria-labelledby="mode-check" novalidate>
       <div class="composer-text">
         <label for="direct-text">받은 AI 답변 <span class="label-note">챗GPT·제미나이 같은 AI의 답을 그대로 붙여 넣어 주세요</span></label>
         <textarea id="direct-text" name="text" aria-describedby="direct-error direct-count" placeholder="예) 가게나 브랜드 이름이 들어 있는 답을 통째로 붙여 넣으면 돼요"></textarea>
@@ -345,6 +346,21 @@
     <button type="button" class="btn quiet" id="tour-skip">건너뛰기</button>
     <button type="button" class="btn quiet" id="tour-prev" hidden>이전</button>
     <button type="button" class="btn primary" id="tour-next">다음</button>
+  </div>
+</dialog>
+
+<!-- 연결 완료: 연결 화면에서 비서가 새 요청을 스스로 확인하기 시작하면 한 번 띄운다. 저절로 옮기지 않고, 누르면 '원하는 조건으로 질문 만들기' 탭이 골라진 요청 화면으로 간다(home.js의 offerAsk·toAsk).
+     나중에 하기·닫기(×)·Esc·바깥 누르기로 닫으면 연결 화면에 그대로 남는다. 이름과 문장은 home.js가 연결된 비서에 맞춰 채운다. -->
+<dialog class="dialog guide linked" id="linked" aria-labelledby="linked-title" aria-describedby="linked-text">
+  <button type="button" class="sheet-close" id="linked-close" aria-label="닫기"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5l11 11"/><path d="M17.5 6.5l-11 11"/></svg></button>
+  <div class="guide-in">
+    <p class="linked-mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.6 4.5L19 7.5"/></svg></p>
+    <h2 id="linked-title">비서와 연결됐어요</h2>
+    <p class="guide-say" id="linked-text">이제 원하는 조건을 적으면 비서가 스스로 가져가서 검수까지 이어져요.</p>
+  </div>
+  <div class="guide-foot">
+    <button type="button" class="btn primary" id="linked-go">원하는 조건으로 질문 만들기</button>
+    <button type="button" class="btn" id="linked-later">나중에 하기</button>
   </div>
 </dialog>
 </main>
